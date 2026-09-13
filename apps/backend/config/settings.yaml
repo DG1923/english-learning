@@ -3,3 +3,8 @@ app:
   env: local
 database:
   url: sqlite:///./english_learning.db
+transcript:
+  # Phrase building from json3 word times (see docs/research/youtube-caption-word-timestamps.md)
+  max_gap_ms: 800
+  max_duration_ms: 10000
+  max_chars: 140

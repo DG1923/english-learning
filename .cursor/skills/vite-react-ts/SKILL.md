@@ -8,7 +8,7 @@ description: Frontend conventions for english-learning apps/web — Vite, React,
 ## Stack
 
 - Location: `apps/web`
-- Vite + React + TypeScript + Tailwind CSS v4 + shadcn/ui
+- Theme: shadcn **new-york** + **baseColor `olive`** (CSS variables in `src/index.css`)
 - Package manager: **pnpm** (`npx pnpm …` if pnpm is not on PATH)
 
 ## Rules
