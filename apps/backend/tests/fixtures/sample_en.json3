@@ -1,0 +1,50 @@
+{
+  "events": [
+    {
+      "tStartMs": 0,
+      "dDurationMs": 3160,
+      "segs": [
+        {"utf8": "Out"},
+        {"utf8": " of", "tOffsetMs": 200},
+        {"utf8": " Newton's", "tOffsetMs": 320},
+        {"utf8": " laws", "tOffsetMs": 680},
+        {"utf8": " of", "tOffsetMs": 920},
+        {"utf8": " motion,", "tOffsetMs": 1040},
+        {"utf8": " the", "tOffsetMs": 1520}
+      ]
+    },
+    {"tStartMs": 1590, "dDurationMs": 1570, "segs": [{"utf8": "\n"}]},
+    {
+      "tStartMs": 1600,
+      "dDurationMs": 3600,
+      "segs": [
+        {"utf8": "second"},
+        {"utf8": " one", "tOffsetMs": 400},
+        {"utf8": " gave", "tOffsetMs": 560},
+        {"utf8": " us", "tOffsetMs": 760},
+        {"utf8": " this", "tOffsetMs": 880},
+        {"utf8": " beautiful", "tOffsetMs": 1080}
+      ]
+    },
+    {
+      "tStartMs": 3160,
+      "dDurationMs": 3960,
+      "segs": [
+        {"utf8": "equation,"},
+        {"utf8": " force", "tOffsetMs": 600},
+        {"utf8": " equals", "tOffsetMs": 1080},
+        {"utf8": " mass", "tOffsetMs": 1400},
+        {"utf8": " times", "tOffsetMs": 1720}
+      ]
+    },
+    {
+      "tStartMs": 5200,
+      "dDurationMs": 4000,
+      "segs": [
+        {"utf8": "acceleration."},
+        {"utf8": " I", "tOffsetMs": 800},
+        {"utf8": " know.", "tOffsetMs": 1200}
+      ]
+    }
+  ]
+}
