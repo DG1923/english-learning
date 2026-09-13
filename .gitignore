@@ -1,0 +1,30 @@
+﻿# gitignore — english-learning
+
+# Secrets / local env
+.env
+.env.local
+apps/backend/.env
+apps/web/.env
+apps/web/.env.local
+
+# gsuper local DB only (specs/plans/scratch are versioned)
+.agent-workflow/memory.sqlite
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+apps/backend/.venv/
+apps/backend/*.db
+apps/backend/.pytest_cache/
+
+# Node
+node_modules/
+apps/web/dist/
+*.local
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
