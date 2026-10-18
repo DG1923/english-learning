@@ -115,10 +115,10 @@ def test_update_sentence_vi_persists() -> None:
             "dQw4w9WgXcQ",
             [Sentence(start_ms=0, end_ms=1000, en="Hello.", vi=None)],
         )
-        assert update_vi(session, "dQw4w9WgXcQ", "1", "Xin chào.") is True
+        assert update_vi(session, "dQw4w9WgXcQ", "1", "Xin chĂ o.") is True
         loaded = load(session, "dQw4w9WgXcQ")
     assert loaded is not None
-    assert loaded[0].vi == "Xin chào."
+    assert loaded[0].vi == "Xin chĂ o."
 
 
 def test_get_transcript_module_does_not_use_translator() -> None:
@@ -147,7 +147,7 @@ def test_post_translate_api_persists_and_caches(monkeypatch: pytest.MonkeyPatch)
     )
     client = TestClient(app)
     response = client.post(
-        "/translate",
+        "/api/v1/translate",
         json={
             "text": "Hello everyone.",
             "source": "en",
@@ -161,7 +161,7 @@ def test_post_translate_api_persists_and_caches(monkeypatch: pytest.MonkeyPatch)
     assert len(translator.calls) == 1
 
     again = client.post(
-        "/translate",
+        "/api/v1/translate",
         json={
             "text": "Hello everyone.",
             "source": "en",
@@ -182,7 +182,7 @@ def test_post_translate_api_persists_and_caches(monkeypatch: pytest.MonkeyPatch)
 def test_post_translate_invalid_video_id() -> None:
     client = TestClient(create_app())
     response = client.post(
-        "/translate",
+        "/api/v1/translate",
         json={
             "text": "Hello",
             "source": "en",
@@ -205,7 +205,7 @@ def test_post_translate_provider_error(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     client = TestClient(app)
     response = client.post(
-        "/translate",
+        "/api/v1/translate",
         json={"text": "Hello", "source": "en", "target": "vi"},
     )
     assert response.status_code == 502
@@ -225,7 +225,7 @@ def test_post_translate_maps_provider_exceptions(monkeypatch: pytest.MonkeyPatch
     )
     client = TestClient(app)
     response = client.post(
-        "/translate",
+        "/api/v1/translate",
         json={"text": "Hello", "source": "en", "target": "vi"},
     )
     assert response.status_code == 502
@@ -242,6 +242,7 @@ def test_routers_do_not_import_share_db() -> None:
         / "english_learning_api"
         / "api"
         / "routers"
+        / "v1"
     )
     for path in routers_dir.glob("*.py"):
         src = path.read_text(encoding="utf-8")
@@ -256,6 +257,7 @@ def test_routers_import_application_only() -> None:
         / "english_learning_api"
         / "api"
         / "routers"
+        / "v1"
     )
     for path in routers_dir.glob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -268,3 +270,4 @@ def test_routers_import_application_only() -> None:
                 for alias in node.names:
                     assert "yt_dlp" not in alias.name
                     assert "translate_gtx" not in alias.name
+
