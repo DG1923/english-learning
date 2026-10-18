@@ -1,6 +1,6 @@
 from pathlib import Path
 
-import english_learning_api.application.application_ytdlp as application_ytdlp
+import english_learning_api.application.ytdlp_application as ytdlp_application
 
 
 def test_domain_package_does_not_import_share() -> None:
@@ -24,8 +24,8 @@ def test_application_has_no_gtx_or_download_modules() -> None:
     assert "translate.py" not in names
 
 
-def test_application_ytdlp_source_has_no_recipe_io() -> None:
-    source = Path(application_ytdlp.__file__).read_text(encoding="utf-8")
+def test_ytdlp_application_source_has_no_recipe_io() -> None:
+    source = Path(ytdlp_application.__file__).read_text(encoding="utf-8")
     assert "parse_" not in source
     assert "select_" not in source
     assert "download_subtitle" not in source

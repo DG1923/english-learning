@@ -34,7 +34,7 @@ class ApplicationXray:
                 self.memory = None
         # registry of target phrases captured by ApplicationVoice (same process)
         try:
-            from english_learning_api.application.application_voice import (
+            from english_learning_api.application.voice_application import (
                 _SESSION_TARGETS,
             )
 

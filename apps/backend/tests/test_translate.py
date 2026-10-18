@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from english_learning_api.api.main import create_app
-from english_learning_api.application.application_translate import ApplicationTranslate
+from english_learning_api.application.translate_application import ApplicationTranslate
 from english_learning_api.infra.db.crud.sentences import load, save, update_vi
 from english_learning_api.infra.db.crud.translations import SqlAlchemyTranslationCache
 from english_learning_api.domain.translate import (
@@ -122,7 +122,7 @@ def test_update_sentence_vi_persists() -> None:
 
 
 def test_get_transcript_module_does_not_use_translator() -> None:
-    import english_learning_api.application.application_ytdlp as mod
+    import english_learning_api.application.ytdlp_application as mod
 
     source = Path(mod.__file__).read_text(encoding="utf-8").lower()
     assert "translate" not in source

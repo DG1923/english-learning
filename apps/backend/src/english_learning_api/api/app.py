@@ -15,10 +15,10 @@ from english_learning_api.api.routers.v1 import (
     voice_router,
     xray_router,
 )
-from english_learning_api.application.application_translate import ApplicationTranslate
-from english_learning_api.application.application_voice import ApplicationVoice
-from english_learning_api.application.application_xray import ApplicationXray
-from english_learning_api.application.application_ytdlp import ApplicationYtdlp
+from english_learning_api.application.translate_application import ApplicationTranslate
+from english_learning_api.application.voice_application import ApplicationVoice
+from english_learning_api.application.xray_application import ApplicationXray
+from english_learning_api.application.ytdlp_application import ApplicationYtdlp
 from english_learning_api.domain.voice import ContextWindow
 from english_learning_api.infra.audio.audio_store import AudioStore
 from english_learning_api.infra.audio.retention_job import purge_expired_audio

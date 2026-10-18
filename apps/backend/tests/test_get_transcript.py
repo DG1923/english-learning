@@ -4,7 +4,7 @@ import inspect
 
 import pytest
 
-from english_learning_api.application.application_ytdlp import (
+from english_learning_api.application.ytdlp_application import (
     ApplicationYtdlp,
     NoEnglishSubtitlesError,
 )
@@ -128,7 +128,7 @@ def test_cache_en_only_refetches() -> None:
     assert calls["n"] == 2
 
 
-def test_application_ytdlp_en_only_calls_service() -> None:
+def test_ytdlp_application_en_only_calls_service() -> None:
     """EN-only cache is a miss — ApplicationYtdlp.get_transcript fetches again."""
     session_factory = reset_db_engine_for_tests()
     en_only = [Sentence(start_ms=0, end_ms=2000, en="Hello world", vi=None)]
@@ -171,8 +171,8 @@ def test_service_ytdlp_uses_fetcher_not_subprocess() -> None:
     assert "yt_dlp" not in source
 
 
-def test_application_ytdlp_does_not_import_recipe_internals() -> None:
-    import english_learning_api.application.application_ytdlp as mod
+def test_ytdlp_application_does_not_import_recipe_internals() -> None:
+    import english_learning_api.application.ytdlp_application as mod
 
     source = inspect.getsource(mod)
     assert "parse_" not in source

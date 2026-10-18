@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from english_learning_api.application.application_voice import ApplicationVoice
+from english_learning_api.application.voice_application import ApplicationVoice
 from english_learning_api.domain.ai_ports import GrammarHabitEntry, MissionBriefing
 from english_learning_api.infra.db import reset_db_engine_for_tests
 

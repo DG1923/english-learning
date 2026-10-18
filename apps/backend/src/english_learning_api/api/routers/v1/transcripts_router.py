@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 
 from english_learning_api.api.models.transcripts import SentenceOut, TranscriptOut
-from english_learning_api.application.application_ytdlp import (
+from english_learning_api.application.ytdlp_application import (
     NoEnglishSubtitlesError,
     YOUTUBE_ID_RE,
 )

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from english_learning_api.application.application_xray import ApplicationXray
+from english_learning_api.application.xray_application import ApplicationXray
 from english_learning_api.domain.transcript import Cue
 from english_learning_api.infra.db import reset_db_engine_for_tests
 from db.models import Session as SessionRow
