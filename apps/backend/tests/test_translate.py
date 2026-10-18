@@ -14,7 +14,7 @@ from english_learning_api.domain.translate import (
     TranslateError,
     translate_en_to_vi,
 )
-from english_learning_api.domain.translate.service_translate import ServiceTranslate
+from english_learning_api.domain.translate import ServiceTranslate
 from english_learning_api.domain.transcript import Sentence
 from english_learning_api.infra.db import reset_db_engine_for_tests
 

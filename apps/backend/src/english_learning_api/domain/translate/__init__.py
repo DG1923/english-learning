@@ -1,16 +1,20 @@
 from __future__ import annotations
 
+from english_learning_api.domain.translate.models import TranslateInput
+from english_learning_api.domain.translate.models import TranslateOutput
 from english_learning_api.domain.translate.ports import (
     TranslateError,
     TranslationCache,
     Translator,
     text_cache_key,
 )
-from english_learning_api.domain.translate.service_translate import ServiceTranslate
+from english_learning_api.domain.translate.service import ServiceTranslate
 
 __all__ = [
     "ServiceTranslate",
     "TranslateError",
+    "TranslateInput",
+    "TranslateOutput",
     "TranslationCache",
     "Translator",
     "text_cache_key",
