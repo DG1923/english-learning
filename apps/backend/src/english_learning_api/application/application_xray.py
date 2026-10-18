@@ -6,7 +6,7 @@ from typing import Any, Callable, Optional
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from english_learning_api.domain.ai_ports import Scorecard
+from english_learning_api.domain.xray import Scorecard
 from english_learning_api.domain.transcript import Cue
 from english_learning_api.domain.xray import ServiceXray
 

@@ -7,7 +7,7 @@ from typing import Any, Callable, Optional
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from english_learning_api.domain.ai_ports import MissionBriefing
+from english_learning_api.domain.voice import MissionBriefing
 from english_learning_api.domain.voice import ServiceVoice, StructureResult
 
 # In-process registry so ApplicationXray can recover target phrases captured by
@@ -88,7 +88,7 @@ class ApplicationVoice:
         ctx = self.context
         if ctx is None:
             try:
-                from english_learning_api.domain.voice.context import ContextWindow
+                from english_learning_api.domain.voice import ContextWindow
 
                 return ContextWindow()
             except Exception:
@@ -99,7 +99,7 @@ class ApplicationVoice:
             except Exception:
                 return None
         try:
-            from english_learning_api.domain.voice.context import ContextWindow
+            from english_learning_api.domain.voice import ContextWindow
 
             if isinstance(ctx, ContextWindow):
                 return ContextWindow(
