@@ -147,7 +147,7 @@ def test_post_translate_api_persists_and_caches(monkeypatch: pytest.MonkeyPatch)
     )
     client = TestClient(app)
     response = client.post(
-        "/api/v1/translate",
+        "translate",
         json={
             "text": "Hello everyone.",
             "source": "en",
@@ -161,7 +161,7 @@ def test_post_translate_api_persists_and_caches(monkeypatch: pytest.MonkeyPatch)
     assert len(translator.calls) == 1
 
     again = client.post(
-        "/api/v1/translate",
+        "translate",
         json={
             "text": "Hello everyone.",
             "source": "en",
@@ -182,7 +182,7 @@ def test_post_translate_api_persists_and_caches(monkeypatch: pytest.MonkeyPatch)
 def test_post_translate_invalid_video_id() -> None:
     client = TestClient(create_app())
     response = client.post(
-        "/api/v1/translate",
+        "translate",
         json={
             "text": "Hello",
             "source": "en",
@@ -205,7 +205,7 @@ def test_post_translate_provider_error(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     client = TestClient(app)
     response = client.post(
-        "/api/v1/translate",
+        "translate",
         json={"text": "Hello", "source": "en", "target": "vi"},
     )
     assert response.status_code == 502
@@ -225,7 +225,7 @@ def test_post_translate_maps_provider_exceptions(monkeypatch: pytest.MonkeyPatch
     )
     client = TestClient(app)
     response = client.post(
-        "/api/v1/translate",
+        "translate",
         json={"text": "Hello", "source": "en", "target": "vi"},
     )
     assert response.status_code == 502
