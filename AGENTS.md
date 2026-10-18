@@ -32,7 +32,7 @@ directly (see `init.sh`), not via root `dev`.
 - Keep changes scoped. Treat dirty/untracked files as user-owned; do not stage,
   revert, or rewrite them unless the task says so.
 - Stage **explicit paths** only. Never `git add -A` over a dirty tree.
-- Match existing structure, naming, and layer conventions (see `conventions.md`).
+- Match existing structure, naming, and layer conventions (see `docs/clean-archiecture.md`).
 
 ## Session-exit / clean-state checklist
 
@@ -48,6 +48,7 @@ directly (see `init.sh`), not via root `dev`.
 | Read this | When |
 |-----------|------|
 | [docs/monorepo-map.md](docs/monorepo-map.md) | You need workspace members, dependency/ownership boundaries, exact tool versions, or what to run to verify a given area. |
-| [.agent-workflow/conventions.md](.agent-workflow/conventions.md) | You touch backend layers (`api`/`application`/`domain`/`share`), naming, or import direction. Locked EL-8 clean-layers rules. |
+| [docs/clean-archiecture.md](docs/clean-archiecture.md) | You touch backend layers (`api`/`application`/`domain`/`infra`/`shared`), naming, or import direction. Portable layered architecture guide (source of truth). |
+| [docs/harness.md](docs/harness.md) | You design verification gates, subagent tasks, or the evidence-before-done / WIP=1 harness rules. |
 | [.agent-workflow/srs/mango-animate-handoff.md](.agent-workflow/srs/mango-animate-handoff.md) | You work on the reserved `apps/animiz-clone` (Mango Animate clone) — evidence-backed inventory and unknowns. |
 | [docs/research/harness-lectures-01-14.md](docs/research/harness-lectures-01-14.md) | You design verification gates, subagent tasks, or the evidence-before-done / WIP=1 harness rules. |
