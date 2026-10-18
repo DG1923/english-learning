@@ -39,7 +39,7 @@ apps/backend ──libs/db──▶ libs/db                       (uv workspace 
 - `apps/backend` — Python clean architecture per `docs/clean-archiecture.md`:
   `api` → `application` → `domain` ◄── `infra` (adapters implement Ports), with
   `shared` (settings, exceptions, utils, composition root) importable by every layer.
-  Layer/import rules are owned by `.agent-workflow/conventions.md` and the portable guide.
+  Layer/import rules are owned by `docs/clean-archiecture.md` (portable guide, source of truth).
 - `apps/web` — frontend only; talks to the backend over the `/api` proxy.
 - `packages/shared-contracts` — shared contract/schema checks; no runtime coupling into web yet.
 - `apps/animiz-clone` — reserved (not created); Animiz-specific design/spec lives in
