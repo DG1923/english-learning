@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from english_learning_api.domain.voice.context import ContextWindow
-from english_learning_api.domain.voice.service_voice import ServiceVoice, StructureResult
+from english_learning_api.domain.voice.models import StructureResult
+from english_learning_api.domain.voice.service import ServiceVoice
 
 __all__ = ["ServiceVoice", "StructureResult", "ContextWindow"]

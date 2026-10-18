@@ -4,14 +4,14 @@ import difflib
 import re
 from collections.abc import Callable, Sequence
 
-from english_learning_api.domain.ai_ports import (
+from english_learning_api.domain.transcript import Cue
+from english_learning_api.domain.xray.ports import (
     FluencyMetrics,
     GrammarHabitEntry,
     PronunciationRedflagEntry,
     Scorecard,
     SentenceUpgrade,
 )
-from english_learning_api.domain.transcript import Cue
 
 _MAX_UPGRADES = 5
 _MIN_HABIT_COUNT = 2

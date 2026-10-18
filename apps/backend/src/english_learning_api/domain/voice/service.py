@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 
-from english_learning_api.domain.ai_ports import ConversationMemory, MissionBriefing
+from english_learning_api.domain.voice.models import StructureResult
+from english_learning_api.domain.voice.ports import ConversationMemory, MissionBriefing
 
 _DUE_PHRASE_LIMIT = 3
 _MIN_WORDS = 20
@@ -17,11 +17,6 @@ _FOLLOW_UP = (
     "Good start. Can you elaborate with a reason, "
     "and give an example of what you mean?"
 )
-
-
-@dataclass(frozen=True)
-class StructureResult:
-    follow_up: str | None = None
 
 
 class ServiceVoice:
