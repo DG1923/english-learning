@@ -4,7 +4,12 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from english_learning_api.settings.load import load_settings
-from english_learning_api.share.models import Base
+from english_learning_api.share.models import Base as ShareBase
+
+try:
+    from db.models import Base as DbBase
+except Exception:  # pragma: no cover - db package optional at import time
+    DbBase = None
 
 _engine = None
 _SessionLocal: sessionmaker[Session] | None = None
@@ -28,8 +33,14 @@ def get_session_factory() -> sessionmaker[Session]:
     return _SessionLocal
 
 
+def _create_all(bind) -> None:
+    ShareBase.metadata.create_all(bind=bind)
+    if DbBase is not None:
+        DbBase.metadata.create_all(bind=bind)
+
+
 def init_db_schema() -> None:
-    Base.metadata.create_all(bind=get_engine())
+    _create_all(bind=get_engine())
 
 
 def reset_db_engine_for_tests(url: str = "sqlite:///:memory:") -> sessionmaker[Session]:
@@ -41,6 +52,6 @@ def reset_db_engine_for_tests(url: str = "sqlite:///:memory:") -> sessionmaker[S
     if url == "sqlite:///:memory:" or url.startswith("sqlite:///:memory:"):
         engine_kwargs["poolclass"] = StaticPool
     _engine = create_engine(url, **engine_kwargs)
-    Base.metadata.create_all(bind=_engine)
+    _create_all(bind=_engine)
     _SessionLocal = sessionmaker(bind=_engine, autoflush=False, autocommit=False)
     return _SessionLocal

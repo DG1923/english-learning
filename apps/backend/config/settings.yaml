@@ -8,3 +8,12 @@ transcript:
   max_gap_ms: 800
   max_duration_ms: 10000
   max_chars: 140
+voice:
+  llm:
+    base_url: ""
+    api_key: ""
+    model: ""
+  tts:
+    base_url: ""
+    api_key: ""
+    voice: "alloy"

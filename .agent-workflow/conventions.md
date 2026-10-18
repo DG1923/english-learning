@@ -117,3 +117,23 @@ class ApplicationTranslate:
 ### Aligned (EL-8)
 
 Target above. Code may still use `application/ytdlp.py` functions and adapters in `application/` until this ticket’s plan is implemented. EL-7 “do not pass cache into domain” applies to **sentence** cache only — not the translation `TranslationCache` port.
+
+---
+
+## Lock VOICE-1 (2026-10-17) — voice agent domains, shared AI ports, shared CRUD lib
+
+Mở đúng những giới hạn được nêu tên dưới đây; phần còn lại của EL-8 giữ nguyên.
+
+- Domain sản phẩm thành **bốn**: `ytdlp`, `translate`, `voice`, `xray`.
+  - `domain/voice/service_voice.py` → `ServiceVoice` (Feature 1–3)
+  - `domain/xray/service_xray.py` → `ServiceXray` (Feature 4–5)
+- **Leaf mới `domain/ai_ports.py`**: chỉ Protocol + dataclass, không IO, được mọi domain
+  import y như `domain.transcript` hiện nay. Chứa `SpeechToText`, `TextToSpeech`,
+  `LanguageModel`, `ConversationMemory`, `WordTiming`, `PronunciationAssessment`.
+  Import rule: `domain/* → domain/ai_ports` **Yes** (leaf); `domain/ai_ports → bất kỳ` **No**.
+- Adapter của các Protocol đó nằm ở **`share/`**, một class một file, wire ở Application.
+- **`libs/db`** (mới, top-level, Python-only, thành viên mới của uv workspace) — base/model/CRUD
+  dùng chung cho nhiều hơn một backend. `apps/backend` phụ thuộc nó; `share/` được import nó.
+  `libs/db` **không** được import `domain` / `application` / `api`.
+- Vẫn **must not**: thêm layer tên `lib/` **bên trong** `apps/backend`; đổi tên `share/`.
+  `libs/` là workspace member, không phải một backend layer.

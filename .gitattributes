@@ -1,0 +1,8 @@
+# Line-ending policy.
+#
+# `core.autocrlf=true` is set on Windows hosts, so without these rules Git
+# materializes checked-out files with CRLF. That breaks POSIX shell entrypoints
+# (a CRLF `#!/bin/sh\r` shebang fails) and can break Make recipe parsing.
+# Force LF for the files that must stay shell-portable on every platform.
+*.sh     text eol=lf
+Makefile text eol=lf
