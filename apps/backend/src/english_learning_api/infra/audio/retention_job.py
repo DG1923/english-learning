@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from english_learning_api.infra.audio_store import AudioStore
+from .audio_store import AudioStore
 
 
 def purge_expired_audio(root_dir: Any, retention_days: Any) -> None:

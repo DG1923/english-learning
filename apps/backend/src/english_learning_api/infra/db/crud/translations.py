@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
-from english_learning_api.infra.models import TranslationCacheRow
+from ..models import TranslationCacheRow
 
 
 def get_cached_translation(session: Session, key: str) -> str | None:

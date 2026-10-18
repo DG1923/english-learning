@@ -6,8 +6,8 @@ import httpx
 import pytest
 
 from english_learning_api.domain.ai_ports import LanguageModel, TextToSpeech
-from english_learning_api.infra.llm_http import HttpLlm
-from english_learning_api.infra.tts_http import HttpTts
+from english_learning_api.infra.llm.llm_http import HttpLlm
+from english_learning_api.infra.tts.tts_http import HttpTts
 
 
 def _tts(handler, **kwargs) -> HttpTts:

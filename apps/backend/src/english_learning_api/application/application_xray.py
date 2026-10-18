@@ -20,14 +20,14 @@ class ApplicationXray:
     def __post_init__(self) -> None:
         if self.g2p is None:
             try:
-                from english_learning_api.infra.ipa_g2p import g2p as _g2p
+                from english_learning_api.infra.ipa.ipa_g2p import g2p as _g2p
 
                 self.g2p = _g2p
             except Exception:  # pragma: no cover - fallback when share unavailable
                 self.g2p = lambda word: word
         if self.memory is None:
             try:
-                from english_learning_api.infra.memory_sqlite import SqliteMemory
+                from english_learning_api.infra.memory.memory_sqlite import SqliteMemory
 
                 self.memory = SqliteMemory(self.session_factory)
             except Exception:  # pragma: no cover

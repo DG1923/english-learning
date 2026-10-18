@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from english_learning_api.infra.audio_store import AudioStore
+from english_learning_api.infra.audio.audio_store import AudioStore
 
 
 def test_save_writes_file(tmp_path: Path) -> None:

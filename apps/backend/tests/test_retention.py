@@ -5,7 +5,7 @@ import time
 from datetime import timedelta
 from pathlib import Path
 
-from english_learning_api.infra.retention_job import purge_expired_audio
+from english_learning_api.infra.audio.retention_job import purge_expired_audio
 
 
 def test_purge_expired_audio_deletes_expired(tmp_path: Path) -> None:

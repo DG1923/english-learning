@@ -302,3 +302,16 @@ class YtdlpCaptionFetcher:
         return download_subtitle_vtt(
             video_id, lang, is_auto=is_auto, runner=self.runner
         )
+
+
+__all__ = [
+    "Runner",
+    "youtube_watch_url",
+    "default_runner",
+    "list_subtitle_tracks",
+    "fetch_json3_url",
+    "download_subtitle_json3",
+    "download_subtitle_json3_many",
+    "download_subtitle_vtt",
+    "YtdlpCaptionFetcher",
+]

@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from english_learning_api.domain.transcript import Sentence
-from english_learning_api.infra.models import SentenceRow, VideoRow
+from ..models import SentenceRow, VideoRow
 
 
 def load(session: Session, video_id: str) -> list[Sentence] | None:

@@ -77,7 +77,7 @@ class ApplicationVoice:
             self.llm = _EchoLlm()
         if self.memory is None:
             try:
-                from english_learning_api.infra.memory_sqlite import SqliteMemory
+                from english_learning_api.infra.memory.memory_sqlite import SqliteMemory
 
                 self.memory = SqliteMemory(self.session_factory)
             except Exception:  # pragma: no cover - fallback when db unavailable

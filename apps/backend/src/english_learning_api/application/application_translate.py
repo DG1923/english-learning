@@ -10,9 +10,9 @@ from english_learning_api.domain.translate import (
     ServiceTranslate,
 )
 from english_learning_api.domain.youtube_id import YOUTUBE_ID_RE
-from english_learning_api.infra.crud.sentences import update_vi
-from english_learning_api.infra.crud.translations import SqlAlchemyTranslationCache
-from english_learning_api.infra.translate_gtx import GtxTranslator
+from english_learning_api.infra.db.crud.sentences import update_vi
+from english_learning_api.infra.db.crud.translations import SqlAlchemyTranslationCache
+from english_learning_api.infra.translate.translate_gtx import GtxTranslator
 
 __all__ = [
     "ApplicationTranslate",

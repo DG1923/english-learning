@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from english_learning_api.domain.ai_ports import ConversationMemory, GrammarHabitEntry
 from english_learning_api.infra.db import reset_db_engine_for_tests
-from english_learning_api.infra.memory_sqlite import SqliteMemory
+from english_learning_api.infra.memory.memory_sqlite import SqliteMemory
 from db.models import Session as SessionRow, VocabCard
 
 

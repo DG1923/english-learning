@@ -8,8 +8,8 @@ from fastapi.testclient import TestClient
 
 from english_learning_api.api.main import create_app
 from english_learning_api.application.application_translate import ApplicationTranslate
-from english_learning_api.infra.crud.sentences import load, save, update_vi
-from english_learning_api.infra.crud.translations import SqlAlchemyTranslationCache
+from english_learning_api.infra.db.crud.sentences import load, save, update_vi
+from english_learning_api.infra.db.crud.translations import SqlAlchemyTranslationCache
 from english_learning_api.domain.translate import (
     TranslateError,
     translate_en_to_vi,
