@@ -10,7 +10,7 @@ from sqlalchemy import engine_from_config, pool
 # Ensure src/ is importable when running alembic from apps/backend
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from english_learning_api.settings.load import load_settings  # noqa: E402
+from english_learning_api.shared.settings.load import load_settings  # noqa: E402
 
 config = context.config
 

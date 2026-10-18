@@ -10,7 +10,7 @@ from english_learning_api.application.application_voice import ApplicationVoice
 from english_learning_api.application.application_xray import ApplicationXray
 from english_learning_api.application.application_ytdlp import ApplicationYtdlp
 from english_learning_api.domain.voice.context import ContextWindow
-from english_learning_api.settings.load import load_settings
+from english_learning_api.shared.settings.load import load_settings
 from english_learning_api.share.audio_store import AudioStore
 from english_learning_api.share.db import get_session_factory, init_db_schema
 from english_learning_api.share.retention_job import purge_expired_audio

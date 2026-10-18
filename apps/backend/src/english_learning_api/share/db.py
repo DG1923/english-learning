@@ -3,7 +3,7 @@ from __future__ import annotations
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from english_learning_api.settings.load import load_settings
+from english_learning_api.shared.settings.load import load_settings
 from english_learning_api.share.models import Base as ShareBase
 
 try:

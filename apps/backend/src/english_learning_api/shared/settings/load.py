@@ -9,7 +9,7 @@ import yaml
 
 def api_root() -> Path:
     """Return apps/backend directory."""
-    return Path(__file__).resolve().parents[3]
+    return Path(__file__).resolve().parents[4]
 
 
 def load_settings() -> dict[str, Any]:
