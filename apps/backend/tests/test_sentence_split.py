@@ -1,4 +1,4 @@
-from english_learning_api.domain.ytdlp.helpers._parse import split_long_sentences
+from english_learning_api.domain.ytdlp.helpers import split_long_sentences
 from english_learning_api.domain.transcript import Sentence
 
 

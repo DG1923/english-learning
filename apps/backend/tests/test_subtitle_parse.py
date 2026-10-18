@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from english_learning_api.domain.ytdlp.helpers._parse import (
+from english_learning_api.domain.ytdlp.helpers import (
     merge_cues_to_sentences,
     parse_vtt,
 )

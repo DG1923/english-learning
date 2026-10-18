@@ -7,8 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from english_learning_api.domain.transcript import Sentence
 from english_learning_api.domain.youtube_id import YOUTUBE_ID_RE
-from english_learning_api.domain.ytdlp.ports import NoEnglishSubtitlesError
-from english_learning_api.domain.ytdlp.service import ServiceYtdlp
+from english_learning_api.domain.ytdlp import NoEnglishSubtitlesError, ServiceYtdlp
 from english_learning_api.shared.settings.load import sentence_limits_from_settings
 from english_learning_api.infra.crud.sentences import load, save
 from english_learning_api.infra.ytdlp_download import YtdlpCaptionFetcher

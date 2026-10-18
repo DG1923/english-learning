@@ -9,7 +9,7 @@ from english_learning_api.application.application_ytdlp import (
     NoEnglishSubtitlesError,
 )
 from english_learning_api.domain.transcript import Sentence
-from english_learning_api.domain.ytdlp.service import ServiceYtdlp
+from english_learning_api.domain.ytdlp import ServiceYtdlp
 from english_learning_api.infra.db import reset_db_engine_for_tests
 from english_learning_api.infra.ytdlp_download import YtdlpCaptionFetcher
 
