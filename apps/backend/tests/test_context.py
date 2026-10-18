@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from english_learning_api.domain.voice.context import ContextWindow
+from english_learning_api.domain.voice import ContextWindow
 
 
 def test_basic_add_prompt_summary() -> None:
