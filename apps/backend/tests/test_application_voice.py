@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from english_learning_api.application.application_voice import ApplicationVoice
 from english_learning_api.domain.ai_ports import GrammarHabitEntry, MissionBriefing
-from english_learning_api.share.db import reset_db_engine_for_tests
+from english_learning_api.infra.db import reset_db_engine_for_tests
 
 
 class FakeTts:

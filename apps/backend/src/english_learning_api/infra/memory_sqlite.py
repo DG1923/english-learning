@@ -11,7 +11,7 @@ from english_learning_api.domain.ai_ports import (
     GrammarHabitEntry,
     PronunciationRedflagEntry,
 )
-from english_learning_api.share.models import Base as ShareBase
+from english_learning_api.infra.models import Base as ShareBase
 
 try:
     from db.models import (

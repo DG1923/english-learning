@@ -4,7 +4,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from english_learning_api.shared.settings.load import load_settings
-from english_learning_api.share.models import Base as ShareBase
+from english_learning_api.infra.models import Base as ShareBase
 
 try:
     from db.models import Base as DbBase

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from english_learning_api.share.ipa_g2p import backend_available, g2p
+from english_learning_api.infra.ipa_g2p import backend_available, g2p
 
 
 pytestmark = pytest.mark.skipif(

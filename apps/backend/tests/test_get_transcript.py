@@ -10,8 +10,8 @@ from english_learning_api.application.application_ytdlp import (
 )
 from english_learning_api.domain.transcript import Sentence
 from english_learning_api.domain.ytdlp.service_ytdlp import ServiceYtdlp
-from english_learning_api.share.db import reset_db_engine_for_tests
-from english_learning_api.share.ytdlp_download import YtdlpCaptionFetcher
+from english_learning_api.infra.db import reset_db_engine_for_tests
+from english_learning_api.infra.ytdlp_download import YtdlpCaptionFetcher
 
 VIDEO_ID = "dQw4w9WgXcQ"
 
@@ -56,7 +56,7 @@ def test_no_en_propagates() -> None:
 def test_fetch_aligns_vi_when_tracks_present(monkeypatch: pytest.MonkeyPatch) -> None:
     """YouTube VI path fills sentence.vi; does not call MT."""
     from english_learning_api.domain.transcript import SubTrack
-    from english_learning_api.share import ytdlp_download as _download
+    from english_learning_api.infra import ytdlp_download as _download
 
     en_json3 = """
     {"events":[{"tStartMs":0,"dDurationMs":2000,"segs":[

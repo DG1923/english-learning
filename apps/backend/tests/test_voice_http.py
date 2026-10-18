@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from english_learning_api.api.main import create_app
-from english_learning_api.share.db import reset_db_engine_for_tests
+from english_learning_api.infra.db import reset_db_engine_for_tests
 
 
 def test_start_session_returns_briefing_json() -> None:

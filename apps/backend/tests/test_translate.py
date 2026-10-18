@@ -8,15 +8,15 @@ from fastapi.testclient import TestClient
 
 from english_learning_api.api.main import create_app
 from english_learning_api.application.application_translate import ApplicationTranslate
-from english_learning_api.share.crud.sentences import load, save, update_vi
-from english_learning_api.share.crud.translations import SqlAlchemyTranslationCache
+from english_learning_api.infra.crud.sentences import load, save, update_vi
+from english_learning_api.infra.crud.translations import SqlAlchemyTranslationCache
 from english_learning_api.domain.translate import (
     TranslateError,
     translate_en_to_vi,
 )
 from english_learning_api.domain.translate.service_translate import ServiceTranslate
 from english_learning_api.domain.transcript import Sentence
-from english_learning_api.share.db import reset_db_engine_for_tests
+from english_learning_api.infra.db import reset_db_engine_for_tests
 
 
 def test_service_translate_uses_ports_not_sqlalchemy() -> None:
@@ -51,7 +51,7 @@ def test_service_translate_uses_ports_not_sqlalchemy() -> None:
     assert svc.translate_en_to_vi("Hello") == "VI"
     assert Once.calls == 1
     source = inspect.getsource(ServiceTranslate)
-    assert "share" not in source
+    assert "infra" not in source
     assert "requests" not in source
 
 
@@ -245,7 +245,7 @@ def test_routers_do_not_import_share_db() -> None:
     )
     for path in routers_dir.glob("*.py"):
         src = path.read_text(encoding="utf-8")
-        assert "share.db" not in src
+        assert "infra.db" not in src
         assert "english_learning_api.domain" not in src
 
 

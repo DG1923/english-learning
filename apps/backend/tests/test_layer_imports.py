@@ -7,7 +7,7 @@ def test_domain_package_does_not_import_share() -> None:
     root = Path(__file__).resolve().parents[1] / "src" / "english_learning_api" / "domain"
     for path in root.rglob("*.py"):
         src = path.read_text(encoding="utf-8")
-        assert "english_learning_api.share" not in src, path
+        assert "english_learning_api.infra" not in src, path
 
 
 def test_application_has_no_gtx_or_download_modules() -> None:

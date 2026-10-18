@@ -11,9 +11,9 @@ from english_learning_api.application.application_xray import ApplicationXray
 from english_learning_api.application.application_ytdlp import ApplicationYtdlp
 from english_learning_api.domain.voice.context import ContextWindow
 from english_learning_api.shared.settings.load import load_settings
-from english_learning_api.share.audio_store import AudioStore
-from english_learning_api.share.db import get_session_factory, init_db_schema
-from english_learning_api.share.retention_job import purge_expired_audio
+from english_learning_api.infra.audio_store import AudioStore
+from english_learning_api.infra.db import get_session_factory, init_db_schema
+from english_learning_api.infra.retention_job import purge_expired_audio
 
 
 def create_app() -> FastAPI:
@@ -27,8 +27,8 @@ def create_app() -> FastAPI:
     llm = None
     tts = None
     try:
-        from english_learning_api.share.llm_http import HttpLlm
-        from english_learning_api.share.tts_http import HttpTts
+        from english_learning_api.infra.llm_http import HttpLlm
+        from english_learning_api.infra.tts_http import HttpTts
 
         if llm_cfg.get("base_url"):
             llm = HttpLlm(

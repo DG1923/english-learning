@@ -3,14 +3,14 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from english_learning_api.api.main import create_app
-from english_learning_api.share.db import reset_db_engine_for_tests
+from english_learning_api.infra.db import reset_db_engine_for_tests
 from db.models import Session as SessionRow
 
 
 def test_scorecard_endpoint_returns_scorecard_json() -> None:
     reset_db_engine_for_tests()
     factory = __import__(
-        "english_learning_api.share.db", fromlist=["get_session_factory"]
+        "english_learning_api.infra.db", fromlist=["get_session_factory"]
     ).get_session_factory()
     sid = "sess-http-1"
     with factory() as session:
