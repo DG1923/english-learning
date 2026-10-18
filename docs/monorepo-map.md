@@ -15,7 +15,7 @@ and the verification rule per area for `english-learning`. Router summary lives 
 | `libs/db` | uv workspace member (Python) | Python 3.12, SQLAlchemy, CRUD | New (Lock VOICE-1): shared DB lib used by multiple backends; pnpm ignores it (no `package.json`) |
 
 - JS workspace globs: `pnpm-workspace.yaml` → `apps/*`, `packages/*`.
-- Python workspace: `pyproject.toml` → `[tool.uv.workspace] members = ["apps/backend"]`,
+- Python workspace: `pyproject.toml` → `[tool.uv.workspace] members = ["apps/backend", "libs/db"]`,
   with a reserved `apps/*/api` glob noted for the future clone backend.
 - The reserved `apps/animiz-clone` slot matches `apps/*`, so creating it will auto-join
   the JS workspace; it does not exist yet.
@@ -25,7 +25,7 @@ and the verification rule per area for `english-learning`. Router summary lives 
 ```text
 @repo/shared-contracts ──(build ordering)──▶ web#build     [explicit in turbo.json]
 apps/web ──/api proxy──▶ apps/backend :8000                [dev runtime, vite.config.ts]
-apps/backend                                            (uv workspace, no JS deps)
+apps/backend ──libs/db──▶ libs/db                       (uv workspace dependency)
 ```
 
 - Contract → web ordering is declared **only** in `turbo.json`:
@@ -36,15 +36,58 @@ apps/backend                                            (uv workspace, no JS dep
 
 ## Ownership boundaries
 
-- `apps/backend` — Python clean architecture (`api` → `application` → `domain`, `share`
-  adapters). Layer/import rules are owned by `.agent-workflow/conventions.md`.
+- `apps/backend` — Python clean architecture per `docs/clean-archiecture.md`:
+  `api` → `application` → `domain` ◄── `infra` (adapters implement Ports), with
+  `shared` (settings, exceptions, utils, composition root) importable by every layer.
+  Layer/import rules are owned by `.agent-workflow/conventions.md` and the portable guide.
 - `apps/web` — frontend only; talks to the backend over the `/api` proxy.
 - `packages/shared-contracts` — shared contract/schema checks; no runtime coupling into web yet.
 - `apps/animiz-clone` — reserved (not created); Animiz-specific design/spec lives in
   `docs/superpowers/specs/2026-10-17-animiz-clone-*.md` and plans in
   `docs/superpowers/plans/2026-10-17-animiz-clone-*.md`.
-  `.agent-workflow/srs/mango-animate-handoff.md` is Mango Animate reference evidence
-  only, not the Animiz SRS or proof of Animiz behavior.
+- `libs/db` — shared Python-only DB lib (uv workspace member; pnpm ignores it). Follows
+  guide §4 layout (see below). Never imports `domain`/`application`/`api`.
+
+## Backend layer layout (target, per `docs/clean-archiecture.md`)
+
+```text
+apps/backend/src/english_learning_api/
+  api/            # app.py factory, routers/v1/<name>_router.py, models/<name>.py, helpers/exception_handler.py
+  application/    # <name>_application.py (one use case per file)
+  domain/
+    <name>/       # models.py, ports.py, service.py, helpers/, __init__.py (+ __all__)
+  infra/<system>/ # __init__.py, errors.py, <name>_adapter.py
+  shared/
+    base_model.py
+    dependencies.py   # composition root (only module that wires objects)
+    exception/{__init__,exceptions}.py
+    settings/{settings.py,<name>.py}
+    utils.py
+```
+
+Import direction (guide §1): `api → application → domain ◄── infra`; `shared` importable
+by every layer; `shared/dependencies.py` is the only module that may import all layers.
+Same-layer modules never import each other (`domain/a` ↛ `domain/b`, `infra/a` ↛ `infra/b`).
+
+## `libs/db` structure (guide §4)
+
+```text
+libs/db/
+  pyproject.toml          # own dependencies only (hatchling build backend)
+  README.md
+  src/db/
+    __init__.py           # ONLY public surface: re-exports + __all__
+    service.py            # main entry (if any)
+    datatypes.py          # public value objects
+    exceptions.py         # <Lib>Error base + specific subclasses
+    settings.py           # plain config model
+  tests/
+```
+
+- Registered in uv workspace (`pyproject.toml` → `members = ["apps/backend", "libs/db"]`).
+- `apps/backend` depends on it via `[tool.uv.sources] db = { workspace = true }`.
+- A lib never imports a service; consumers import only from the package root.
+- `libs/db` does not read environment variables itself; the service owns env mapping.
 
 ## Exact versions / policies (from committed files)
 
@@ -65,6 +108,7 @@ apps/backend                                            (uv workspace, no JS dep
 | `apps/backend` | `uv --directory apps/backend run --frozen --group dev pytest -q` (plus `uv lock --check` if deps changed) |
 | `apps/web` | `corepack pnpm --filter web run build` / `run test` / `run lint` |
 | `packages/shared-contracts` | `corepack pnpm --filter @repo/shared-contracts run check` |
+| `libs/db` | `uv --directory libs/db run --frozen pytest -q` (if tests) / `uv lock --check` |
 | Any / unsure | `make check` (full gate) |
 
 `make check` = `turbo run check` (JS) + `uv lock --check` + backend pytest.
