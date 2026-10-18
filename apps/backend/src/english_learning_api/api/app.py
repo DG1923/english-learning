@@ -15,12 +15,6 @@ from english_learning_api.api.routers.v1 import (
     voice_router,
     xray_router,
 )
-from english_learning_api.application.translate_application import ApplicationTranslate
-from english_learning_api.application.voice_application import ApplicationVoice
-from english_learning_api.application.xray_application import ApplicationXray
-from english_learning_api.application.ytdlp_application import ApplicationYtdlp
-from english_learning_api.domain.voice import ContextWindow
-from english_learning_api.infra.audio.audio_store import AudioStore
 from english_learning_api.infra.audio.retention_job import purge_expired_audio
 from english_learning_api.infra.db import get_session_factory, init_db_schema
 from english_learning_api.shared.settings.load import load_settings
@@ -33,42 +27,23 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     init_db_schema()
-    factory = get_session_factory()
     settings = load_settings()
-    voice_cfg = settings.get("voice", {}) or {}
-    llm_cfg = voice_cfg.get("llm", {}) or {}
-    tts_cfg = voice_cfg.get("tts", {}) or {}
+    factory = get_session_factory()
 
-    llm = None
-    tts = None
-    try:
-        from english_learning_api.infra.llm.llm_http import HttpLlm
-        from english_learning_api.infra.tts.tts_http import HttpTts
-
-        if llm_cfg.get("base_url"):
-            llm = HttpLlm(
-                base_url=llm_cfg.get("base_url", ""),
-                api_key=llm_cfg.get("api_key", "") or "",
-                model=llm_cfg.get("model", "") or "",
-            )
-        if tts_cfg.get("base_url"):
-            tts = HttpTts(
-                base_url=tts_cfg.get("base_url", ""),
-                api_key=tts_cfg.get("api_key", "") or "",
-                default_voice=tts_cfg.get("voice", "alloy") or "alloy",
-            )
-    except Exception:  # pragma: no cover - defensive
-        llm = None
-        tts = None
+    from english_learning_api.shared.dependencies import (
+        get_audio_store,
+        get_translate_application,
+        get_voice_application,
+        get_xray_application,
+        get_ytdlp_application,
+    )
 
     app = FastAPI(title="english-learning-api", lifespan=lifespan)
-    app.state.application_ytdlp = ApplicationYtdlp(session_factory=factory)
-    app.state.application_translate = ApplicationTranslate(session_factory=factory)
-    app.state.application_voice = ApplicationVoice(
-        session_factory=factory, llm=llm, tts=tts, context=ContextWindow
-    )
-    app.state.application_xray = ApplicationXray(session_factory=factory)
-    app.state.audio_store = AudioStore(root_dir=Path("./audio_store"), retention_days=7)
+    app.state.application_ytdlp = get_ytdlp_application(settings)
+    app.state.application_translate = get_translate_application(settings)
+    app.state.application_voice = get_voice_application(settings)
+    app.state.application_xray = get_xray_application(settings)
+    app.state.audio_store = get_audio_store(settings)
     purge_expired_audio(app.state.audio_store.root_dir, app.state.audio_store.retention_days)
     app.state.active_session_id = None
     app.state.session_guard = threading.Lock()
