@@ -177,7 +177,7 @@ class ApplicationVoice:
             try:
                 with self.session_factory() as session:
                     try:
-                        from db.models import Session as SessionRow
+                        from db import Session as SessionRow
                     except Exception:
                         SessionRow = None
                     if SessionRow is not None:

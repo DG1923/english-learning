@@ -1,6 +1,6 @@
 from sqlalchemy.orm import DeclarativeBase
 
-from db.models import GrammarHabit, PronunciationRedflag, Session, VocabCard
+from db import GrammarHabit, PronunciationRedflag, Session, VocabCard
 
 
 def test_voice_agent_models_are_declarative_classes() -> None:

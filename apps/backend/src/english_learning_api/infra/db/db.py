@@ -7,7 +7,7 @@ from english_learning_api.shared.settings.load import load_settings
 from .models import Base as ShareBase
 
 try:
-    from db.models import Base as DbBase
+    from db import Base as DbBase
 except Exception:  # pragma: no cover - db package optional at import time
     DbBase = None
 

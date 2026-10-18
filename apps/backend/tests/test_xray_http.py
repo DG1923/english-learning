@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from english_learning_api.api.main import create_app
 from english_learning_api.infra.db import reset_db_engine_for_tests
-from db.models import Session as SessionRow
+from db import Session as SessionRow
 
 
 def test_scorecard_endpoint_returns_scorecard_json() -> None:

@@ -3,7 +3,7 @@ from __future__ import annotations
 from english_learning_api.application.xray_application import ApplicationXray
 from english_learning_api.domain.transcript import Cue
 from english_learning_api.infra.db import reset_db_engine_for_tests
-from db.models import Session as SessionRow
+from db import Session as SessionRow
 
 
 def _seed(factory, session_id: str, transcript: str, manifest: str | None = None) -> None:

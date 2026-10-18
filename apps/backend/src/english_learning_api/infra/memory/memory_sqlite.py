@@ -14,7 +14,7 @@ from english_learning_api.domain.ai_ports import (
 from english_learning_api.infra.db.models import Base as ShareBase
 
 try:
-    from db.models import (
+    from db import (
         Base as DbBase,
         GrammarHabit,
         PronunciationRedflag,

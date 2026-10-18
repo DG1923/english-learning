@@ -47,7 +47,7 @@ class ApplicationXray:
         target_phrases: tuple[str, ...] = ()
 
         try:
-            from db.models import Session as SessionRow
+            from db import Session as SessionRow
         except Exception:
             SessionRow = None
 
@@ -87,7 +87,7 @@ class ApplicationXray:
         # I4: persist grammar habits and pronunciation red-flags to memory.
         user_id = ""
         try:
-            from db.models import Session as SessionRow
+            from db import Session as SessionRow
 
             with self.session_factory() as session:
                 row = (

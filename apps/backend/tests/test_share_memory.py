@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from english_learning_api.domain.ai_ports import ConversationMemory, GrammarHabitEntry
 from english_learning_api.infra.db import reset_db_engine_for_tests
 from english_learning_api.infra.memory.memory_sqlite import SqliteMemory
-from db.models import Session as SessionRow, VocabCard
+from db import Session as SessionRow, VocabCard
 
 
 def _factory():
@@ -101,7 +101,7 @@ def test_record_pronunciation() -> None:
     factory = _factory()
     mem = SqliteMemory(factory)
     mem.record_pronunciation("u1", "think", "tink", "θɪŋk")
-    from db.models import PronunciationRedflag
+    from db import PronunciationRedflag
 
     with factory() as session:
         row = session.query(PronunciationRedflag).filter(PronunciationRedflag.user_id == "u1").first()
