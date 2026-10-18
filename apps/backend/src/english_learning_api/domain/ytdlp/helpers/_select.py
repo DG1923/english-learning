@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from english_learning_api.domain.transcript import SubTrack
 
 

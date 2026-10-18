@@ -3,9 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from english_learning_api.domain.transcript import Cue, Sentence, SubTrack
-from english_learning_api.domain.ytdlp import _parse, _select
+from english_learning_api.domain.ytdlp.helpers import _parse, _select
 from english_learning_api.domain.ytdlp.ports import CaptionFetcher, NoEnglishSubtitlesError
-from english_learning_api.domain.ytdlp.settings import SentenceLimits
+from english_learning_api.shared.settings.ytdlp import SentenceLimits
 
 
 @dataclass

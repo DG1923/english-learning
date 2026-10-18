@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import re
 
-from english_learning_api.domain.ytdlp.settings import SentenceLimits
+from english_learning_api.shared.settings.ytdlp import SentenceLimits
 from english_learning_api.domain.transcript import Cue, Sentence, TimedWord
 
 _TS = re.compile(

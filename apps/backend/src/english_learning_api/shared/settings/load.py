@@ -44,7 +44,7 @@ def transcript_limits() -> tuple[int, int, int]:
 
 def sentence_limits_from_settings():
     """Build domain SentenceLimits from YAML/env (application edge)."""
-    from english_learning_api.domain.ytdlp.settings import SentenceLimits
+    from english_learning_api.shared.settings.ytdlp import SentenceLimits
 
     max_duration_ms, max_chars, max_gap_ms = transcript_limits()
     return SentenceLimits(

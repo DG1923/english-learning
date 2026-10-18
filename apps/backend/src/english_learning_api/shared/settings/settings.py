@@ -4,6 +4,8 @@ from pydantic import Field
 from pydantic_settings import BaseSettings
 from pydantic_settings import SettingsConfigDict
 
+from english_learning_api.shared.settings.ytdlp import SentenceLimits as YtdlpSetting
+
 
 class TranscriptSetting(BaseSettings):
     """Tunable parameters for transcript/sentence splitting.
@@ -45,3 +47,4 @@ class Settings(BaseSettings):
     )
 
     transcript: TranscriptSetting = Field(default_factory=TranscriptSetting)
+    ytdlp: YtdlpSetting = Field(default_factory=YtdlpSetting)
