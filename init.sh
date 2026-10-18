@@ -35,5 +35,5 @@ echo "==> start dev servers (Ctrl-C each when done):"
 printf '%s\n' "$START_CMD" | while IFS= read -r start_cmd; do
     echo "    $start_cmd"
 done
-echo "    web UI:  http://127.0.0.1:5173   (proxies /api -> :8000)"
+echo "    web UI:  http://127.0.0.1:5173   (proxies /api/v1 -> :8000)"
 echo "    backend: http://127.0.0.1:8000/health"

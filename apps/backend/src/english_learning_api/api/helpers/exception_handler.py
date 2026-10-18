@@ -31,9 +31,13 @@ def map_exception(exc: Exception) -> int:
 
 
 async def _application_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    if isinstance(exc, ApplicationError):
+        detail = str(exc)
+    else:
+        detail = "Internal Server Error"
     return JSONResponse(
         status_code=map_exception(exc),
-        content={"detail": str(exc)},
+        content={"detail": detail},
     )
 
 

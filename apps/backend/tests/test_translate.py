@@ -115,10 +115,10 @@ def test_update_sentence_vi_persists() -> None:
             "dQw4w9WgXcQ",
             [Sentence(start_ms=0, end_ms=1000, en="Hello.", vi=None)],
         )
-        assert update_vi(session, "dQw4w9WgXcQ", "1", "Xin chĂ o.") is True
+        assert update_vi(session, "dQw4w9WgXcQ", "1", "Xin chào.") is True
         loaded = load(session, "dQw4w9WgXcQ")
     assert loaded is not None
-    assert loaded[0].vi == "Xin chĂ o."
+    assert loaded[0].vi == "Xin chào."
 
 
 def test_get_transcript_module_does_not_use_translator() -> None:
