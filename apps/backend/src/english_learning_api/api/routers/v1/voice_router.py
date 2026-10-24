@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import threading
 import uuid
@@ -9,7 +10,15 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-router = APIRouter(prefix="/api/v1", tags=["voice"])
+from english_learning_api.domain.voice.service import build_session_ready
+from english_learning_api.shared.utils import get_logger
+
+logger = get_logger(__name__)
+
+router = APIRouter(prefix="", tags=["voice"])
+
+SESSION_CLOSED_CODE = 4408
+SESSION_CLOSED_REASON = "SESSION_CLOSED"
 
 
 def _active_session(request: Request) -> str | None:
@@ -161,9 +170,16 @@ def end_session(request: Request, session_id: str) -> dict[str, Any]:
 
 @router.websocket("/voice/sessions/{session_id}")
 async def voice_turns(websocket: WebSocket, session_id: str) -> None:
-    await websocket.accept()
     app = websocket.app
     av = app.state.application_voice
+    # Join-guard (S1-T1): only the active session may attach. Anything else
+    # is denied before accept so no stray connection ever opens.
+    if getattr(app.state, "active_session_id", None) != session_id:
+        await websocket.close(code=SESSION_CLOSED_CODE, reason=SESSION_CLOSED_REASON)
+        return
+    await websocket.accept()
+    # LLD §7.2.2: session_ready is always the first frame after accept.
+    await websocket.send_json(build_session_ready(session_id))
     while True:
         try:
             message = await websocket.receive()
@@ -184,6 +200,18 @@ async def voice_turns(websocket: WebSocket, session_id: str) -> None:
                 data = {"text": text}
         elif message.get("bytes") is not None:
             data = {"text": ""}
+        # session_end frees the single-session slot like REST end;
+        # it is never treated as a user turn.
+        if isinstance(data, dict) and data.get("type") == "session_end":
+            try:
+                await asyncio.to_thread(av.end_session, session_id)
+            except Exception:  # noqa: BLE001 - end must free the slot anyway
+                logger.exception("WS session_end: end_session failed for %s", session_id)
+            finally:
+                if getattr(app.state, "active_session_id", None) == session_id:
+                    app.state.active_session_id = None
+            await websocket.close(code=1000)
+            break
         user_text = ""
         if isinstance(data, dict):
             user_text = (
@@ -197,13 +225,16 @@ async def voice_turns(websocket: WebSocket, session_id: str) -> None:
             reply_text, follow_up = await asyncio.to_thread(
                 av.handle_turn, session_id, str(user_text)
             )
+            audio = await asyncio.to_thread(av.get_last_audio, session_id)
         except Exception as exc:  # noqa: BLE001
             await websocket.send_json({"error": str(exc)})
             continue
-        await websocket.send_json(
-            {
-                "reply": reply_text,
-                "reply_text": reply_text,
-                "follow_up": follow_up,
-            }
-        )
+        payload = {
+            "reply": reply_text,
+            "reply_text": reply_text,
+            "follow_up": follow_up,
+        }
+        if audio:
+            payload["audio"] = base64.b64encode(audio).decode("ascii")
+            payload["audio_mime"] = "audio/webm"
+        await websocket.send_json(payload)
