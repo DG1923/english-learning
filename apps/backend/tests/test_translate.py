@@ -7,16 +7,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 from english_learning_api.api.main import create_app
-from english_learning_api.application.application_translate import ApplicationTranslate
-from english_learning_api.share.crud.sentences import load, save, update_vi
-from english_learning_api.share.crud.translations import SqlAlchemyTranslationCache
+from english_learning_api.application.translate_application import ApplicationTranslate
+from english_learning_api.infra.db.crud.sentences import load, save, update_vi
+from english_learning_api.infra.db.crud.translations import SqlAlchemyTranslationCache
 from english_learning_api.domain.translate import (
     TranslateError,
     translate_en_to_vi,
 )
-from english_learning_api.domain.translate.service_translate import ServiceTranslate
+from english_learning_api.domain.translate import ServiceTranslate
 from english_learning_api.domain.transcript import Sentence
-from english_learning_api.share.db import reset_db_engine_for_tests
+from english_learning_api.infra.db import reset_db_engine_for_tests
 
 
 def test_service_translate_uses_ports_not_sqlalchemy() -> None:
@@ -51,7 +51,7 @@ def test_service_translate_uses_ports_not_sqlalchemy() -> None:
     assert svc.translate_en_to_vi("Hello") == "VI"
     assert Once.calls == 1
     source = inspect.getsource(ServiceTranslate)
-    assert "share" not in source
+    assert "infra" not in source
     assert "requests" not in source
 
 
@@ -122,7 +122,7 @@ def test_update_sentence_vi_persists() -> None:
 
 
 def test_get_transcript_module_does_not_use_translator() -> None:
-    import english_learning_api.application.application_ytdlp as mod
+    import english_learning_api.application.ytdlp_application as mod
 
     source = Path(mod.__file__).read_text(encoding="utf-8").lower()
     assert "translate" not in source
@@ -147,7 +147,7 @@ def test_post_translate_api_persists_and_caches(monkeypatch: pytest.MonkeyPatch)
     )
     client = TestClient(app)
     response = client.post(
-        "/translate",
+        "translate",
         json={
             "text": "Hello everyone.",
             "source": "en",
@@ -161,7 +161,7 @@ def test_post_translate_api_persists_and_caches(monkeypatch: pytest.MonkeyPatch)
     assert len(translator.calls) == 1
 
     again = client.post(
-        "/translate",
+        "translate",
         json={
             "text": "Hello everyone.",
             "source": "en",
@@ -182,7 +182,7 @@ def test_post_translate_api_persists_and_caches(monkeypatch: pytest.MonkeyPatch)
 def test_post_translate_invalid_video_id() -> None:
     client = TestClient(create_app())
     response = client.post(
-        "/translate",
+        "translate",
         json={
             "text": "Hello",
             "source": "en",
@@ -205,7 +205,7 @@ def test_post_translate_provider_error(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     client = TestClient(app)
     response = client.post(
-        "/translate",
+        "translate",
         json={"text": "Hello", "source": "en", "target": "vi"},
     )
     assert response.status_code == 502
@@ -225,7 +225,7 @@ def test_post_translate_maps_provider_exceptions(monkeypatch: pytest.MonkeyPatch
     )
     client = TestClient(app)
     response = client.post(
-        "/translate",
+        "translate",
         json={"text": "Hello", "source": "en", "target": "vi"},
     )
     assert response.status_code == 502
@@ -242,10 +242,11 @@ def test_routers_do_not_import_share_db() -> None:
         / "english_learning_api"
         / "api"
         / "routers"
+        / "v1"
     )
     for path in routers_dir.glob("*.py"):
         src = path.read_text(encoding="utf-8")
-        assert "share.db" not in src
+        assert "infra.db" not in src
         assert "english_learning_api.domain" not in src
 
 
@@ -256,6 +257,7 @@ def test_routers_import_application_only() -> None:
         / "english_learning_api"
         / "api"
         / "routers"
+        / "v1"
     )
     for path in routers_dir.glob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -268,3 +270,4 @@ def test_routers_import_application_only() -> None:
                 for alias in node.names:
                     assert "yt_dlp" not in alias.name
                     assert "translate_gtx" not in alias.name
+

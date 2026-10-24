@@ -1,0 +1,93 @@
+from __future__ import annotations
+
+from typing import Any, Callable
+
+from sqlalchemy.orm import Session, sessionmaker
+
+from english_learning_api.application.translate_application import ApplicationTranslate
+from english_learning_api.application.voice_application import ApplicationVoice
+from english_learning_api.application.xray_application import ApplicationXray
+from english_learning_api.application.ytdlp_application import ApplicationYtdlp
+from english_learning_api.domain.voice import ContextWindow
+from english_learning_api.infra.audio.audio_store import AudioStore
+from english_learning_api.infra.ipa.ipa_g2p import g2p as _g2p
+from english_learning_api.infra.llm.llm_http import HttpLlm
+from english_learning_api.infra.memory.memory_sqlite import SqliteMemory
+from english_learning_api.infra.tts.tts_http import HttpTts
+from english_learning_api.shared.settings.load import load_settings
+
+
+def _session_factory(settings: dict[str, Any]) -> Callable[[], Session]:
+    from english_learning_api.infra.db.db import get_session_factory
+
+    return get_session_factory()
+
+
+def _voice_cfg(settings: dict[str, Any]) -> dict[str, Any]:
+    return settings.get("voice", {}) or {}
+
+
+def get_ytdlp_application(settings: dict[str, Any]) -> ApplicationYtdlp:
+    return ApplicationYtdlp(session_factory=_session_factory(settings))
+
+
+def get_translate_application(settings: dict[str, Any]) -> ApplicationTranslate:
+    return ApplicationTranslate(session_factory=_session_factory(settings))
+
+
+def get_voice_application(settings: dict[str, Any]) -> ApplicationVoice:
+    voice_cfg = _voice_cfg(settings)
+    llm_cfg = voice_cfg.get("llm", {}) or {}
+    tts_cfg = voice_cfg.get("tts", {}) or {}
+
+    llm = None
+    tts = None
+    try:
+        if llm_cfg.get("base_url"):
+            llm = HttpLlm(
+                base_url=llm_cfg.get("base_url", ""),
+                api_key=llm_cfg.get("api_key", "") or "",
+                model=llm_cfg.get("model", "") or "",
+            )
+        if tts_cfg.get("base_url"):
+            tts = HttpTts(
+                base_url=tts_cfg.get("base_url", ""),
+                api_key=tts_cfg.get("api_key", "") or "",
+                default_voice=tts_cfg.get("voice", "alloy") or "alloy",
+            )
+    except Exception:  # pragma: no cover - defensive
+        llm = None
+        tts = None
+
+    try:
+        memory = SqliteMemory(_session_factory(settings))
+    except Exception:  # pragma: no cover - fallback
+        memory = None
+
+    return ApplicationVoice(
+        session_factory=_session_factory(settings),
+        llm=llm,
+        tts=tts,
+        memory=memory,
+        context=ContextWindow,
+    )
+
+
+def get_xray_application(settings: dict[str, Any]) -> ApplicationXray:
+    try:
+        memory = SqliteMemory(_session_factory(settings))
+    except Exception:  # pragma: no cover - fallback
+        memory = None
+    return ApplicationXray(
+        session_factory=_session_factory(settings),
+        g2p=_g2p,
+        memory=memory,
+    )
+
+
+def get_audio_store(settings: dict[str, Any]) -> AudioStore:
+    voice_cfg = _voice_cfg(settings)
+    audio_cfg = voice_cfg.get("audio", {}) or {}
+    root = audio_cfg.get("root_dir", "./audio_store")
+    retention = audio_cfg.get("retention_days", 7)
+    return AudioStore(root_dir=root, retention_days=retention)

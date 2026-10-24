@@ -1,0 +1,134 @@
+# CI verification workflow (L02/L06).
+#
+# Runs the monorepo gate on every push and pull request:
+#
+#   - JS workspace: Turbo `check` limited to the packages affected since the
+#     event's base commit, falling back to an unqualified `turbo run check`
+#     when that base ref is missing, all-zero, or unresolvable.
+#   - Python workspace: uv lock integrity plus backend pytest. Turbo does not
+#     cover the Python workspace, so these run as explicit steps and are never
+#     filtered out by the JS affected check.
+#
+# This mirrors the `make check` gate while keeping the JS side incremental.
+#
+# Base ref selection (fix round 1):
+#   The base ref is the *event* base commit, not `HEAD^`. `HEAD^` only spans
+#   the tip commit, so a multi-commit push whose earlier commits changed a
+#   workspace package was silently under-tested. Instead:
+#     - push            -> github.event.before (tip of the branch before the push)
+#     - pull_request    -> github.event.pull_request.base.sha
+#   Each candidate is normalized to `git merge-base <candidate> HEAD` when that
+#   is resolvable, so an advanced base branch cannot widen the diff. If the
+#   candidate is empty, all-zero (new branch / tag push), or cannot be resolved
+#   from the fetched history, `base_ref` is empty and the JS step runs the full
+#   `turbo run check` gate.
+name: verify
+
+# Quoted so YAML 1.1 parsers (PyYAML) keep this as the literal key "on"
+# instead of coercing the bare word to boolean true.
+"on":
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # Full history: Turbo's base ref (event.before / PR base SHA) and
+          # `git merge-base` must be resolvable locally for affected detection.
+          fetch-depth: 0
+
+      - name: Setup pnpm 9.15.0 (matches root packageManager)
+        # Version must match root package.json "packageManager": "pnpm@9.15.0".
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup uv (latest)
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: latest
+          enable-cache: true
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Python dependencies
+        run: uv sync --frozen
+
+      - name: Resolve Turbo base ref
+        id: base
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          PULL_REQUEST_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            candidate="$PULL_REQUEST_BASE_SHA"
+            source_label="github.event.pull_request.base.sha"
+          else
+            candidate="$PUSH_BEFORE_SHA"
+            source_label="github.event.before"
+          fi
+
+          is_usable() {
+            local sha="${1:-}"
+            [ -n "$sha" ] || return 1
+            [ "$sha" != "0000000000000000000000000000000000000000" ] || return 1
+            git rev-parse --verify --quiet "${sha}^{commit}" > /dev/null 2>&1
+          }
+
+          base_ref=""
+          if is_usable "$candidate"; then
+            # Prefer the merge base so an advanced base branch cannot widen the diff.
+            if merge_base="$(git merge-base "$candidate" HEAD 2>/dev/null)" && [ -n "$merge_base" ]; then
+              base_ref="$merge_base"
+            else
+              base_ref="$candidate"
+            fi
+            echo "Resolved Turbo base ref from ${source_label}: ${base_ref}"
+          else
+            echo "::warning::Turbo base ref from ${source_label} ('${candidate:-<empty>}') is missing, all-zero, or unresolvable; the JS step will run a full turbo check"
+          fi
+
+          echo "base_ref=${base_ref}" >> "$GITHUB_OUTPUT"
+
+      - name: Turbo affected check (JS)
+        id: js-check
+        shell: bash
+        env:
+          BASE_REF: ${{ steps.base.outputs.base_ref }}
+        run: |
+          set -euo pipefail
+          if [ -n "${BASE_REF}" ]; then
+            echo "+ turbo run check --filter=...[${BASE_REF}]"
+            pnpm exec turbo run check --filter="...[${BASE_REF}]"
+          else
+            echo "+ turbo run check (full gate: base ref unavailable)"
+            pnpm exec turbo run check
+          fi
+
+      - name: uv lock check
+        run: uv lock --check
+
+      - name: Backend pytest
+        # CWD is apps/backend so the SQLite test DB lands under apps/backend
+        # (gitignored) rather than at the repo root.
+        run: uv --directory apps/backend run --frozen --group dev pytest -q

@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from english_learning_api.application import application_translate as translate_mod
+from english_learning_api.application import translate_application as translate_mod
 from english_learning_api.domain.youtube_id import YOUTUBE_ID_RE
 
 

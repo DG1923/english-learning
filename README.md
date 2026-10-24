@@ -28,8 +28,8 @@ uv run python -m uvicorn english_learning_api.api.main:app --reload --host 127.0
 
 > Windows: nếu `uv run uvicorn` báo `trampoline failed`, dùng `uv run python -m uvicorn` như trên.
 
-- Health: `GET /health`
-- Transcript: `GET /videos/{video_id}/transcript` → timed EN (+ VI if YouTube has `vi*` track)
+- Health: `GET /api/v1/health`
+- Transcript: `GET /api/v1/videos/{video_id}/transcript` → timed EN (+ VI if YouTube has `vi*` track)
 - Sentence building: prefer YouTube **json3** word timestamps (`docs/research/youtube-caption-word-timestamps.md`). Tune `apps/backend/config/settings.yaml` → `transcript.max_gap_ms` / `max_duration_ms` / `max_chars` (or env `TRANSCRIPT_MAX_*`). Clear DB cache for a `video_id` after changing pipeline/settings.
 
 Tests:
@@ -44,7 +44,7 @@ uv run python -m pytest -v
 ```bash
 cd apps/web
 pnpm install          # or: npx pnpm install
-pnpm dev              # http://127.0.0.1:5173 — proxies /api → :8000
+pnpm dev              # http://127.0.0.1:5173 — proxies /api/v1 → :8000
 ```
 
 ## Layout

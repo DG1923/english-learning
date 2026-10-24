@@ -1,8 +1,5 @@
-from fastapi import APIRouter
+from __future__ import annotations
 
-router = APIRouter(tags=["health"])
+from english_learning_api.api.routers.v1.health_router import router
 
-
-@router.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
+__all__ = ["router"]

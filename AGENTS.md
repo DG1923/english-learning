@@ -1,0 +1,54 @@
+# AGENTS.md
+
+## What this repo is
+
+`english-learning` is a pnpm + uv monorepo for an English shadowing app (YouTube):
+a FastAPI backend and a Vite/React web UI. See `README.md` for the product overview
+and `docs/monorepo-map.md` for workspace layout, dependency arrows, and per-area
+verification rules. This file is a short router: it tells you where to look and
+what "done" means, not the detail itself.
+
+## First run
+
+Requires on PATH: **GNU make**, **Node** with Corepack, **pnpm 9.15.0**, **uv**,
+**Python >=3.12**. On this Windows host Turbo needs a `pnpm` binary resolvable on
+PATH; the Corepack shim is enough (`make` invokes JS commands as `corepack pnpm ...`).
+
+```sh
+make setup    # corepack pnpm install + uv sync
+make check    # full gate: turbo check + uv lock --check + backend pytest
+```
+
+`init.sh` prints the verified direct app start commands. There is **no** working
+root `pnpm dev` / `turbo run dev` — `turbo.json` defines no `dev` task. Start apps
+directly (see `init.sh`), not via root `dev`.
+
+## Working rules
+
+- **WIP = 1.** Exactly one in-flight task at a time. Finish or explicitly park it
+  before starting another.
+- **Evidence before done.** Do not claim a task complete without running the
+  relevant verification command and seeing it pass. "Looks right" is not evidence.
+- Keep changes scoped. Treat dirty/untracked files as user-owned; do not stage,
+  revert, or rewrite them unless the task says so.
+- Stage **explicit paths** only. Never `git add -A` over a dirty tree.
+- Match existing structure, naming, and layer conventions (see `docs/clean-archiecture.md`).
+
+## Session-exit / clean-state checklist
+
+- [ ] Relevant verification ran and passed (at minimum `make check` for cross-area work).
+- [ ] Only intended files are staged/committed; unrelated dirty files left untouched.
+- [ ] No secrets committed (`.env*`, credentials); `.agent-workflow/memory.sqlite` stays ignored.
+- [ ] Docs/AGENTS updated if behavior, commands, or layout changed.
+- [ ] Working tree state is known and stated (clean, or exactly what is intentionally dirty).
+- [ ] Task brief's completion criteria are satisfied, with the evidence command recorded.
+
+## Topic Docs — Required reading when…
+
+| Read this | When |
+|-----------|------|
+| [docs/monorepo-map.md](docs/monorepo-map.md) | You need workspace members, dependency/ownership boundaries, exact tool versions, or what to run to verify a given area. |
+| [docs/clean-archiecture.md](docs/clean-archiecture.md) | You touch backend layers (`api`/`application`/`domain`/`infra`/`shared`), naming, or import direction. Portable layered architecture guide (source of truth). |
+| [docs/harness.md](docs/harness.md) | You design verification gates, subagent tasks, or the evidence-before-done / WIP=1 harness rules. |
+| [.agent-workflow/srs/mango-animate-handoff.md](.agent-workflow/srs/mango-animate-handoff.md) | You work on the reserved `apps/animiz-clone` (Mango Animate clone) — evidence-backed inventory and unknowns. |
+| [docs/research/harness-lectures-01-14.md](docs/research/harness-lectures-01-14.md) | You design verification gates, subagent tasks, or the evidence-before-done / WIP=1 harness rules. |

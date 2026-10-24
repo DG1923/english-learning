@@ -1,0 +1,6 @@
+{
+  "$id": "https://example.invalid/schemas/project-v1",
+  "title": "Clone project (DRAFT)",
+  "version": "0.1.0-draft",
+  "type": "object"
+}

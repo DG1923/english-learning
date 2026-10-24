@@ -10,6 +10,9 @@ apps/web/.env.local
 # gsuper local DB only (specs/plans/scratch are versioned)
 .agent-workflow/memory.sqlite
 
+# SDD scratch (per-plan ledgers, briefs, review packages — git history is the record)
+.superpowers/
+
 # Python
 __pycache__/
 *.py[cod]

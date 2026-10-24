@@ -1,0 +1,71 @@
+{
+  "project": "english-learning",
+  "last_updated": "2026-10-18",
+  "rules": {
+    "single_active_feature": true,
+    "passing_requires_evidence": true,
+    "do_not_skip_verification": true
+  },
+  "features": [
+    {
+      "id": "feat-voice-001",
+      "priority": 1,
+      "title": "Mission Briefing (Feature 1)",
+      "user_visible_behavior": "User sees 3 target phrases + 1 habit warning before each session; AI giao nhiệm vụ dùng đủ 3 cụm từ.",
+      "status": "in_progress",
+      "verification": ["uv --directory apps/backend run --frozen --group dev pytest -q -k service_voice"],
+      "evidence": [],
+      "notes": "Domain restructured; pending api/application wiring."
+    },
+    {
+      "id": "feat-voice-002",
+      "priority": 2,
+      "title": "Hands-Free Flow Mode & Smart Patience (Feature 2)",
+      "user_visible_behavior": "AI không cướp lời; chờ thông minh khi user bỏ lửng câu; Natural Recast; Rescue Prompt.",
+      "status": "in_progress",
+      "verification": ["corepack pnpm --filter web run test", "corepack pnpm --filter web run build"],
+      "evidence": [],
+      "notes": "Client timing logic exists; UI wiring pending."
+    },
+    {
+      "id": "feat-voice-003",
+      "priority": 3,
+      "title": "Structure Enforcer (Feature 3, PREP)",
+      "user_visible_behavior": "AI hỏi xoáy khi reply < 20 từ hoặc thiếu reason/example.",
+      "status": "in_progress",
+      "verification": ["uv --directory apps/backend run --frozen --group dev pytest -q -k service_voice"],
+      "evidence": [],
+      "notes": ""
+    },
+    {
+      "id": "feat-voice-004",
+      "priority": 4,
+      "title": "Post-Session X-Ray Scorecard (Feature 4)",
+      "user_visible_behavior": "Báo cáo mổ xẻ: sentence upgrade, grammar habits, fluency, pronunciation red-flags (text-based IPA).",
+      "status": "in_progress",
+      "verification": ["uv --directory apps/backend run --frozen --group dev pytest -q -k service_xray"],
+      "evidence": [],
+      "notes": "IPA is text-based (G2P), no acoustic scoring in v1."
+    },
+    {
+      "id": "feat-voice-005",
+      "priority": 5,
+      "title": "Memory-Driven Shadowing Drill (Feature 5)",
+      "user_visible_behavior": "Bài tập nhại giọng 2 phút cuối giờ.",
+      "status": "not_started",
+      "verification": [],
+      "evidence": [],
+      "notes": "Deferred after v1."
+    },
+    {
+      "id": "feat-refactor-001",
+      "priority": 6,
+      "title": "Refactor to portable layered architecture",
+      "user_visible_behavior": "Backend follows clean-archiecture.md: domain/<name>/{models,ports,service,helpers}, infra/<system>/, shared/.",
+      "status": "in_progress",
+      "verification": ["make check"],
+      "evidence": ["commits 4683176, fb90303, 9ba707c, 4ed517d, 2d5062a, f94756b, 93b8289, 870fae5, ed295da, 96ea2ff, bf441e5, d8107bb, fcb9504"],
+      "notes": "Tasks 1-3 done; Tasks 4-15 pending."
+    }
+  ]
+}

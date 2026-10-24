@@ -4,14 +4,14 @@ import inspect
 
 import pytest
 
-from english_learning_api.application.application_ytdlp import (
+from english_learning_api.application.ytdlp_application import (
     ApplicationYtdlp,
     NoEnglishSubtitlesError,
 )
 from english_learning_api.domain.transcript import Sentence
-from english_learning_api.domain.ytdlp.service_ytdlp import ServiceYtdlp
-from english_learning_api.share.db import reset_db_engine_for_tests
-from english_learning_api.share.ytdlp_download import YtdlpCaptionFetcher
+from english_learning_api.domain.ytdlp import ServiceYtdlp
+from english_learning_api.infra.db import reset_db_engine_for_tests
+from english_learning_api.infra.ytdlp.ytdlp_download import YtdlpCaptionFetcher
 
 VIDEO_ID = "dQw4w9WgXcQ"
 
@@ -56,7 +56,7 @@ def test_no_en_propagates() -> None:
 def test_fetch_aligns_vi_when_tracks_present(monkeypatch: pytest.MonkeyPatch) -> None:
     """YouTube VI path fills sentence.vi; does not call MT."""
     from english_learning_api.domain.transcript import SubTrack
-    from english_learning_api.share import ytdlp_download as _download
+    from english_learning_api.infra.ytdlp import ytdlp_download as _download
 
     en_json3 = """
     {"events":[{"tStartMs":0,"dDurationMs":2000,"segs":[
@@ -128,7 +128,7 @@ def test_cache_en_only_refetches() -> None:
     assert calls["n"] == 2
 
 
-def test_application_ytdlp_en_only_calls_service() -> None:
+def test_ytdlp_application_en_only_calls_service() -> None:
     """EN-only cache is a miss — ApplicationYtdlp.get_transcript fetches again."""
     session_factory = reset_db_engine_for_tests()
     en_only = [Sentence(start_ms=0, end_ms=2000, en="Hello world", vi=None)]
@@ -171,8 +171,8 @@ def test_service_ytdlp_uses_fetcher_not_subprocess() -> None:
     assert "yt_dlp" not in source
 
 
-def test_application_ytdlp_does_not_import_recipe_internals() -> None:
-    import english_learning_api.application.application_ytdlp as mod
+def test_ytdlp_application_does_not_import_recipe_internals() -> None:
+    import english_learning_api.application.ytdlp_application as mod
 
     source = inspect.getsource(mod)
     assert "parse_" not in source

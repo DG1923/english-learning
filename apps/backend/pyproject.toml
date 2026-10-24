@@ -11,10 +11,17 @@ dependencies = [
   "alembic>=1.14",
   "yt-dlp>=2026.8.19",
   "requests>=2.32",
+  "httpx>=0.27",
+  "python-multipart>=0.0.9",
+  "db",
+  "fsrs>=6.3.2",
 ]
 
+[tool.uv.sources]
+db = { workspace = true }
+
 [dependency-groups]
-dev = ["pytest>=8.0", "httpx>=0.27"]
+dev = ["pytest>=8.0", "g2p-en>=2.1"]
 
 [build-system]
 requires = ["hatchling"]
