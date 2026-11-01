@@ -38,18 +38,36 @@ def test_summary_cumulative_nonempty() -> None:
 def test_add_reply_and_variants() -> None:
     ctx = ContextWindow(max_tokens=1500)
     ctx.add_user("hi")
-    ctx.add_reply("hello back")
+    ctx.add_assistant("hello back")
     p = ctx.prompt()
     assert "hi" in p
     assert "hello back" in p
 
 
-def test_dict_turn() -> None:
+def test_role_content_turn() -> None:
     ctx = ContextWindow(max_tokens=1500)
-    ctx.add({"role": "assistant", "content": "dict reply"})
+    ctx.add("assistant", "dict reply")
     assert "dict reply" in ctx.prompt()
 
 
 def test_max_tokens_default() -> None:
     ctx = ContextWindow()
     assert ctx.max_tokens == 1500
+
+
+def test_context_minimal_interface() -> None:
+    ctx = ContextWindow(max_tokens=1500)
+    ctx.add("user", "hi")
+    ctx.add("assistant", "hello")
+    assert "hi" in ctx.prompt() and "hello" in ctx.prompt()
+    assert not hasattr(ctx, "add_turn")
+    assert not hasattr(ctx, "observe")
+    assert not hasattr(ctx, "render")
+
+
+def test_context_rejects_unknown_kwargs() -> None:
+    try:
+        ContextWindow(window=2, bogus_attr=1)  # type: ignore[call-arg]
+    except TypeError:
+        return
+    raise AssertionError("expected TypeError for unknown kwarg")

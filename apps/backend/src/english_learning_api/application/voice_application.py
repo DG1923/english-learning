@@ -159,20 +159,10 @@ class ApplicationVoice:
                         pass
         # Context management (Task 15): keep a rolling window + cumulative summary.
         ctx = state.context if getattr(state, "context", None) is not None else self.context
-        if ctx is not None:
+        if ctx is not None and hasattr(ctx, "add"):
             try:
-                if hasattr(ctx, "add"):
-                    ctx.add(user_text)
-                elif hasattr(ctx, "add_user"):
-                    ctx.add_user(user_text)
-                elif hasattr(ctx, "add_turn"):
-                    ctx.add_turn(user_text)
-                elif hasattr(ctx, "observe"):
-                    ctx.observe(user_text)
-                if hasattr(ctx, "add_reply"):
-                    ctx.add_reply(reply_text)
-                elif hasattr(ctx, "add_assistant"):
-                    ctx.add_assistant(reply_text)
+                ctx.add("user", user_text)
+                ctx.add("assistant", reply_text)
             except Exception:
                 pass
         # TTS: synthesize reply audio (best-effort; never blocks the turn).
