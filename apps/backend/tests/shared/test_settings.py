@@ -57,3 +57,16 @@ def test_root_wires_ytdlp_default() -> None:
 
     app = get_ytdlp_application({})
     assert app.default_fetcher is not None
+
+
+def test_root_shares_session_targets() -> None:
+    from english_learning_api.infra.db import reset_db_engine_for_tests
+    from english_learning_api.shared.dependencies import (
+        get_voice_application,
+        get_xray_application,
+    )
+
+    reset_db_engine_for_tests()
+    voice_app = get_voice_application({})
+    xray_app = get_xray_application({})
+    assert voice_app.targets is xray_app.targets

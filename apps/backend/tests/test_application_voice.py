@@ -3,6 +3,9 @@ from __future__ import annotations
 from english_learning_api.application.voice_application import ApplicationVoice
 from english_learning_api.domain.ai_ports import GrammarHabitEntry, MissionBriefing
 from english_learning_api.infra.db import reset_db_engine_for_tests
+from english_learning_api.shared.exception import NotFoundException
+
+import pytest
 
 
 class FakeTts:
@@ -132,3 +135,12 @@ def test_context_param_accepted() -> None:
         session_factory=factory, tts=FakeTts(), llm=FakeLlm(), memory=FakeMemory(), context=ctx
     )
     assert app.context is ctx
+
+
+def test_handle_turn_unknown_session_raises() -> None:
+    factory = reset_db_engine_for_tests()
+    app = ApplicationVoice(
+        session_factory=factory, tts=FakeTts(), llm=FakeLlm(), memory=FakeMemory()
+    )
+    with pytest.raises(NotFoundException):
+        app.handle_turn("no-such-session", "Hello.")

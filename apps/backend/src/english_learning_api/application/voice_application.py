@@ -15,6 +15,7 @@ from english_learning_api.domain.ai_ports import (
 from english_learning_api.domain.voice import MissionBriefing
 from english_learning_api.domain.voice import ServiceVoice, StructureResult
 from english_learning_api.domain.voice.ports import InMemorySessionTargets, SessionTargets
+from english_learning_api.shared.exception import NotFoundException
 from db import Session as SessionRow
 
 # In-process registry so ApplicationXray can recover target phrases captured by
@@ -138,10 +139,7 @@ class ApplicationVoice:
     def handle_turn(self, session_id: str, user_text: str) -> tuple[str, Optional[str]]:
         state = self._sessions.get(session_id)
         if state is None:
-            state = _SessionState(
-                user_id="", topic_id="", briefing=MissionBriefing(topic="", target_phrases=())
-            )
-            self._sessions[session_id] = state
+            raise NotFoundException(f"unknown voice session: {session_id}")
         reply_text = self.llm.complete(user_text)
         state.user_texts.append(user_text)
         result: StructureResult = ServiceVoice(memory=self.memory).enforce_structure(

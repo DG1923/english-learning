@@ -33,6 +33,12 @@ def _voice_cfg(settings: dict[str, Any]) -> dict[str, Any]:
     return settings.get("voice", {}) or {}
 
 
+# One in-process target registry shared by the voice and xray applications
+# built here, so Xray resolves same-process targets without a DB round-trip.
+# (The audio_manifest column remains the durable channel.)
+_SHARED_TARGETS = InMemorySessionTargets()
+
+
 def get_ytdlp_application(settings: dict[str, Any]) -> ApplicationYtdlp:
     limits = sentence_limits_from_settings()
 
@@ -95,7 +101,7 @@ def get_voice_application(settings: dict[str, Any]) -> ApplicationVoice:
         tts=tts,
         memory=SqliteMemory(_session_factory(settings)),
         context=ContextWindow,
-        targets=InMemorySessionTargets(),
+        targets=_SHARED_TARGETS,
     )
 
 
@@ -104,6 +110,7 @@ def get_xray_application(settings: dict[str, Any]) -> ApplicationXray:
         session_factory=_session_factory(settings),
         g2p=_g2p,
         memory=SqliteMemory(_session_factory(settings)),
+        targets=_SHARED_TARGETS,
     )
 
 
