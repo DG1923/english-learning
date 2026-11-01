@@ -84,12 +84,9 @@ class ApplicationVoice:
         if self.llm is None:
             self.llm = _EchoLlm()
         if self.memory is None:
-            try:
-                from english_learning_api.infra.memory.memory_sqlite import SqliteMemory
-
-                self.memory = SqliteMemory(self.session_factory)
-            except Exception:  # pragma: no cover - fallback when db unavailable
-                self.memory = _DictMemory()
+            # Dev default is local only; the composition root injects the
+            # real SqliteMemory in production.
+            self.memory = _DictMemory()
         if self.targets is None:
             self.targets = InMemorySessionTargets()
         self._sessions: dict[str, _SessionState] = {}

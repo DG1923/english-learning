@@ -12,6 +12,11 @@ from english_learning_api.domain.transcript import Cue
 from english_learning_api.domain.xray import ServiceXray
 
 
+def _identity_g2p(word: str) -> str:
+    """G2P fallback when no adapter is injected: return the word unchanged."""
+    return word
+
+
 @dataclass
 class ApplicationXray:
     session_factory: sessionmaker[Session] | Callable[[], Session]
@@ -21,19 +26,7 @@ class ApplicationXray:
 
     def __post_init__(self) -> None:
         if self.g2p is None:
-            try:
-                from english_learning_api.infra.ipa.ipa_g2p import g2p as _g2p
-
-                self.g2p = _g2p
-            except Exception:  # pragma: no cover - fallback when share unavailable
-                self.g2p = lambda word: word
-        if self.memory is None:
-            try:
-                from english_learning_api.infra.memory.memory_sqlite import SqliteMemory
-
-                self.memory = SqliteMemory(self.session_factory)
-            except Exception:  # pragma: no cover
-                self.memory = None
+            self.g2p = _identity_g2p
         # In-process targets captured by ApplicationVoice (same process),
         # injected as a port instead of a private cross-module import.
         if self.targets is None:
