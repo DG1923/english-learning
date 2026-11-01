@@ -7,8 +7,16 @@ from typing import Any, Callable, Optional
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from english_learning_api.domain.ai_ports import (
+    ConversationMemory,
+    LanguageModel,
+    TextToSpeech,
+)
 from english_learning_api.domain.voice import MissionBriefing
 from english_learning_api.domain.voice import ServiceVoice, StructureResult
+from english_learning_api.domain.voice.ports import InMemorySessionTargets, SessionTargets
+from english_learning_api.shared.exception import NotFoundException
+from db import Session as SessionRow
 
 # In-process registry so ApplicationXray can recover target phrases captured by
 # ApplicationVoice within the same process (best-effort; DB audio_manifest is
@@ -60,15 +68,17 @@ class _SessionState:
     briefing: MissionBriefing
     user_texts: list[str] = field(default_factory=list)
     context: Any = None
+    last_audio: bytes | None = None
 
 
 @dataclass
 class ApplicationVoice:
     session_factory: sessionmaker[Session] | Callable[[], Session]
-    tts: Any = None
-    llm: Any = None
-    memory: Any = None
+    tts: TextToSpeech = field(default_factory=_NullTts)
+    llm: LanguageModel = field(default_factory=_EchoLlm)
+    memory: ConversationMemory = field(default_factory=_DictMemory)
     context: Any = None
+    targets: SessionTargets = field(default_factory=InMemorySessionTargets)
 
     def __post_init__(self) -> None:
         if self.tts is None:
@@ -76,12 +86,11 @@ class ApplicationVoice:
         if self.llm is None:
             self.llm = _EchoLlm()
         if self.memory is None:
-            try:
-                from english_learning_api.infra.memory.memory_sqlite import SqliteMemory
-
-                self.memory = SqliteMemory(self.session_factory)
-            except Exception:  # pragma: no cover - fallback when db unavailable
-                self.memory = _DictMemory()
+            # Dev default is local only; the composition root injects the
+            # real SqliteMemory in production.
+            self.memory = _DictMemory()
+        if self.targets is None:
+            self.targets = InMemorySessionTargets()
         self._sessions: dict[str, _SessionState] = {}
 
     def _new_context(self) -> Any:
@@ -124,15 +133,13 @@ class ApplicationVoice:
             user_id=user_id, topic_id=topic_id, briefing=briefing, context=ctx
         )
         _SESSION_TARGETS[session_id] = tuple(briefing.target_phrases)
+        self.targets.set(session_id, tuple(briefing.target_phrases))
         return briefing, session_id
 
     def handle_turn(self, session_id: str, user_text: str) -> tuple[str, Optional[str]]:
         state = self._sessions.get(session_id)
         if state is None:
-            state = _SessionState(
-                user_id="", topic_id="", briefing=MissionBriefing(topic="", target_phrases=())
-            )
-            self._sessions[session_id] = state
+            raise NotFoundException(f"unknown voice session: {session_id}")
         reply_text = self.llm.complete(user_text)
         state.user_texts.append(user_text)
         result: StructureResult = ServiceVoice(memory=self.memory).enforce_structure(
@@ -148,23 +155,22 @@ class ApplicationVoice:
                         pass
         # Context management (Task 15): keep a rolling window + cumulative summary.
         ctx = state.context if getattr(state, "context", None) is not None else self.context
-        if ctx is not None:
+        if ctx is not None and hasattr(ctx, "add"):
             try:
-                if hasattr(ctx, "add"):
-                    ctx.add(user_text)
-                elif hasattr(ctx, "add_user"):
-                    ctx.add_user(user_text)
-                elif hasattr(ctx, "add_turn"):
-                    ctx.add_turn(user_text)
-                elif hasattr(ctx, "observe"):
-                    ctx.observe(user_text)
-                if hasattr(ctx, "add_reply"):
-                    ctx.add_reply(reply_text)
-                elif hasattr(ctx, "add_assistant"):
-                    ctx.add_assistant(reply_text)
+                ctx.add("user", user_text)
+                ctx.add("assistant", reply_text)
             except Exception:
                 pass
+        # TTS: synthesize reply audio (best-effort; never blocks the turn).
+        try:
+            state.last_audio = self.tts.synthesize(reply_text) if self.tts is not None else b""
+        except Exception:
+            state.last_audio = None
         return reply_text, result.follow_up
+
+    def get_last_audio(self, session_id: str) -> bytes | None:
+        state = self._sessions.get(session_id)
+        return getattr(state, "last_audio", None) if state is not None else None
 
     def end_session(self, session_id: str) -> None:
         state = self._sessions.get(session_id)
@@ -176,25 +182,21 @@ class ApplicationVoice:
         if state is not None:
             try:
                 with self.session_factory() as session:
-                    try:
-                        from db import Session as SessionRow
-                    except Exception:
-                        SessionRow = None
-                    if SessionRow is not None:
-                        row = (
-                            session.query(SessionRow)
-                            .filter(SessionRow.session_id == session_id)
-                            .first()
+                    row = (
+                        session.query(SessionRow)
+                        .filter(SessionRow.session_id == session_id)
+                        .first()
+                    )
+                    if row is not None:
+                        row.audio_manifest = json.dumps(
+                            list(state.briefing.target_phrases)
                         )
-                        if row is not None:
-                            row.audio_manifest = json.dumps(
-                                list(state.briefing.target_phrases)
-                            )
-                            session.commit()
+                        session.commit()
             except Exception:
                 pass
         self._sessions.pop(session_id, None)
         _SESSION_TARGETS.pop(session_id, None)
+        self.targets.pop(session_id)
         return None
 
 

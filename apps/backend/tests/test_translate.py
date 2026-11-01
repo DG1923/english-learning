@@ -144,6 +144,8 @@ def test_post_translate_api_persists_and_caches(monkeypatch: pytest.MonkeyPatch)
     app.state.application_translate = ApplicationTranslate(
         session_factory=session_factory,
         default_translator=translator,
+        make_cache=SqlAlchemyTranslationCache,
+        on_saved=update_vi,
     )
     client = TestClient(app)
     response = client.post(
@@ -202,6 +204,8 @@ def test_post_translate_provider_error(monkeypatch: pytest.MonkeyPatch) -> None:
     app.state.application_translate = ApplicationTranslate(
         session_factory=session_factory,
         default_translator=translator,
+        make_cache=SqlAlchemyTranslationCache,
+        on_saved=update_vi,
     )
     client = TestClient(app)
     response = client.post(
@@ -222,6 +226,8 @@ def test_post_translate_maps_provider_exceptions(monkeypatch: pytest.MonkeyPatch
     app.state.application_translate = ApplicationTranslate(
         session_factory=session_factory,
         default_translator=BoomTranslator(),
+        make_cache=SqlAlchemyTranslationCache,
+        on_saved=update_vi,
     )
     client = TestClient(app)
     response = client.post(

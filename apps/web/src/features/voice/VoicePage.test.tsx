@@ -50,3 +50,21 @@ describe("VoicePage", () => {
     expect(html).toContain("Voice Practice")
   })
 })
+
+describe("voice contract", () => {
+  it("exposes one name per operation", async () => {
+    const api = await import("./api")
+    expect((api as any).startSession).toBeUndefined()
+    expect((api as any).fetchXray).toBeUndefined()
+    expect((api as any).endSession).toBeUndefined()
+    expect(typeof api.startVoiceSession).toBe("function")
+    expect(typeof api.endVoiceSession).toBe("function")
+    expect(typeof api.fetchScorecard).toBe("function")
+  })
+  it("session hook owns transport", async () => {
+    const mod = await import("./useVoiceSession")
+    expect(typeof mod.useVoiceSession).toBe("function")
+    const t = await import("./transport")
+    expect(typeof t.WebSocketTransport).toBe("function")
+  })
+})

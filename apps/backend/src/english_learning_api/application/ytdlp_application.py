@@ -8,9 +8,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from english_learning_api.domain.transcript import Sentence
 from english_learning_api.domain.youtube_id import YOUTUBE_ID_RE
 from english_learning_api.domain.ytdlp import NoEnglishSubtitlesError, ServiceYtdlp
-from english_learning_api.shared.settings.load import sentence_limits_from_settings
-from english_learning_api.infra.db.crud.sentences import load, save
-from english_learning_api.infra.ytdlp.ytdlp_download import YtdlpCaptionFetcher
+from english_learning_api.shared.exception import InfrastructureException
 
 __all__ = [
     "ApplicationYtdlp",
@@ -22,6 +20,9 @@ __all__ = [
 @dataclass
 class ApplicationYtdlp:
     session_factory: sessionmaker[Session]
+    default_fetcher: Callable[[str], list[Sentence]] | None = None
+    load_transcript: Callable[[Session, str], list[Sentence] | None] | None = None
+    save_transcript: Callable[[Session, str, list[Sentence]], None] | None = None
 
     def get_transcript(
         self,
@@ -29,19 +30,18 @@ class ApplicationYtdlp:
         *,
         fetcher: Callable[[str], list[Sentence]] | None = None,
     ) -> list[Sentence]:
+        if self.load_transcript is None or self.save_transcript is None:
+            raise InfrastructureException("no transcript store configured")
         with self.session_factory() as session:
-            cached = load(session, video_id)
+            cached = self.load_transcript(session, video_id)
             if cached is not None and any(s.vi for s in cached):
                 return cached
 
-        fetch = fetcher or (
-            lambda vid: ServiceYtdlp(
-                fetcher=YtdlpCaptionFetcher(),
-                limits=sentence_limits_from_settings(),
-            ).fetch_sentences(vid)
-        )
+        fetch = fetcher or self.default_fetcher
+        if fetch is None:
+            raise InfrastructureException("no caption fetcher configured")
         sentences = fetch(video_id)
 
         with self.session_factory() as session:
-            save(session, video_id, sentences)
+            self.save_transcript(session, video_id, sentences)
         return sentences

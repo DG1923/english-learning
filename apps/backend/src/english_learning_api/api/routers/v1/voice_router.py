@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-from english_learning_api.domain.voice.service import build_session_ready
+from english_learning_api.api.models.voice import build_session_ready
 from english_learning_api.shared.utils import get_logger
 
 logger = get_logger(__name__)

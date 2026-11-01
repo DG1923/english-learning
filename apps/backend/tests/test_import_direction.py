@@ -1,19 +1,19 @@
-"""Guard-rail test for clean-architecture import direction (Task 2).
+"""Guard-rail test for clean-architecture import direction.
 
 Scans every ``.py`` file under ``src/`` and asserts the layer import rules from
-``docs/clean-archiecture.md`` §1, adapted to the structure that exists today
-(``share/`` instead of ``infra/``, no ``shared/`` yet). Uses the ``ast`` module
-so the check does not depend on importing the (possibly broken) package.
+``docs/clean-archiecture.md`` §1. Uses the ``ast`` module so the check does
+not depend on importing the (possibly broken) package.
 
-Rules enforced (current structure):
-* ``domain/`` files must not import from ``api``, ``application``, ``infra``
-  (incl. ``share``). ``shared/`` imports are allowed everywhere.
+Rules enforced:
+* ``domain/`` files must not import from ``api``, ``application``, ``infra``.
+  ``shared/`` imports are allowed everywhere.
 * ``domain/<subdomain>/`` files must not import a *sibling* domain subpackage.
-* ``application/`` files must not import from ``api``.
-* ``share/`` (infra) files must not import from ``api`` or ``application``.
+* ``application/`` files must not import from ``api`` or from a sibling
+  ``application/`` module (combine them in the owning application or the
+  composition root instead).
+* ``infra/`` files must not import from ``api`` or ``application``.
 
-``shared/`` and ``settings/`` are unconstrained. Rules for ``infra/`` and
-``shared/`` directories are applied automatically once those directories appear.
+``shared/`` and ``settings/`` are unconstrained.
 """
 
 from __future__ import annotations
@@ -170,9 +170,13 @@ def test_import_direction() -> None:
                     violations.append(
                         f"{rel_path}: application imports api ({mod})"
                     )
-                # sibling application modules: enforced only when the target layout
-                # (one module per file under application/) is in place. Skipped for
-                # the current flat layout to keep the guard rail green; see plan.
+                if mod_layer == "application" and mod != f"{PACKAGE}.application":
+                    # Same-file self reference (e.g. __init__) is not a leak;
+                    # anything else couples two use cases — combine them in
+                    # the owning application or the composition root.
+                    violations.append(
+                        f"{rel_path}: application imports sibling application ({mod})"
+                    )
 
             elif layer == "infra":
                 if mod_layer in {"api", "application"}:

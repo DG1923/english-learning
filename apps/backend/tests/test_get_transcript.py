@@ -11,9 +11,16 @@ from english_learning_api.application.ytdlp_application import (
 from english_learning_api.domain.transcript import Sentence
 from english_learning_api.domain.ytdlp import ServiceYtdlp
 from english_learning_api.infra.db import reset_db_engine_for_tests
+from english_learning_api.infra.db.crud.sentences import load, save
 from english_learning_api.infra.ytdlp.ytdlp_download import YtdlpCaptionFetcher
 
 VIDEO_ID = "dQw4w9WgXcQ"
+
+
+def _app(session_factory) -> ApplicationYtdlp:
+    return ApplicationYtdlp(
+        session_factory=session_factory, load_transcript=load, save_transcript=save
+    )
 
 
 def _sample_sentences() -> list[Sentence]:
@@ -31,7 +38,7 @@ def test_cache_hit_does_not_call_fetcher() -> None:
         calls["n"] += 1
         return _sample_sentences()
 
-    app_ytdlp = ApplicationYtdlp(session_factory=session_factory)
+    app_ytdlp = _app(session_factory)
     first = app_ytdlp.get_transcript(VIDEO_ID, fetcher=fetcher)
     second = app_ytdlp.get_transcript(VIDEO_ID, fetcher=fetcher)
     assert calls["n"] == 1
@@ -48,9 +55,7 @@ def test_no_en_propagates() -> None:
         raise NoEnglishSubtitlesError("no English subtitles")
 
     with pytest.raises(NoEnglishSubtitlesError):
-        ApplicationYtdlp(session_factory=session_factory).get_transcript(
-            "xxxxxxxxxxx", fetcher=fetcher
-        )
+        _app(session_factory).get_transcript("xxxxxxxxxxx", fetcher=fetcher)
 
 
 def test_fetch_aligns_vi_when_tracks_present(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -118,7 +123,7 @@ def test_cache_en_only_refetches() -> None:
         calls["n"] += 1
         return en_only if calls["n"] == 1 else with_vi
 
-    app_ytdlp = ApplicationYtdlp(session_factory=session_factory)
+    app_ytdlp = _app(session_factory)
     first = app_ytdlp.get_transcript(VIDEO_ID, fetcher=fetcher)
     assert first[0].vi is None
     assert calls["n"] == 1
@@ -139,7 +144,7 @@ def test_ytdlp_application_en_only_calls_service() -> None:
         calls["n"] += 1
         return en_only if calls["n"] == 1 else with_vi
 
-    app_ytdlp = ApplicationYtdlp(session_factory=session_factory)
+    app_ytdlp = _app(session_factory)
     first = app_ytdlp.get_transcript(VIDEO_ID, fetcher=fetcher)
     assert first[0].vi is None
     assert calls["n"] == 1

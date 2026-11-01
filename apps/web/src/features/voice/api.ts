@@ -1,49 +1,24 @@
-// HTTP helpers for the voice practice feature (Task 17).
-// Wraps the Task 14 backend endpoints.
+// HTTP helpers for the voice practice feature.
+// One name per operation; wire shapes are snake_case like the backend.
 
-export type MissionBriefingLike = {
-  topic?: string
-  target_phrases?: string[]
-  targetPhrases?: string[]
-  phrases?: string[]
-  habit_focus?: string | null
-  habitFocus?: string | null
+export type MissionBriefing = {
+  topic: string
+  target_phrases: string[]
+  habit_focus: string | null
 }
 
 export type StartSessionResult = {
   session_id: string
-  sessionId: string
-  briefing: MissionBriefingLike
-  topic?: string
-  target_phrases?: string[]
-  habit_focus?: string | null
+  briefing: MissionBriefing
 }
 
-function normalizeBriefing(data: any): MissionBriefingLike {
-  const briefing = data?.briefing ?? data?.missionBriefing ?? data?.mission_briefing ?? data
-  return {
-    topic: briefing?.topic ?? briefing?.topic_id ?? briefing?.topicId,
-    target_phrases:
-      briefing?.target_phrases ??
-      briefing?.targetPhrases ??
-      briefing?.phrases ??
-      briefing?.targetPhrase ??
-      [],
-    targetPhrases:
-      briefing?.target_phrases ??
-      briefing?.targetPhrases ??
-      briefing?.phrases ??
-      [],
-    phrases:
-      briefing?.target_phrases ??
-      briefing?.targetPhrases ??
-      briefing?.phrases ??
-      [],
-    habit_focus:
-      briefing?.habit_focus ?? briefing?.habitFocus ?? briefing?.habit ?? null,
-    habitFocus:
-      briefing?.habit_focus ?? briefing?.habitFocus ?? briefing?.habit ?? null,
-  }
+export type Scorecard = {
+  session_id: string
+  sentence_upgrades: Array<{ original: string; upgraded: string }>
+  grammar_habits: Array<{ pattern: string; count: number; example: string }>
+  pronunciation_redflags: Array<{ word: string; user_ipa: string; target_ipa: string }>
+  fluency: { wpm: number; hesitations: number; speaking_seconds: number } | null
+  target_phrase_hit_rate: number
 }
 
 async function parseError(response: Response): Promise<string> {
@@ -58,58 +33,40 @@ async function parseError(response: Response): Promise<string> {
   return detail
 }
 
-export async function startVoiceSession(input?: any): Promise<StartSessionResult> {
-  let userId = "default"
-  let topicId = "travel"
-  if (typeof input === "string") {
-    userId = input
-    if (arguments.length > 1) {
-      topicId = (arguments as any)[1]
-    }
-  } else if (input && typeof input === "object") {
-    userId =
-      input.user_id ??
-      input.userId ??
-      input.user ??
-      input.username ??
-      userId
-    topicId =
-      input.topic_id ??
-      input.topicId ??
-      input.topic ??
-      input.topicID ??
-      topicId
+function toBriefing(data: any): MissionBriefing {
+  const briefing = data?.briefing ?? {}
+  return {
+    topic: String(briefing?.topic ?? "travel"),
+    target_phrases: Array.isArray(briefing?.target_phrases)
+      ? briefing.target_phrases.map(String)
+      : [],
+    habit_focus: briefing?.habit_focus ?? null,
   }
+}
 
+export async function startVoiceSession(input: {
+  user_id?: string
+  topic_id?: string
+}): Promise<StartSessionResult> {
   const response = await fetch("/api/voice/sessions", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ user_id: userId, topic_id: topicId }),
+    body: JSON.stringify({
+      user_id: input.user_id ?? "default",
+      topic_id: input.topic_id ?? "travel",
+    }),
   })
   if (!response.ok) {
     throw new Error(await parseError(response))
   }
   const data = (await response.json()) as any
-  const sessionId =
-    data?.session_id ?? data?.sessionId ?? data?.id ?? data?.session?.id ?? ""
-  const briefing = normalizeBriefing(data)
   return {
-    session_id: sessionId,
-    sessionId,
-    briefing,
-    topic: briefing.topic,
-    target_phrases: briefing.target_phrases,
-    habit_focus: briefing.habit_focus,
+    session_id: String(data?.session_id ?? ""),
+    briefing: toBriefing(data),
   }
 }
 
-// Aliases
-export const startSession = startVoiceSession
-export const createSession = startVoiceSession
-export const beginSession = startVoiceSession
-export const startVoice = startVoiceSession
-
-export async function endVoiceSession(sessionId: string): Promise<any> {
+export async function endVoiceSession(sessionId: string): Promise<{ ended: boolean }> {
   const response = await fetch(`/api/voice/sessions/${encodeURIComponent(sessionId)}/end`, {
     method: "POST",
   })
@@ -119,45 +76,14 @@ export async function endVoiceSession(sessionId: string): Promise<any> {
   return response.json().catch(() => ({ session_id: sessionId, ended: true }))
 }
 
-export const endSession = endVoiceSession
-export const finishSession = endVoiceSession
-export const endVoice = endVoiceSession
-export const stopSession = endVoiceSession
-
-export async function fetchScorecard(sessionId: string): Promise<any> {
+export async function fetchScorecard(sessionId: string): Promise<Scorecard> {
   const response = await fetch(`/api/xray/${encodeURIComponent(sessionId)}`)
   if (!response.ok) {
     throw new Error(await parseError(response))
   }
   const data = (await response.json()) as any
-  if (data && !data.session_id && !data.sessionId) {
+  if (data && !data.session_id) {
     data.session_id = sessionId
   }
-  return data
-}
-
-export const fetchXRay = fetchScorecard
-export const fetchXray = fetchScorecard
-export const getXray = fetchScorecard
-export const getScorecard = fetchScorecard
-export const loadScorecard = fetchScorecard
-export const fetchXRayScorecard = fetchScorecard
-
-// Re-export audio upload helper name for convenience.
-import { uploadTurnAudio } from "@/lib/speech/webSpeech"
-
-export { uploadTurnAudio }
-
-export default {
-  startVoiceSession,
-  startSession,
-  createSession,
-  beginSession,
-  endVoiceSession,
-  endSession,
-  finishSession,
-  fetchScorecard,
-  fetchXRay,
-  fetchXray,
-  uploadTurnAudio,
+  return data as Scorecard
 }

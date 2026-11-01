@@ -5,7 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-router = APIRouter(prefix="/api/v1", tags=["xray"])
+router = APIRouter(prefix="", tags=["xray"])
 
 
 def _scorecard_to_dict(scorecard: Any) -> dict[str, Any]:
