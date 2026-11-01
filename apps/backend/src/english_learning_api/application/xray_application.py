@@ -10,6 +10,7 @@ from english_learning_api.domain.voice.ports import InMemorySessionTargets, Sess
 from english_learning_api.domain.xray import Scorecard
 from english_learning_api.domain.transcript import Cue
 from english_learning_api.domain.xray import ServiceXray
+from db import Session as SessionRow
 
 
 def _identity_g2p(word: str) -> str:
@@ -37,29 +38,23 @@ class ApplicationXray:
         target_phrases: tuple[str, ...] = ()
 
         try:
-            from db import Session as SessionRow
+            with self.session_factory() as session:
+                row = (
+                    session.query(SessionRow)
+                    .filter(SessionRow.session_id == session_id)
+                    .order_by(SessionRow.id.desc())
+                    .first()
+                )
+                if row is not None:
+                    transcript_text = getattr(row, "transcript", "") or ""
+                    manifest = getattr(row, "audio_manifest", None)
+                    if manifest:
+                        try:
+                            target_phrases = tuple(json.loads(manifest))
+                        except (ValueError, TypeError):
+                            target_phrases = ()
         except Exception:
-            SessionRow = None
-
-        if SessionRow is not None:
-            try:
-                with self.session_factory() as session:
-                    row = (
-                        session.query(SessionRow)
-                        .filter(SessionRow.session_id == session_id)
-                        .order_by(SessionRow.id.desc())
-                        .first()
-                    )
-                    if row is not None:
-                        transcript_text = getattr(row, "transcript", "") or ""
-                        manifest = getattr(row, "audio_manifest", None)
-                        if manifest:
-                            try:
-                                target_phrases = tuple(json.loads(manifest))
-                            except (ValueError, TypeError):
-                                target_phrases = ()
-            except Exception:
-                pass
+            pass
 
         if not target_phrases:
             target_phrases = self.targets.get(session_id)
@@ -77,8 +72,6 @@ class ApplicationXray:
         # I4: persist grammar habits and pronunciation red-flags to memory.
         user_id = ""
         try:
-            from db import Session as SessionRow
-
             with self.session_factory() as session:
                 row = (
                     session.query(SessionRow)

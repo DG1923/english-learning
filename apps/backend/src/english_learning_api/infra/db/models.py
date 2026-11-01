@@ -1,11 +1,9 @@
 from __future__ import annotations
 
 from sqlalchemy import ForeignKey, Integer, String, Text
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-
-class Base(DeclarativeBase):
-    pass
+from db import Base
 
 
 class VideoRow(Base):
@@ -43,3 +41,6 @@ class TranslationCacheRow(Base):
     target: Mapped[str] = mapped_column(String(16), nullable=False)
     text_en: Mapped[str] = mapped_column(Text, nullable=False)
     text_vi: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+__all__ = ["Base", "SentenceRow", "TranslationCacheRow", "VideoRow"]

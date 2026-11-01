@@ -11,22 +11,13 @@ from english_learning_api.domain.ai_ports import (
     GrammarHabitEntry,
     PronunciationRedflagEntry,
 )
-from english_learning_api.infra.db.models import Base as ShareBase
-
-try:
-    from db import (
-        Base as DbBase,
-        GrammarHabit,
-        PronunciationRedflag,
-        Session as SessionRow,
-        VocabCard,
-    )
-except Exception:  # pragma: no cover - db package optional at import time
-    DbBase = None  # type: ignore
-    GrammarHabit = None  # type: ignore
-    PronunciationRedflag = None  # type: ignore
-    SessionRow = None  # type: ignore
-    VocabCard = None  # type: ignore
+from db import (
+    GrammarHabit,
+    PronunciationRedflag,
+    Session as SessionRow,
+    VocabCard,
+)
+from db import service as _db_service
 
 
 def _naive_utc(dt: datetime | None) -> datetime | None:
@@ -49,15 +40,7 @@ def _ensure_schema(session: Session) -> None:
     bind = getattr(session, "bind", None)
     if bind is None:
         return
-    try:
-        ShareBase.metadata.create_all(bind=bind)
-    except Exception:
-        pass
-    if DbBase is not None:
-        try:
-            DbBase.metadata.create_all(bind=bind)
-        except Exception:
-            pass
+    _db_service.create_all(bind=bind)
 
 
 def _card_from_row(row) -> Card:
@@ -212,13 +195,11 @@ class SqliteMemory(ConversationMemory):
         now = datetime.now(timezone.utc).replace(tzinfo=None)
         session = self._open()
         try:
-            row = None
-            if hasattr(SessionRow, "session_id"):
-                row = (
-                    session.query(SessionRow)
-                    .filter(SessionRow.user_id == user_id, SessionRow.session_id == session_id)
-                    .first()
-                )
+            row = (
+                session.query(SessionRow)
+                .filter(SessionRow.user_id == user_id, SessionRow.session_id == session_id)
+                .first()
+            )
             if row is None:
                 row = SessionRow(
                     user_id=user_id,

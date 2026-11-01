@@ -15,6 +15,7 @@ from english_learning_api.domain.ai_ports import (
 from english_learning_api.domain.voice import MissionBriefing
 from english_learning_api.domain.voice import ServiceVoice, StructureResult
 from english_learning_api.domain.voice.ports import InMemorySessionTargets, SessionTargets
+from db import Session as SessionRow
 
 # In-process registry so ApplicationXray can recover target phrases captured by
 # ApplicationVoice within the same process (best-effort; DB audio_manifest is
@@ -183,21 +184,16 @@ class ApplicationVoice:
         if state is not None:
             try:
                 with self.session_factory() as session:
-                    try:
-                        from db import Session as SessionRow
-                    except Exception:
-                        SessionRow = None
-                    if SessionRow is not None:
-                        row = (
-                            session.query(SessionRow)
-                            .filter(SessionRow.session_id == session_id)
-                            .first()
+                    row = (
+                        session.query(SessionRow)
+                        .filter(SessionRow.session_id == session_id)
+                        .first()
+                    )
+                    if row is not None:
+                        row.audio_manifest = json.dumps(
+                            list(state.briefing.target_phrases)
                         )
-                        if row is not None:
-                            row.audio_manifest = json.dumps(
-                                list(state.briefing.target_phrases)
-                            )
-                            session.commit()
+                        session.commit()
             except Exception:
                 pass
         self._sessions.pop(session_id, None)

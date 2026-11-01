@@ -1,15 +1,10 @@
 from __future__ import annotations
 
-from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from db import service as _db
+from db import Settings as _DbSettings
 from english_learning_api.shared.settings.load import load_settings
-from .models import Base as ShareBase
-
-try:
-    from db import Base as DbBase
-except Exception:  # pragma: no cover - db package optional at import time
-    DbBase = None
 
 _engine = None
 _SessionLocal: sessionmaker[Session] | None = None
@@ -21,9 +16,8 @@ def get_engine():
         url = load_settings().get("database", {}).get(
             "url", "sqlite:///./english_learning.db"
         )
-        connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
-        _engine = create_engine(url, future=True, connect_args=connect_args)
-        _SessionLocal = sessionmaker(bind=_engine, autoflush=False, autocommit=False)
+        _engine = _db.build_engine(_DbSettings(database_url=url, echo=False))
+        _SessionLocal = _db.session_factory_for(_engine)
     return _engine
 
 
@@ -34,9 +28,7 @@ def get_session_factory() -> sessionmaker[Session]:
 
 
 def _create_all(bind) -> None:
-    ShareBase.metadata.create_all(bind=bind)
-    if DbBase is not None:
-        DbBase.metadata.create_all(bind=bind)
+    _db.create_all(bind=bind)
 
 
 def init_db_schema() -> None:
@@ -47,11 +39,15 @@ def reset_db_engine_for_tests(url: str = "sqlite:///:memory:") -> sessionmaker[S
     global _engine, _SessionLocal
     from sqlalchemy.pool import StaticPool
 
-    connect_args = {"check_same_thread": False}
-    engine_kwargs: dict = {"future": True, "connect_args": connect_args}
     if url == "sqlite:///:memory:" or url.startswith("sqlite:///:memory:"):
-        engine_kwargs["poolclass"] = StaticPool
-    _engine = create_engine(url, **engine_kwargs)
+        from sqlalchemy import create_engine
+
+        connect_args = {"check_same_thread": False}
+        _engine = create_engine(
+            url, future=True, connect_args=connect_args, poolclass=StaticPool
+        )
+    else:
+        _engine = _db.build_engine(_DbSettings(database_url=url, echo=False))
     _create_all(bind=_engine)
-    _SessionLocal = sessionmaker(bind=_engine, autoflush=False, autocommit=False)
+    _SessionLocal = _db.session_factory_for(_engine)
     return _SessionLocal
