@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from english_learning_api.domain.voice.ports import InMemorySessionTargets, SessionTargets
 from english_learning_api.domain.xray import Scorecard
 from english_learning_api.domain.transcript import Cue
 from english_learning_api.domain.xray import ServiceXray
@@ -16,6 +17,7 @@ class ApplicationXray:
     session_factory: sessionmaker[Session] | Callable[[], Session]
     g2p: Optional[Callable[[str], str]] = None
     memory: Any = None
+    targets: SessionTargets = field(default_factory=InMemorySessionTargets)
 
     def __post_init__(self) -> None:
         if self.g2p is None:
@@ -32,15 +34,10 @@ class ApplicationXray:
                 self.memory = SqliteMemory(self.session_factory)
             except Exception:  # pragma: no cover
                 self.memory = None
-        # registry of target phrases captured by ApplicationVoice (same process)
-        try:
-            from english_learning_api.application.voice_application import (
-                _SESSION_TARGETS,
-            )
-
-            self._session_targets = _SESSION_TARGETS
-        except Exception:  # pragma: no cover
-            self._session_targets = {}
+        # In-process targets captured by ApplicationVoice (same process),
+        # injected as a port instead of a private cross-module import.
+        if self.targets is None:
+            self.targets = InMemorySessionTargets()
 
     def build_scorecard(self, session_id: str) -> Scorecard:
         transcript_text = ""
@@ -72,7 +69,7 @@ class ApplicationXray:
                 pass
 
         if not target_phrases:
-            target_phrases = self._session_targets.get(session_id, ())
+            target_phrases = self.targets.get(session_id)
 
         cues = (
             [Cue(start_ms=0, end_ms=0, text=transcript_text)]

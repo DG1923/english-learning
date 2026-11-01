@@ -7,8 +7,14 @@ from typing import Any, Callable, Optional
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from english_learning_api.domain.ai_ports import (
+    ConversationMemory,
+    LanguageModel,
+    TextToSpeech,
+)
 from english_learning_api.domain.voice import MissionBriefing
 from english_learning_api.domain.voice import ServiceVoice, StructureResult
+from english_learning_api.domain.voice.ports import InMemorySessionTargets, SessionTargets
 
 # In-process registry so ApplicationXray can recover target phrases captured by
 # ApplicationVoice within the same process (best-effort; DB audio_manifest is
@@ -60,15 +66,17 @@ class _SessionState:
     briefing: MissionBriefing
     user_texts: list[str] = field(default_factory=list)
     context: Any = None
+    last_audio: bytes | None = None
 
 
 @dataclass
 class ApplicationVoice:
     session_factory: sessionmaker[Session] | Callable[[], Session]
-    tts: Any = None
-    llm: Any = None
-    memory: Any = None
+    tts: TextToSpeech = field(default_factory=_NullTts)
+    llm: LanguageModel = field(default_factory=_EchoLlm)
+    memory: ConversationMemory = field(default_factory=_DictMemory)
     context: Any = None
+    targets: SessionTargets = field(default_factory=InMemorySessionTargets)
 
     def __post_init__(self) -> None:
         if self.tts is None:
@@ -82,6 +90,8 @@ class ApplicationVoice:
                 self.memory = SqliteMemory(self.session_factory)
             except Exception:  # pragma: no cover - fallback when db unavailable
                 self.memory = _DictMemory()
+        if self.targets is None:
+            self.targets = InMemorySessionTargets()
         self._sessions: dict[str, _SessionState] = {}
 
     def _new_context(self) -> Any:
@@ -124,6 +134,7 @@ class ApplicationVoice:
             user_id=user_id, topic_id=topic_id, briefing=briefing, context=ctx
         )
         _SESSION_TARGETS[session_id] = tuple(briefing.target_phrases)
+        self.targets.set(session_id, tuple(briefing.target_phrases))
         return briefing, session_id
 
     def handle_turn(self, session_id: str, user_text: str) -> tuple[str, Optional[str]]:
@@ -164,7 +175,16 @@ class ApplicationVoice:
                     ctx.add_assistant(reply_text)
             except Exception:
                 pass
+        # TTS: synthesize reply audio (best-effort; never blocks the turn).
+        try:
+            state.last_audio = self.tts.synthesize(reply_text) if self.tts is not None else b""
+        except Exception:
+            state.last_audio = None
         return reply_text, result.follow_up
+
+    def get_last_audio(self, session_id: str) -> bytes | None:
+        state = self._sessions.get(session_id)
+        return getattr(state, "last_audio", None) if state is not None else None
 
     def end_session(self, session_id: str) -> None:
         state = self._sessions.get(session_id)
@@ -195,6 +215,7 @@ class ApplicationVoice:
                 pass
         self._sessions.pop(session_id, None)
         _SESSION_TARGETS.pop(session_id, None)
+        self.targets.pop(session_id)
         return None
 
 
