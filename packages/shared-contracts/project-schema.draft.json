@@ -1,6 +1,79 @@
 {
   "$id": "https://example.invalid/schemas/project-v1",
-  "title": "Clone project (DRAFT)",
-  "version": "0.1.0-draft",
-  "type": "object"
+  "title": "English-learning shared contracts",
+  "version": "0.2.0-draft",
+  "type": "object",
+  "description": "Wire shapes shared by apps/backend (source of truth) and apps/web. All field names are snake_case.",
+  "definitions": {
+    "MissionBriefing": {
+      "type": "object",
+      "description": "What the coach works on in one voice session (POST /voice/sessions → briefing).",
+      "required": ["topic", "target_phrases", "habit_focus"],
+      "properties": {
+        "topic": { "type": "string" },
+        "target_phrases": { "type": "array", "items": { "type": "string" } },
+        "habit_focus": { "type": ["string", "null"] }
+      }
+    },
+    "Scorecard": {
+      "type": "object",
+      "description": "X-ray result for one session (GET /xray/{session_id}).",
+      "required": [
+        "session_id",
+        "sentence_upgrades",
+        "grammar_habits",
+        "pronunciation_redflags",
+        "fluency",
+        "target_phrase_hit_rate"
+      ],
+      "properties": {
+        "session_id": { "type": "string" },
+        "sentence_upgrades": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["original", "upgraded"],
+            "properties": {
+              "original": { "type": "string" },
+              "upgraded": { "type": "string" }
+            }
+          }
+        },
+        "grammar_habits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["pattern", "count", "example"],
+            "properties": {
+              "pattern": { "type": "string" },
+              "count": { "type": "integer" },
+              "example": { "type": "string" }
+            }
+          }
+        },
+        "pronunciation_redflags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["word", "user_ipa", "target_ipa"],
+            "properties": {
+              "word": { "type": "string" },
+              "user_ipa": { "type": "string" },
+              "target_ipa": { "type": "string" }
+            }
+          }
+        },
+        "fluency": {
+          "type": ["object", "null"],
+          "required": ["wpm", "hesitations", "speaking_seconds"],
+          "properties": {
+            "wpm": { "type": "number" },
+            "hesitations": { "type": "integer" },
+            "speaking_seconds": { "type": "number" }
+          }
+        },
+        "target_phrase_hit_rate": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    }
+  }
 }

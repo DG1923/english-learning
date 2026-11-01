@@ -37,6 +37,34 @@ if (schema.type !== "object") {
   fail(`"type" must be "object", got ${JSON.stringify(schema.type)}`);
 }
 
+// Voice/shadowing contract shapes shared by backend (snake_case) and web.
+const defs = schema.definitions;
+if (typeof defs !== "object" || defs === null) {
+  fail(`missing "definitions" in ${schemaPath}`);
+}
+for (const name of ["MissionBriefing", "Scorecard"]) {
+  const def = defs[name];
+  if (typeof def !== "object" || def === null) {
+    fail(`missing "definitions.${name}" in ${schemaPath}`);
+  }
+  if (def.type !== "object") {
+    fail(`"definitions.${name}.type" must be "object"`);
+  }
+  if (!Array.isArray(def.required) || def.required.length === 0) {
+    fail(`"definitions.${name}.required" must list required fields`);
+  }
+}
+for (const field of ["topic", "target_phrases", "habit_focus"]) {
+  if (!defs.MissionBriefing.required.includes(field)) {
+    fail(`"definitions.MissionBriefing.required" must include "${field}"`);
+  }
+}
+for (const field of ["session_id", "sentence_upgrades", "grammar_habits", "pronunciation_redflags", "fluency", "target_phrase_hit_rate"]) {
+  if (!defs.Scorecard.required.includes(field)) {
+    fail(`"definitions.Scorecard.required" must include "${field}"`);
+  }
+}
+
 console.log(`shared-contracts check: OK`);
 console.log(`  $id:     ${schema.$id}`);
 console.log(`  version: ${schema.version}`);

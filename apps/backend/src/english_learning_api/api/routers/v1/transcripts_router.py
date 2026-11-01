@@ -13,7 +13,7 @@ from english_learning_api.shared.exception import (
     ValidationException,
 )
 
-router = APIRouter(prefix="/api/v1", tags=["transcripts"])
+router = APIRouter(prefix="", tags=["transcripts"])
 
 
 @router.get("/videos/{video_id}/transcript", response_model=TranscriptOut)

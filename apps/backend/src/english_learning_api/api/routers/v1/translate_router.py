@@ -4,7 +4,7 @@ from fastapi import APIRouter, Request
 
 from english_learning_api.api.models.translate import TranslateIn, TranslateOut
 
-router = APIRouter(prefix="/api/v1", tags=["translate"])
+router = APIRouter(prefix="", tags=["translate"])
 
 
 @router.post("/translate", response_model=TranslateOut)
