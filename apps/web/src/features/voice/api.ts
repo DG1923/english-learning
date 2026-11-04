@@ -46,6 +46,37 @@ function normalizeBriefing(data: any): MissionBriefingLike {
   }
 }
 
+export type LivekitTokenResult = {
+  token: string
+  url: string
+  room: string
+  identity: string
+}
+
+export async function fetchLivekitToken(
+  sessionId: string,
+  userId: string = "default",
+): Promise<LivekitTokenResult> {
+  const response = await fetch("/api/livekit/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ user_id: userId, room: sessionId }),
+  })
+  if (!response.ok) {
+    throw new Error(await parseError(response))
+  }
+  const data = (await response.json()) as any
+  return {
+    token: data?.token ?? "",
+    url: data?.url ?? "",
+    room: data?.room ?? sessionId,
+    identity: data?.identity ?? "",
+  }
+}
+
+export const fetchToken = fetchLivekitToken
+export const getLivekitToken = fetchLivekitToken
+
 async function parseError(response: Response): Promise<string> {
   let detail = `Request failed (${response.status})`
   try {
