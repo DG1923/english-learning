@@ -296,3 +296,11 @@
 - **Open acceptance details:** precise two network profiles; failure-rate ceiling and missing/censored-turn metric policy; physical trial cohort and event synchronization for barge-in/echo; disconnect confirmation timing; timer race exact semantics; score validity computation, expert dataset size, score agreement/tolerances, acoustic validation; consent/deletion backup/third-party compliance. Full requirement/AC/scenario traceability and QA independent review are pending.
 - **Gate state:** `GATE_T_VALUES_PARTIALLY_APPROVED__GATE_T_PENDING_BLOCKERS` — **NOT GATE_T_PASS**.
 - **Evidence:** no physical benchmark or testing performed in this documentation update. Gate R/P/Architecture/production code/release NOT APPROVED.
+
+
+## 2026-11-07 — Owner authorization to continue Gate T blocker closure and Gate R preparation
+
+- **Exact owner response:** “Duyệt”, after the summary that Gate T v0.2 values were approved, Gate T still had open blockers, and the next step was completing Gate T blockers while allowing isolated Gate R research/prototypes.
+- **Authorized now:** continue **documentation and acceptance-oracle refinement** for Gate T unresolved items, and prepare **Gate R research / isolated non-production compatibility spikes** for LiveKit + Ollama + Edge TTS, obeying WIP=1. Work must be scoped and results recorded with evidence.
+- **Not approved by this response:** unknown numeric network conditions, performance failure ceilings, sample sizes/tolerances, disconnect debounce, timer race semantics, backup deletion details, STT design, final acceptance/architecture gates, production code changes, merge, deployment, or release.
+- **Current status:** `GATE_T_VALUES_PARTIALLY_APPROVED__GATE_T_PENDING_BLOCKERS`; `GATE_R_PREPARATION_AUTHORIZED__GATE_R_NOT_PASSED`; physical E2E `NOT_RUN`; Architecture `NOT_APPROVED`; production Executor `NOT_AUTHORIZED`.
