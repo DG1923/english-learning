@@ -61,3 +61,9 @@ Conversation & coaching orchestrator (state/policy, tentative LangChain+LangGrap
 - Existing [Edge TTS draft ADR](../tickets/voice-v2/adr-010-edge-tts-draft.md) and `infra/tts/edge_tts.py` document an available adapter, but streaming, cancellation, service terms/privacy and audible playout remain unverified.
 - **Architecture work may proceed in draft form**: preserve approved technology, reuse LiveKit core audio/turn features, define boundary adapters and state/epochs; isolate actual remaining compatibility risks in ADR, not repeat broad tech-selection minilabs.
 - Owner has not signed this ADR as final architecture. Gate T remains pending for acceptance-oracle blockers; physical tests NOT RUN, production Executor NOT AUTHORIZED.
+
+## STT authority and streaming research disposition (2026-11-07)
+
+See [ADR-STT-001 Streaming STT / resilience research](STT-STREAMING-RESILIENCE-RESEARCH.ADR-DRAFT.md). The research recommends **one server-side streaming-native STT via LiveKit AgentSession** for robust turn ownership, observable latency and centrally controlled worker capacity. Browser Web Speech remains the **previously owner-selected Gate 50 STT baseline**, however: switching transcript authority to server STT **REQUIRES EXPLICIT OWNER APPROVAL**, and this ADR does not authorize that migration. Do not run browser and server STT as independent final-commit sources.
+
+`StreamAdapter` is VAD-segmented batch recognition, not incremental streaming. Horizontal agent workers can admit/process jobs but do not automatically scale shared Ollama/Edge/STT dependencies. Backpressure is bounded admission + per-stream cleanup/overload status, not unlimited audio buffering. Network retries and STT fallback may change transcript/data provenance; require a separate vetted provider and consent review. Integration / physical G50 tests remain OPEN, no production code changed.
