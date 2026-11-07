@@ -1,0 +1,37 @@
+# Voice Coach — authoritative blueprint entrypoint
+
+**Status:** Owner direction confirmed; Acceptance/Architecture/Implementation/Release gates NOT APPROVED.
+**Updated:** 2026-11-07. **Branch:** `feature/livekit-web-integration`.
+
+## Precedence (mandatory)
+1. Latest owner-approved Voice Coach Blueprint and its append-only DECISIONS log (external artifact, owner-controlled). No older GitHub document may override it.
+2. This directory is the repository-side **synchronized planning summary**, NOT a replacement for the original complete Blueprint. If any discrepancy arises, stop and reconcile using an explicit decision entry.
+3. Branch source code establishes actual implemented behavior, **not** desired product behavior.
+4. Legacy GitHub docs, old experiments, research and archived commits are historical evidence only.
+
+### Explicit owner technology decision
+- **LiveKit** is the real-time WebRTC transport / agent platform; first evaluate and reuse LiveKit's existing hands-free voice, turn detection, interruptions, media/room lifecycle, agents and tracing features before proposing custom equivalents. Existing API availability is **not proof** of successful end-to-end integration.
+- **Ollama**, serving fixed **Qwen 2.5 0.5B**, is the tutor LLM runtime; existing code still references llama.cpp: migration needed, not done.
+- **Edge TTS** is the selected TTS; the current LiveKit worker uses PocketTTS: migration needed, not done.
+- STT topology and its evidence/provenance require explicit acceptance and compatibility proof; do **not** infer permission to swap STT provider from an old design.
+- Coaching-first, correction/retry and learner-controlled difficulty remain per owner Blueprint. Pronunciation score deferred until validated, overall from valid skill scores only; no fabricated scores.
+- Gate 50 scope: **Windows 11 25H2 x64; Chrome Desktop current Stable and immediately previous Stable; four physical audio configurations G50-W1..W4**. Scope approved, test execution and remaining acceptance contract PENDING.
+
+## Gate state (must not be inflated)
+- Draft specification content reviewed/approved by owner, but formal spec completion criteria/open decisions not closed.
+- **Gate T Acceptance Contract: DRAFT/PENDING**.
+- **Gate R Research/Reuse + compatibility spikes: DRAFT/PENDING**.
+- **Gate P Task DAG: DRAFT/PENDING**.
+- **Architecture ADR: DRAFT — OWNER APPROVAL REQUIRED**.
+- **Gate E production implementation: NOT AUTHORIZED**; **Gate V release: NOT APPROVED**.
+- User authorized documentation/planning commits to this branch, NOT implementation or a merge/release.
+- Existing physical E2E/latency test outcomes: **NOT RUN IN THIS AUDIT**.
+
+## Read in order
+1. [Phase plan and task decomposition](PHASE-PLAN.md)
+2. [Architecture ADR draft](ARCHITECTURE-ADR.DRAFT.md)
+3. [SDLC and legacy docs policy](SDLC-AND-DOCS-POLICY.md)
+4. [Branch gap register](BRANCH-GAPS.md)
+
+## Historical references
+`docs/documents/voice-speaking-coach-production-spec-v2.md`, `docs/documents/DECISIONS.md`, `docs/acceptance/VOICE-001.md`, `docs/research/VOICE-001.md`, `docs/tasks/VOICE-001.md` and the QA pack are **reference/evidence** only; reconcile them against newer owner Blueprint before declaring any normative requirement.
