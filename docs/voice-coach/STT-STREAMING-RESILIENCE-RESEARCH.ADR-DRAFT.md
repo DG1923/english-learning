@@ -141,3 +141,7 @@ LiveKit fallback adapters are SDK mechanisms, not blanket approval to invoke a n
 - **Do not claim scale from worker count**: Ollama/Edge/STT provider shared bottlenecks remain.
 - **Do not violate earlier owner browser-STT choice**: Option B changes an explicit product decision and needs explicit sign-off.
 - **Do not mark Gate R/P/Architecture or physical acceptance PASS** because docs were reviewed.
+
+## Subsequent owner direction — browser-first default
+
+**Superseding product choice:** user prefers browser-native STT now because server RAM is approximately 4 GiB and requires a replaceable STT interface. See [ADR-STT-002 Browser-first / Pluggable](STT-BROWSER-FIRST-PLUGGABLE-ADR.DRAFT.md). This research's server-streaming option remains a **future migration candidate**, NOT the selected default. STT model/provider is not chosen; Edge TTS is unchanged; all related testing gates remain pending.
