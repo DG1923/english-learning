@@ -1,0 +1,54 @@
+# ADR-VOICE-COACH-001 — LiveKit + Ollama + Edge TTS (DRAFT)
+
+**Decision direction:** Owner selected technology, 2026-11-07.
+**ADR approval:** PENDING; compatibility and production suitability are NOT VERIFIED.
+**Scope:** one-to-one, coaching-first English speaking coach on Chrome Desktop, Windows 11 25H2 x64.
+
+## Proposed component boundaries
+```text
+Chrome Desktop learner
+   | real microphone audio + optional browser transcript events
+   v
+LiveKit room / WebRTC media / participant lifecycle
+   |                                    ^
+   v                                    | audible streamed TTS
+LiveKit AgentSession + VAD/turn events --+-- interruption/cancel/epoch
+   |
+   v
+Conversation & coaching orchestrator (state/policy, tentative LangChain+LangGraph)
+   |-- user-controlled level/topic, retry/expiry/pause policy
+   |-- Ollama / fixed Qwen2.5 0.5B (tutor)
+   |-- Edge TTS adapter (spoken response)
+   |-- evidence-aware scoring/report builder (offline/non-blocking)
+   +-- privacy/consent/session/telemetry ports
+```
+
+## What to reuse, not rebuild
+- LiveKit media transport, room and participant lifecycle; inspect official supported turn/interruption mechanisms and client/agent audio handling first.
+- Browser mic, echo controls and audio permission; validate actual behavior on physical G50 matrix.
+- Existing FastAPI API/application/domain/infra layers, session endpoints and Playwright scaffolding. Preserve layer direction.
+- Existing Ollama/Edge TTS adapters **only after identifying and exercising their actual entrypoints and versions**.
+- Do not build custom VAD, SFU, transport, reconnection scheduler or streaming queue before documented library reuse/rejection analysis.
+
+## Code audit observations at branch tree b09af7135a502fad12b8836d374aee09432ea9fd
+| Surface | Verified by source inspection | Gap / danger |
+|---|---|---|
+| `apps/web/src/features/voice/VoicePage.tsx` | Web Speech recognition, transcript forwarding through `lk.chat`, mic published via LiveKit | `shouldDropFinalTranscript` during agent speaking and `turnPending` guard may suppress legitimate barge-in; full duplex NOT proven |
+| `apps/backend/scripts/livekit_agent.py` | AgentSession with Silero VAD and `audio_input=True`; optional server STT URL; PocketTTS class; OpenAI-compatible LLM base URL default references llama.cpp | Ollama + Edge TTS migration NOT done; no server STT URL means VAD-only server path |
+| `domain/voice/audio_pipeline.py` | fixed Qwen2.5 0.5B ID, `TUTOR_RUNTIME="llama.cpp"`, shared prompt | runtime constant conflicts with newly approved Ollama |
+| `api/routers/v1/livekit_router.py` | token endpoint dispatches LiveKit agent | explicitly dev-only/no authentication; block production |
+| `apps/web/e2e/voice-livekit.e2e.ts` | browser integration with stub Room and fake SpeechRecognition | synthetic L2, NOT physical E2E or real interruption proof |
+
+## Critical ADR questions not yet closed
+1. How browser STT events and server audio/VAD align, sequence, authenticate and handle echo/interrupt without transcript-only bypass.
+2. Whether LiveKit Agents' supported cancellation/turn handling meets real barge-in/echo requirements on both speakers and headphones.
+3. Whether Ollama 0.5B via approved orchestration path provides viable coaching quality and p95 responsiveness.
+4. Edge TTS terms/privacy/consent, streaming format, cancellation/flush and data leaving server.
+5. Per-session identity authorization, retention/deletion, event-order semantics for timer/pause/early end/disconnect.
+6. Score rubric/evidence calibration; pronunciation N/A until approved acoustic method; no fabrication.
+
+## Candidate ADR disposition
+- **APPROVED owner technology direction:** LiveKit + Ollama + Edge TTS.
+- **NOT APPROVED:** specific SDK architecture, STT design, provider call pattern, latency/quality or security claims.
+- **Fallback:** text-only mode may remain explicitly degraded for diagnosis/rollback; it does NOT satisfy full-duplex acceptance.
+- **Next:** isolated spikes + Gate T contract, then present evidence and request separate ADR approval.
