@@ -67,3 +67,7 @@ The user requested **four planning deliverables** for review, NOT permission to 
 4. [Implementation Task DAG v2 — E-00..E-10, test/rollback/gates](IMPLEMENTATION-DAG-V2.REVIEW.md)
 
 All four are **REVIEW DRAFTS**. Existing older docs are retained as history; newer owner decisions control discrepancies. **No Gate T/R/P/Architecture PASS, no production implementation authorization, and no physical QA evidence** resulted from authoring these files.
+
+## Gate T Decision Pack v0.3 — owner review requested
+
+[Gate T Decision Pack v0.3 (7 OPEN blocker groups)](GATE-T-DECISION-PACK-V0.3.PROPOSED.md) contains A/B/C alternatives, trade-offs, engineering/QA recommendations, proposed PASS/FAIL oracles and unresolved research for GT-01..GT-07. **ALL v0.3 option values remain PROPOSED / UNAPPROVED.** Previously approved Gate T v0.2 values are unchanged; formal Gate T, R, P, Architecture and production Executor remain PENDING/NOT AUTHORIZED.
