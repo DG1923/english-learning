@@ -35,3 +35,7 @@
 
 ## Historical references
 `docs/documents/voice-speaking-coach-production-spec-v2.md`, `docs/documents/DECISIONS.md`, `docs/acceptance/VOICE-001.md`, `docs/research/VOICE-001.md`, `docs/tasks/VOICE-001.md` and the QA pack are **reference/evidence** only; reconcile them against newer owner Blueprint before declaring any normative requirement.
+
+## Gate T decision review (2026-11-07)
+
+[Gate T open decisions and candidate test thresholds](GATE-T-OPEN-DECISIONS.PROPOSED.md) are now drafted for owner review. The document proposes numbers **without owner approval**; the current Gate T contract stays DRAFT/PENDING, and no physical tests were run.
