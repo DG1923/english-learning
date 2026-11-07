@@ -1,0 +1,86 @@
+# Voice Coach — Gate T Acceptance Contract (REVIEW DRAFT v0.1)
+
+**Date:** 2026-11-07
+**Status:** OWNER AUTHORIZED TO DRAFT; **NOT APPROVED / NOT FROZEN / NOT TESTED**
+**Scope:** latest owner-approved Voice Coach Blueprint, Windows 11 25H2 x64, Chrome Desktop current + preceding Stable, four device configurations G50-W1..W4.
+**Tech direction:** LiveKit + Ollama fixed Qwen2.5 0.5B + Edge TTS. Installed/operational integration is NOT proven.
+**Precedence:** full owner Blueprint > this synchronized contract > code baseline (observed implementation) > old GitHub documents.
+**Historical cross-reference:** `docs/acceptance/VOICE-001.md` AC-01..23 and the existing QA pack are useful catalogs but **not frozen normative criteria**.
+
+## Evidence levels / anti-bypass
+| Layer | Proves | DOES NOT prove |
+|---|---|---|
+| L1 unit | deterministic functions, state and score arithmetic | real speech |
+| L2 integration/simulated browser | API contracts, transition handling, mock failures | acoustic interruption or echo |
+| L3 physical-device real mic/real audible playback | media route, echo/barge-in, real voice latency | coaching pedagogy judged independently |
+| L4 independent human expert review | correction accuracy, fluency/naturalness, scoring stability | transport security unless separately audited |
+
+**Hard stops:** no synthetic STT injected into L3; no mock LiveKit for L3; no "connected" label as audio proof; no HTTP 200 as voice proof; no fabricated scoring; no production persisted raw audio/video; never suppress or drop failing turns from metric denominator without an approved exclusion rule. Independent evidence includes code SHA, test IDs, timestamps, non-content traces, device/build, reviewer identity or approval marker and failures. No recordings persisted.
+
+## Ten scenario groups and provisional acceptance oracles
+
+| Group | Scenarios / focus | Positive oracle | Negative / failure oracle | Layer |
+|---|---|---|---|---|
+| G01 | Mic, permissions, device switching, mute | explicit permission, real mic publishing, audible agent response | denial/unplug/mute prevents fake input | L2+L3 |
+| G02 | Topic conversation, learner levels, unscripted flow | coherent topic continuity, appropriate language, learner controls level | no fabricated understanding, no automatic level change | L3+L4 |
+| G03 | Coaching and correction/retry | correct after learner turn, English-first, concise model, retry invitation, learner decides further retry | no mid-sentence correction, no forced retries, no invented corrections | L2+L4 |
+| G04 | True barge-in, echo, double-talk | intentional speech can interrupt audible TTS and start new turn; old chunks cancelled | AI self-echo, filler, noise not mistaken for interruption | L1+L3 |
+| G05 | 5/10/15-min timer, pause/resume, expiry/early exit | countdown starts when runtime ready and AI begins speaking; pause freezes both; normal expiry visual-only report | early exit/disconnect no auto report; expiry never opens new retry/question | L1+L2+L3 |
+| G06 | Network/service failures, reconnect | confirmed disconnect ends session, new session clean; failures visible | no old-session resurrection, duplicate turns or stale audio | L2+L3 |
+| G07 | Latency/responsiveness | >=200 real turns, p50/p95 and failures measured; target p95 speech end -> first audible <=2s | no cherry-picking, no silent timeout exclusion | L3 |
+| G08 | Six-skill score, evidence and progress | validated available skills only, overall mean/count n/6, missing N/A+reason; comparable baseline/previous refs | no pronunciation score without validated acoustics; no invalid cross-topic/rubric progress | L1+L4 |
+| G09 | Consent, text retention/deletion | separate opt-in; transcript/report <=30 days, request deletion; no raw audio saved | opt-out no persistence, revoked consent reflected; external data disclosures | L2+security audit |
+| G10 | Faults, regression, security, accessibility | authorized token/session, unique turns, accessible controls, safe recovery | forged user/room access denied, old chunks ignored | L1+L2+L3 |
+
+## G50 physical acceptance matrix (OWNER APPROVED SCOPE, NOT EXECUTION)
+| ID | OS | Browser selection | Input/output |
+|---|---|---|---|
+| G50-W1 | Windows 11 25H2 x64 | Chrome newest Stable | USB headset + mic |
+| G50-W2 | Windows 11 25H2 x64 | Chrome newest Stable | laptop mic + speakers |
+| G50-W3 | Windows 11 25H2 x64 | Chrome immediately previous Stable | USB headset + mic |
+| G50-W4 | Windows 11 25H2 x64 | Chrome immediately previous Stable | laptop mic + speakers |
+
+**At run:** capture full OS build and Chrome patch/build, exact hardware model, acoustic route, browser STT provider/mode if observable, LiveKit/client/agent versions, Ollama/Qwen digest, Edge TTS version, network profile and code SHA. If previous Stable cannot be reproduced safely, mark **BLOCKED**; do not silently substitute Canary/Beta or skip cases.
+
+## Latency protocol (PARTIALLY APPROVED)
+- Approved high-level: minimum **200 real Chrome desktop learner turns**, report p50/p95/failures, target speech-end→first audible **p95 <= 2 seconds**.
+- **PROPOSED, NOT APPROVED:** split equally (50 valid attempts planned per each W1–W4) to cover both version/device dimensions; report per-stratum and pooled distribution.
+- **PENDING OWNER:** network profiles, inclusion/exclusion and exact failure/timeout censoring, minimum successful sample per stratum, repeated-measure/independence, timestamp instrumentation and allowed error rate. The 200-attempt requirement must not be falsely presented as 200 successful clean turns.
+- Test report must attach metrics and failure counts; do not claim latency PASS without L3 evidence.
+
+## Scoring oracles (PARTIALLY APPROVED)
+- Approved: 6 named skills, score 0–100 per validated skill; overall is **unweighted mean of validated available skill scores**, count displayed `n/6`; missing skill `N/A` + reason.
+- Approved: pronunciation score deferred pending validated acoustic method; transcript alone cannot diagnose pronunciation.
+- Approved: session eligible only at natural timer expiry and with sufficient real learner speech; minimum **>=60 seconds valid learner speech**, additional skill evidence validity checks still TBD.
+- Approved: same topic and rubric/version comparability; compare to first eligible baseline and immediately previous eligible comparable session; signed points and relative % to 1 decimal, denominator zero => relative percent N/A.
+- **PENDING OWNER:** exact weighted subcriteria table (not the overall mean), independently labeled benchmark dataset size/sampling, score tolerance/stability and pass thresholds, precise validity semantics and n=0 UI. Do not auto-close.
+
+## Privacy/security oracles (PARTIALLY APPROVED)
+- No persistent raw learner audio in product/QA artifacts; non-content timestamps and trace IDs may serve evidence under reviewed data policy.
+- Separate opt-in to save transcript/report, <=30-day max; explicit deletion request; separate opt-in for calibration data.
+- **PENDING OWNER:** disclosure wording, consent UX, deletion propagation SLA, third-party Edge TTS / Chrome STT data boundary audit, lawful service use, operational logs retention and verification tooling.
+- Existing dev-only unauthenticated `/livekit/token` is a production blocker.
+
+## Independent review checklist
+- [ ] Requirement-to-AC-to-scenario mapping reconciled with newest Blueprint.
+- [ ] Every scenario has reproducible preconditions, steps, independent oracle, negative control and test layer.
+- [ ] G50 W1–W4 matrix, OS/browser versions and hardware identities captured.
+- [ ] L3 test protocol can distinguish actual learner speech, VAD/STT provenance, audible stop and echo.
+- [ ] All metrics have timestamps, numerator/denominator, failures, exclusion rules and approved threshold.
+- [ ] Six-skill scoring evidence, human calibration and N/A behavior independently reviewed.
+- [ ] Security/privacy consent, deletion and third-party processing reviewed.
+- [ ] All OPEN decisions resolved via explicit owner entry; untested outcomes remain NOT RUN.
+- [ ] Separate owner signs off Gate T: `ACCEPTANCE_APPROVED`; **never by document commit**.
+
+## Current sign-off register
+| Gate | Status |
+|---|---|
+| Authorization to prepare Gate T draft | **APPROVED** (owner 2026-11-07) |
+| Contract content/oracles/numeric thresholds | **PENDING REVIEW** |
+| G50 product matrix scope | **APPROVED** |
+| G50 complete acceptance + physical outcome | **PENDING / NOT RUN** |
+| Gate T | **NOT APPROVED** |
+| Gate R | **NOT APPROVED** (isolated research/prototype allowed only) |
+| Gate P | **NOT APPROVED** |
+| Architecture ADR | **NOT APPROVED** |
+| Implementation / release | **NOT AUTHORIZED / NOT APPROVED** |
