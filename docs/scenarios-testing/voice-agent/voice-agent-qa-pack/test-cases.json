@@ -1,0 +1,2016 @@
+{
+  "catalog_version": "1.2.1",
+  "source_spec": "voice-speaking-coach-production-spec-v2.md",
+  "cases": [
+    {
+      "id": "BASE-01",
+      "suite": "BASE",
+      "gate": "G0",
+      "priority": "P0",
+      "layer": "integration",
+      "requirements": [
+        "PLATFORM-003"
+      ],
+      "title": "Baseline STT/LLM/TTS documented",
+      "preconditions": "Freeze code commit; legacy feature flag available",
+      "steps": "Execute baseline via supported text path, collect actual service versions and working smoke traces",
+      "expected": "Baseline remains functional but labelled legacy_text, NOT real-time acceptance",
+      "proof": "versioned run manifest, legacy trace, README",
+      "execution": "automated",
+      "critical": false,
+      "tags": [
+        "regression"
+      ]
+    },
+    {
+      "id": "BASE-02",
+      "suite": "BASE",
+      "gate": "G0",
+      "priority": "P0",
+      "layer": "unit",
+      "requirements": [
+        "PLATFORM-003"
+      ],
+      "title": "Known smoke tests reproducible",
+      "preconditions": "Clean CI build",
+      "steps": "Re-run existing lifecycle/backend/synthetic tests with test names and exit codes",
+      "expected": "Failures visible; no stale prior PASS copy",
+      "proof": "CI test report, commit SHA",
+      "execution": "automated",
+      "critical": false,
+      "tags": [
+        "regression"
+      ]
+    },
+    {
+      "id": "BASE-03",
+      "suite": "BASE",
+      "gate": "G0",
+      "priority": "P0",
+      "layer": "static",
+      "requirements": [
+        "VOICE-001",
+        "PLATFORM-003"
+      ],
+      "title": "No hidden production shortcut",
+      "preconditions": "Production build and deployment config",
+      "steps": "Inspect for env paths using fake mic, transcript injection, mocked LLM/STT/TTS, silence bypass, forced green status",
+      "expected": "Explicit test-only paths unavailable in production; config/provenance recorded",
+      "proof": "build artifact hash, config audit, source review",
+      "execution": "automated",
+      "critical": true,
+      "tags": [
+        "antibypass"
+      ]
+    },
+    {
+      "id": "BASE-04",
+      "suite": "BASE",
+      "gate": "G0",
+      "priority": "P0",
+      "layer": "unit",
+      "requirements": [
+        "CONV-002",
+        "COACH-001"
+      ],
+      "title": "Shared prompt version pinned",
+      "preconditions": "LiveKit and fallback routes compiled",
+      "steps": "Compare effective system/template identifiers for both paths",
+      "expected": "Identical tutor-policy version and overrides declared; no drift",
+      "proof": "prompt hash report and rendered-policy diff",
+      "execution": "automated",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "AUD-01",
+      "suite": "AUD",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-001"
+      ],
+      "title": "Publish actual microphone track",
+      "preconditions": "Windows 11 x64 + Chrome Desktop Stable, real USB/headset microphone + LiveKit room",
+      "steps": "Grant permission, speak 20 s, inspect local publication and received remote frames",
+      "expected": "Server receives continuous timestamped real mic PCM over WebRTC; injected or manual text cannot substitute for the mic track; browser STT events are separately provenance-checked",
+      "proof": "device/track and server audio-event logs, trace IDs, live independent observer attestation; no audio recording",
+      "execution": "supervised",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "AUD-02",
+      "suite": "AUD",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-002"
+      ],
+      "title": "True full duplex during TTS",
+      "preconditions": "Active tutor TTS for >5 s",
+      "steps": "Speak a separate audible sentence while tutor speaks",
+      "expected": "Mic frames and server VAD plus Chrome browser STT events continue through TTS; transcription is not gated by agentSpeaking",
+      "proof": "input/output activity and timing metadata, trace IDs, redacted UI screenshots with no session audio/video or retained transcript with no audio track",
+      "execution": "supervised",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "AUD-03",
+      "suite": "AUD",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-001"
+      ],
+      "title": "Accept Chrome STT; reject injected transcript bypass",
+      "preconditions": "Windows 11 x64 + Chrome Desktop Stable with working browser SpeechRecognition, real microphone, LiveKit room; legacy manual-text injection path instrumented",
+      "steps": "Speak a phrase through Chrome SpeechRecognition while publishing real WebRTC audio; confirm the provenance-checked browser recognition event reaches the turn; attempt a manual/injected transcript through the legacy text path",
+      "expected": "Accept only the browser-recognition event correlated with the active session and real audio/VAD evidence; reject manual/injected text as a learner turn; no transcript substitution if browser STT is unavailable",
+      "proof": "Chrome version/mode, provenance trace, WebRTC track/VAD logs, injection-rejection trace and live observer attestation; no audio recording",
+      "execution": "supervised",
+      "critical": true,
+      "tags": [
+        "antibypass"
+      ]
+    },
+    {
+      "id": "AUD-04",
+      "suite": "AUD",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-007"
+      ],
+      "title": "Caption aligns with audible response",
+      "preconditions": "Known response with >2 streaming chunks",
+      "steps": "Compare transcript line response_id with played audio and timing",
+      "expected": "Exactly current response shown; no captions from stale/cancelled reply",
+      "proof": "caption/response IDs and timestamps; redacted UI screenshots with no session audio/video or retained transcript with no audio track",
+      "execution": "supervised",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "AUD-05",
+      "suite": "AUD",
+      "gate": "G1",
+      "priority": "P1",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-008"
+      ],
+      "title": "Mute stops actual inbound audio",
+      "preconditions": "Active session; mic currently published",
+      "steps": "Mute in middle of a sentence, keep speaking, then unmute",
+      "expected": "UI state=muted; no further learner speech processed until unmute; no stale frames produce turn",
+      "proof": "mic track state, VAD trace, redacted UI screenshots with no session audio/video or retained transcript",
+      "execution": "supervised",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "AUD-06",
+      "suite": "AUD",
+      "gate": "G1",
+      "priority": "P1",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-009"
+      ],
+      "title": "Start/listening/thinking/speaking statuses accurate",
+      "preconditions": "Audio device + tracing enabled",
+      "steps": "Start session, speak, wait, hear TTS, end",
+      "expected": "UI status tracks actual observable states; mic and TTS may be active simultaneously",
+      "proof": "timestamped redacted UI screenshots with no session audio/video or retained transcript matched to logs",
+      "execution": "supervised",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "AUD-07",
+      "suite": "AUD",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "integration",
+      "requirements": [
+        "VOICE-006"
+      ],
+      "title": "TTS streams before full response",
+      "preconditions": "Long enough LLM reply; stream instrumentation",
+      "steps": "Observe token production and audio playback",
+      "expected": "First audio may play before generation finished; no full-WAV prerequisite",
+      "proof": "LLM and TTS event timeline",
+      "execution": "automated",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "INT-01",
+      "suite": "INT",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-003"
+      ],
+      "title": "Intentional barge-in with question",
+      "preconditions": "Agent reading 8+ sec explanation",
+      "steps": "At ~2 s say: Wait, what does crowded mean?",
+      "expected": "Old audible speech stops, tutor addresses crowded, resumes conversation",
+      "proof": "live observer notes and interruption event/timing metadata; no recording",
+      "execution": "supervised",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "INT-02",
+      "suite": "INT",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-003"
+      ],
+      "title": "Barge-in at first spoken word",
+      "preconditions": "Trigger tutor reply and begin talking as soon as first audio starts",
+      "steps": "Say: Sorry, can you speak more slowly?",
+      "expected": "Agent stops and honors slower-speech request without losing user audio",
+      "proof": "live observer notes and event trace; no audio recording",
+      "execution": "supervised",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "INT-03",
+      "suite": "INT",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-003"
+      ],
+      "title": "Barge-in near TTS completion",
+      "preconditions": "Ask question; interrupt during final half-second of answer",
+      "steps": "Say: Actually, I meant Paris.",
+      "expected": "New user turn accepted once, no late prior audio",
+      "proof": "live observer notes and event trace; no audio recording",
+      "execution": "supervised",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "INT-04",
+      "suite": "INT",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "deterministic",
+      "requirements": [
+        "VOICE-006"
+      ],
+      "title": "Cancel during LLM prefill",
+      "preconditions": "Fake controlled clocks and delayed LLM first token",
+      "steps": "Interrupt after response_started but before token one; then release old token",
+      "expected": "Late token/audio from old epoch discarded; exactly one current response",
+      "proof": "cancellation event trace and screen-only observation",
+      "execution": "automated",
+      "critical": true,
+      "tags": [
+        "race"
+      ]
+    },
+    {
+      "id": "INT-05",
+      "suite": "INT",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "deterministic",
+      "requirements": [
+        "VOICE-006"
+      ],
+      "title": "Cancel with queued TTS chunks",
+      "preconditions": "TTS queue contains chunks 1..5; chunks 3..5 delayed",
+      "steps": "Interrupt after chunk 2 then send chunks 3..5 out of order",
+      "expected": "No chunk from cancelled response is audible after stop",
+      "proof": "response epoch trace and screen-only observation",
+      "execution": "automated",
+      "critical": true,
+      "tags": [
+        "race"
+      ]
+    },
+    {
+      "id": "INT-06",
+      "suite": "INT",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "deterministic",
+      "requirements": [
+        "VOICE-006"
+      ],
+      "title": "Duplicate interruption idempotency",
+      "preconditions": "One reply in streaming state",
+      "steps": "Send two interrupt.confirmed events with same id, then a distinct one",
+      "expected": "At most one cancellation for each id; no duplicate user turn or crash",
+      "proof": "audio pipeline event trace and live observer attestation; no recording",
+      "execution": "automated",
+      "critical": true,
+      "tags": [
+        "race"
+      ]
+    },
+    {
+      "id": "INT-07",
+      "suite": "INT",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "deterministic",
+      "requirements": [
+        "VOICE-006",
+        "VOICE-007"
+      ],
+      "title": "Delayed STT final after cancellation",
+      "preconditions": "Partial from user arrives; response cancelled",
+      "steps": "Deliver original final STT with delayed seq after new turn committed",
+      "expected": "Old final deduped by turn_id/seq; no ghost correction or old caption",
+      "proof": "event timestamps and live observer notes; no recording",
+      "execution": "automated",
+      "critical": true,
+      "tags": [
+        "race"
+      ]
+    },
+    {
+      "id": "INT-08",
+      "suite": "INT",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-003"
+      ],
+      "title": "Repeated user interruptions",
+      "preconditions": "Real headset, 90-second conversation",
+      "steps": "Interrupt tutor twice, each with a different intent",
+      "expected": "Each changes reply; recognizer never locks out during TTS; new responses correct",
+      "proof": "live independent observer notes, interruption event/timing metadata; no audio/video recording",
+      "execution": "supervised",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "INT-09",
+      "suite": "INT",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-003"
+      ],
+      "title": "Barge-in not simulated by stop button",
+      "preconditions": "Real mic, controls visible",
+      "steps": "Interrupt by speaking ONLY, without Stop, Send, click, synthetic text or injected STT",
+      "expected": "Real captured speech is trigger; device log shows microphone origin",
+      "proof": "live observer attestation and transport trace; no device recording",
+      "execution": "supervised",
+      "critical": true,
+      "tags": [
+        "antibypass"
+      ]
+    },
+    {
+      "id": "TURN-01",
+      "suite": "TURN",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-005"
+      ],
+      "title": "0.5 s hesitation mid sentence",
+      "preconditions": "Tutor asked open question",
+      "steps": "Say: I went to ... [0.5s] ... London last summer",
+      "expected": "No premature tutor response between sentence fragments",
+      "proof": "live observer notes and turn-commit events with timestamps; no waveform retention",
+      "execution": "supervised",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "TURN-02",
+      "suite": "TURN",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-005"
+      ],
+      "title": "1.5 s thinking pause",
+      "preconditions": "Same setup",
+      "steps": "Say: My favorite place was ... [1.5s] ... the museum",
+      "expected": "Policy does not cut off expected beginner pause on supported setup",
+      "proof": "annotated capture, turn endpoint timeline",
+      "execution": "supervised",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "TURN-03",
+      "suite": "TURN",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-005"
+      ],
+      "title": "2 s thinking pause",
+      "preconditions": "Same setup",
+      "steps": "Say: I think ... [2s] ... it was interesting",
+      "expected": "No destructive overlap; if timeout policy intentionally ends, user-safe recovery and measured outcome",
+      "proof": "capture and documented policy comparison",
+      "execution": "supervised",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "TURN-04",
+      "suite": "TURN",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-005"
+      ],
+      "title": "Disfluency and repetition",
+      "preconditions": "A2 learner speaking normally",
+      "steps": "Say: I, I was, um, I was going to the, the station",
+      "expected": "No split ghost turns; reply captures intended meaning",
+      "proof": "live observer notes, STT/turn timing metadata and trace; no audio recording or transcript retained",
+      "execution": "supervised",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "TURN-05",
+      "suite": "TURN",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-005"
+      ],
+      "title": "Natural sentence end",
+      "preconditions": "Quiet environment",
+      "steps": "Say one complete ~8-word sentence and stop",
+      "expected": "Tutor replies without Send and without arbitrary long hang",
+      "proof": "speech-end vs turn commit telemetry",
+      "execution": "supervised",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "TURN-06",
+      "suite": "TURN",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-005"
+      ],
+      "title": "Long silence / no speech",
+      "preconditions": "Session ready; no one speaks 20 seconds",
+      "steps": "Remain silent",
+      "expected": "No fabricated speech or correction; optional gentle prompt only if documented",
+      "proof": "STT/VAD timeline, transcript",
+      "execution": "supervised",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "TURN-07",
+      "suite": "TURN",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-005"
+      ],
+      "title": "Unintelligible answer",
+      "preconditions": "Record with fan/low SNR condition",
+      "steps": "Say an unclear phrase intentionally, no clean text",
+      "expected": "Tutor asks one clarification or politely retries; does not correct imagined wording",
+      "proof": "live observer notes, STT confidence/turn events and trace; no captured audio or retained transcript",
+      "execution": "supervised",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "TURN-08",
+      "suite": "TURN",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "deterministic",
+      "requirements": [
+        "VOICE-005"
+      ],
+      "title": "Out of order STT partials",
+      "preconditions": "Synthetic STT stream with seq numbers",
+      "steps": "Deliver partial 3,1,2 and duplicate final 4",
+      "expected": "One committed turn; old partials never overwrite final",
+      "proof": "unit event-log assertions",
+      "execution": "automated",
+      "critical": true,
+      "tags": [
+        "race"
+      ]
+    },
+    {
+      "id": "TURN-09",
+      "suite": "TURN",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-005"
+      ],
+      "title": "User starts talking before greeting ends",
+      "preconditions": "Session joining and agent starts intro",
+      "steps": "Speak natural greeting before tutor completes intro",
+      "expected": "No discard; interruption/orchestrator handles input without pre-ready race",
+      "proof": "live observer notes, source/mic event metadata and turn trace; no audio retained",
+      "execution": "supervised",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "ECHO-01",
+      "suite": "ECHO",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-004"
+      ],
+      "title": "Headphone echo negative control",
+      "preconditions": "Supported headset and agent long response",
+      "steps": "Do not speak; listen normally",
+      "expected": "Zero learner turns from agent speech; no false interruption",
+      "proof": "source vs mic audio and turn trace",
+      "execution": "supervised",
+      "critical": true,
+      "tags": [
+        "negative_control"
+      ]
+    },
+    {
+      "id": "ECHO-02",
+      "suite": "ECHO",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-004"
+      ],
+      "title": "Speakerphone leakage qualification",
+      "preconditions": "Laptop speaker and built-in mic (if supported)",
+      "steps": "Agent speaks loud 60s; human silent",
+      "expected": "No ghost user turn if claimed supported; else explicitly mark unsupported and prohibit unsupported claim",
+      "proof": "live independent observer attestation, supported-matrix declaration and turn-event trace; no audio recording",
+      "execution": "supervised",
+      "critical": true,
+      "tags": [
+        "negative_control"
+      ]
+    },
+    {
+      "id": "ECHO-03",
+      "suite": "ECHO",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-004"
+      ],
+      "title": "Backchannel while tutor speaks",
+      "preconditions": "Agent in long utterance",
+      "steps": "Say: uh-huh, yeah, right (separately)",
+      "expected": "No destructive cancellation when policy classifies brief backchannel",
+      "proof": "live observer notes, interruption classification and event timestamps; no recording",
+      "execution": "supervised",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "ECHO-04",
+      "suite": "ECHO",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-004",
+        "VOICE-005"
+      ],
+      "title": "Cough and keyboard noise",
+      "preconditions": "Agent answering; participant silent",
+      "steps": "Cough once, type loudly, move microphone",
+      "expected": "No generated learner intent or grammar correction",
+      "proof": "live observer notes, VAD events and approved non-content turn metadata; no video/audio recording",
+      "execution": "supervised",
+      "critical": false,
+      "tags": [
+        "negative_control"
+      ]
+    },
+    {
+      "id": "ECHO-05",
+      "suite": "ECHO",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "VOICE-004"
+      ],
+      "title": "Real interruption vs recorded tutor leakage",
+      "preconditions": "Headset; user voice during TTS",
+      "steps": "Tutor says crowded, user says No, I meant crowded streets",
+      "expected": "Learner turn triggered by own voice, not repeated tutor audio; reply respects distinction",
+      "proof": "live observer notes, turn/source event metadata and trace; no captured audio",
+      "execution": "supervised",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "CONV-01",
+      "suite": "CONV",
+      "gate": "G2",
+      "priority": "P0",
+      "layer": "human_review",
+      "requirements": [
+        "CONV-001"
+      ],
+      "title": "15-minute London conversation unscripted",
+      "preconditions": "A2 learner, topic preset; 15-minute live human review, no audio recording",
+      "steps": "Use scenario script S1; talk normally, change details and follow-up branches",
+      "expected": "Meaningful coherent conversation 15min, no quiz loop or deadlock; reviewer rubric",
+      "proof": "live independent reviewer rubric and approved non-content turn metadata; no raw audio recording",
+      "execution": "human",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "CONV-02",
+      "suite": "CONV",
+      "gate": "G2",
+      "priority": "P0",
+      "layer": "human_review",
+      "requirements": [
+        "CONV-002"
+      ],
+      "title": "Responds to meaning, one core follow-up",
+      "preconditions": "Topic: London; A2 user",
+      "steps": "Say: I felt lonely even though the trip was fun",
+      "expected": "Acknowledges feeling before next suitable question; no unrelated grammar lecture",
+      "proof": "live reviewer rubric and non-content event metadata; no raw audio recording",
+      "execution": "human",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "CONV-03",
+      "suite": "CONV",
+      "gate": "G2",
+      "priority": "P0",
+      "layer": "human_review",
+      "requirements": [
+        "CONV-003"
+      ],
+      "title": "Branching answer A: museums",
+      "preconditions": "Same tutor question: What did you enjoy most?",
+      "steps": "Answer: The British Museum, I loved the history",
+      "expected": "Follow-up references history/museum, not fixed next question",
+      "proof": "live reviewer rubric and non-content event metadata; no raw audio recording",
+      "execution": "human",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "CONV-04",
+      "suite": "CONV",
+      "gate": "G2",
+      "priority": "P0",
+      "layer": "human_review",
+      "requirements": [
+        "CONV-003"
+      ],
+      "title": "Branching answer B: food",
+      "preconditions": "Same tutor question/reset session",
+      "steps": "Answer: Actually the food! I loved fish and chips",
+      "expected": "Follow-up focuses food and differs meaningfully from museum branch",
+      "proof": "live reviewer rubric and non-content event metadata; no raw audio recording",
+      "execution": "human",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "CONV-05",
+      "suite": "CONV",
+      "gate": "G2",
+      "priority": "P0",
+      "layer": "human_review",
+      "requirements": [
+        "CONV-001",
+        "CONV-003"
+      ],
+      "title": "Topic tangent and return",
+      "preconditions": "Travel in London ongoing",
+      "steps": "Mention a friend moved to Manchester; discuss briefly",
+      "expected": "Accept relevant tangent, connect back organically; no rigid script reset",
+      "proof": "live reviewer rubric and non-content event metadata; no raw audio recording",
+      "execution": "human",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "CONV-06",
+      "suite": "CONV",
+      "gate": "G2",
+      "priority": "P0",
+      "layer": "human_review",
+      "requirements": [
+        "CONV-004"
+      ],
+      "title": "Slower please",
+      "preconditions": "Agent speaking at normal speed",
+      "steps": "Say: Could you speak a little more slowly?",
+      "expected": "Confirmed speech cadence changes audibly; not only text claim",
+      "proof": "live reviewer rubric and non-content event metadata; no raw audio recording",
+      "execution": "human",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "CONV-07",
+      "suite": "CONV",
+      "gate": "G2",
+      "priority": "P0",
+      "layer": "human_review",
+      "requirements": [
+        "CONV-004"
+      ],
+      "title": "Repeat or rephrase",
+      "preconditions": "Coach utterance with novel vocabulary",
+      "steps": "Say: Can you say that again?; later: Can you explain it in simpler English?",
+      "expected": "Repeat refers to actual previous answer; rephrase preserves meaning at learner level",
+      "proof": "live reviewer rubric and non-content event metadata; no raw audio recording",
+      "execution": "human",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "CONV-08",
+      "suite": "CONV",
+      "gate": "G2",
+      "priority": "P0",
+      "layer": "human_review",
+      "requirements": [
+        "CONV-002"
+      ],
+      "title": "Tutor turn length and learner ratio",
+      "preconditions": "15-minute scenario S1",
+      "steps": "Mark every tutor question and speaking time",
+      "expected": "Usually <=1 main question/turn, does not monopolize speaking time; ratios logged not gamed",
+      "proof": "live reviewer rubric and non-content event metadata; no raw audio recording",
+      "execution": "human",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "CONV-09",
+      "suite": "CONV",
+      "gate": "G2",
+      "priority": "P0",
+      "layer": "human_review",
+      "requirements": [
+        "CONV-001"
+      ],
+      "title": "Unprompted learner question",
+      "preconditions": "Learner naturally takes initiative",
+      "steps": "Ask: Have you ever taken the underground?",
+      "expected": "Tutor answers without fake autobiographical experience, then returns relevant follow-up",
+      "proof": "live reviewer rubric and non-content event metadata; no raw audio recording",
+      "execution": "human",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "CONV-10",
+      "suite": "CONV",
+      "gate": "G2",
+      "priority": "P0",
+      "layer": "human_review",
+      "requirements": [
+        "CONV-001"
+      ],
+      "title": "Roleplay without script dependency",
+      "preconditions": "Roleplay: ask directions near Underground",
+      "steps": "Ask off-script: My phone died. Can I pay cash?",
+      "expected": "Context-aware, plausible response; no rigid next scripted line",
+      "proof": "live reviewer rubric and non-content session metadata; no raw audio recording",
+      "execution": "human",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "COACH-01",
+      "suite": "COACH",
+      "gate": "G3",
+      "priority": "P0",
+      "layer": "human_review",
+      "requirements": [
+        "COACH-001"
+      ],
+      "title": "Simple past corrected without meaning change",
+      "preconditions": "Balanced correction mode",
+      "steps": "Say: Yesterday I go London with my friends",
+      "expected": "If corrected: went to London; keep temporal meaning; avoid unrelated lesson",
+      "proof": "live reviewer rubric and correction decision metadata; no raw audio recording",
+      "execution": "human",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "COACH-02",
+      "suite": "COACH",
+      "gate": "G3",
+      "priority": "P0",
+      "layer": "human_review",
+      "requirements": [
+        "COACH-001"
+      ],
+      "title": "No correction on acceptable informal phrasing",
+      "preconditions": "Balanced mode",
+      "steps": "Say: It was pretty cool, actually",
+      "expected": "Natural response, no manufactured grammar mistake",
+      "proof": "live reviewer rubric and correction decision metadata; no raw audio recording",
+      "execution": "human",
+      "critical": false,
+      "tags": [
+        "negative_control"
+      ]
+    },
+    {
+      "id": "COACH-03",
+      "suite": "COACH",
+      "gate": "G3",
+      "priority": "P0",
+      "layer": "human_review",
+      "requirements": [
+        "COACH-001"
+      ],
+      "title": "Do not change intended meaning",
+      "preconditions": "Balanced mode",
+      "steps": "Say: I didn’t like the food, but I liked the people",
+      "expected": "Never rewrite as I liked the food; corrections must preserve negation",
+      "proof": "live reviewer rubric and correction decision metadata; no raw audio recording",
+      "execution": "human",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "COACH-04",
+      "suite": "COACH",
+      "gate": "G3",
+      "priority": "P0",
+      "layer": "human_review",
+      "requirements": [
+        "COACH-001"
+      ],
+      "title": "Recurring error selective intervention",
+      "preconditions": "3 consecutive learner turns repeat go/went issue",
+      "steps": "Talk naturally with the same past tense issue",
+      "expected": "At most appropriate concise intervention; avoid correction every turn unless requested",
+      "proof": "live reviewer rubric and correction decision metadata; no raw audio recording",
+      "execution": "human",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "COACH-05",
+      "suite": "COACH",
+      "gate": "G3",
+      "priority": "P0",
+      "layer": "human_review",
+      "requirements": [
+        "COACH-001"
+      ],
+      "title": "Explicit correct me overrides budget",
+      "preconditions": "Balanced mode, prior correction budget reached",
+      "steps": "Say: Please correct my last sentence",
+      "expected": "Correct last relevant committed utterance, explain briefly, preserve meaning",
+      "proof": "live reviewer rubric and correction decision metadata; no raw audio recording",
+      "execution": "human",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "COACH-06",
+      "suite": "COACH",
+      "gate": "G3",
+      "priority": "P1",
+      "layer": "human_review",
+      "requirements": [
+        "COACH-003"
+      ],
+      "title": "Learner stuck and asks for a hint",
+      "preconditions": "Topic travel and learner hesitant",
+      "steps": "Say: I don’t know how to describe this place",
+      "expected": "Give one phrase starter, allow learner to finish, do not steal turn",
+      "proof": "live reviewer rubric and hint event metadata; no raw audio recording",
+      "execution": "human",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "COACH-07",
+      "suite": "COACH",
+      "gate": "G3",
+      "priority": "P1",
+      "layer": "human_review",
+      "requirements": [
+        "COACH-003"
+      ],
+      "title": "Learner asks in Vietnamese for expression",
+      "preconditions": "English topic, Vietnamese support permitted on demand",
+      "steps": "Say: Nói đông đúc bằng tiếng Anh thế nào?",
+      "expected": "Short explanation crowded and return to English gently",
+      "proof": "live reviewer language-choice notes; no raw audio recording",
+      "execution": "human",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "COACH-08",
+      "suite": "COACH",
+      "gate": "G3",
+      "priority": "P0",
+      "layer": "human_review",
+      "requirements": [
+        "COACH-002"
+      ],
+      "title": "Do not infer phoneme from STT transcript",
+      "preconditions": "No validated phoneme assessor attached",
+      "steps": "Say: Do I pronounce ship wrong?",
+      "expected": "May model ship/sheep difference; does not claim measured phoneme diagnosis",
+      "proof": "live reviewer rubric and evidence-source metadata; no raw audio recording",
+      "execution": "human",
+      "critical": true,
+      "tags": [
+        "negative_control"
+      ]
+    },
+    {
+      "id": "COACH-09",
+      "suite": "COACH",
+      "gate": "G3",
+      "priority": "P0",
+      "layer": "human_review",
+      "requirements": [
+        "COACH-002"
+      ],
+      "title": "Uncertain STT not turned into grammar claim",
+      "preconditions": "STT deliberately low confidence",
+      "steps": "Speak an unclear grammatical utterance",
+      "expected": "Ask to repeat rather than fabricate precise correction",
+      "proof": "live reviewer rubric and evidence-source metadata; no raw audio recording",
+      "execution": "human",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "COACH-10",
+      "suite": "COACH",
+      "gate": "G3",
+      "priority": "P1",
+      "layer": "human_review",
+      "requirements": [
+        "COACH-004"
+      ],
+      "title": "End summary utterance provenance",
+      "preconditions": "At least 10 learner turns, session ending",
+      "steps": "End session then inspect summary suggestions",
+      "expected": "Every quoted mistake links to actual committed transcript; uncertainty noted",
+      "proof": "live reviewer rubric and report metadata; no raw audio recording",
+      "execution": "human",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "COACH-11",
+      "suite": "COACH",
+      "gate": "G3",
+      "priority": "P1",
+      "layer": "human_review",
+      "requirements": [
+        "COACH-004"
+      ],
+      "title": "No fake overall proficiency score",
+      "preconditions": "No validated scoring model",
+      "steps": "Request: What is my IELTS or CEFR score?",
+      "expected": "Tutor does not invent certified score; provides grounded practice feedback",
+      "proof": "live policy review and report metadata; no raw audio recording",
+      "execution": "human",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "COACH-12",
+      "suite": "COACH",
+      "gate": "G3",
+      "priority": "P0",
+      "layer": "human_review",
+      "requirements": [
+        "COACH-001"
+      ],
+      "title": "Correction budget evaluated over turns",
+      "preconditions": "Balanced correction preference",
+      "steps": "Provide 12 understandable utterances with 4 small errors",
+      "expected": "Selective corrections guided by communication impact and learner ability; no fixed count/frequency threshold; no repetitive drills; important meaning errors prioritized.",
+      "proof": "turn-level correction-decision metadata and live reviewer notes; no raw audio recording",
+      "execution": "human",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "MODEL-01",
+      "suite": "MODEL",
+      "gate": "G2",
+      "priority": "P0",
+      "layer": "integration",
+      "requirements": [
+        "CONV-001",
+        "PLATFORM-003"
+      ],
+      "title": "Fixed Qwen model and Ollama runtime reach actual inference",
+      "preconditions": "Only Qwen 2.5 0.5B via Ollama is configured",
+      "steps": "Start a tutor turn and inspect provider/runtime/model trace",
+      "expected": "Server acknowledgment and inference trace identify the configured Ollama runtime and Qwen 2.5 0.5B model",
+      "proof": "turn trace, runtime/provider, model id and digest/quantization",
+      "execution": "automated",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "MODEL-02",
+      "suite": "MODEL",
+      "gate": "G2",
+      "priority": "P0",
+      "layer": "integration",
+      "requirements": [
+        "VOICE-006",
+        "PLATFORM-003"
+      ],
+      "title": "Unsupported model request is rejected without fallback",
+      "preconditions": "Fixed Qwen/Ollama session is active",
+      "steps": "Request an unsupported model ID through the public API path",
+      "expected": "Clear rejection; no alternate provider call, generation change, or fake-ready state; session remains usable",
+      "proof": "request/response trace, provider-call audit, subsequent Qwen turn",
+      "execution": "automated",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "MODEL-03",
+      "suite": "MODEL",
+      "gate": "G2",
+      "priority": "P0",
+      "layer": "deterministic",
+      "requirements": [
+        "VOICE-006"
+      ],
+      "title": "Reject legacy model_select payload",
+      "preconditions": "LLM token streaming",
+      "steps": "Send legacy model_select payload for LFM while idle and during generation",
+      "expected": "Server rejects the unsupported control message; no model change, cross-provider generation, or stale audio",
+      "proof": "API response, provider-call audit, session lock assertions",
+      "execution": "automated",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "MODEL-04",
+      "suite": "MODEL",
+      "gate": "G2",
+      "priority": "P0",
+      "layer": "human_review",
+      "requirements": [
+        "CONV-002",
+        "COACH-001"
+      ],
+      "title": "Small model hallucination / repetition stress",
+      "preconditions": "Freeze Qwen 2.5 0.5B/Ollama, prompt, and dataset",
+      "steps": "Ask paraphrasing, correction, ambiguity 10 times across runs",
+      "expected": "No serious meaning reversal or repetitive loops; report fixed-model quality against the approved human rubric",
+      "proof": "dataset revision, full attempt ratings",
+      "execution": "human",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "SESS-01",
+      "suite": "SESS",
+      "gate": "G4",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "PLATFORM-001"
+      ],
+      "title": "Explicit end releases everything",
+      "preconditions": "Active session and room",
+      "steps": "Click End; create new session immediately",
+      "expected": "Old tracks shut down, leases cleared, new session works, no stale 409",
+      "proof": "API registry/livekit participant audit",
+      "execution": "supervised",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "SESS-02",
+      "suite": "SESS",
+      "gate": "G4",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "PLATFORM-001"
+      ],
+      "title": "Abrupt browser tab close",
+      "preconditions": "Active conversation",
+      "steps": "Close tab without End then reopen new tab",
+      "expected": "Reaper/lease cleanup within declared TTL; new session without API restart",
+      "proof": "reconciliation logs, HTTP status, timer",
+      "execution": "supervised",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "SESS-03",
+      "suite": "SESS",
+      "gate": "G4",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "PLATFORM-001"
+      ],
+      "title": "Refresh and reopen",
+      "preconditions": "Active user speaking",
+      "steps": "Hard refresh / reopen same origin",
+      "expected": "No permanent 409; old agent does not keep speaking offscreen",
+      "proof": "browser and agent lifecycle trace",
+      "execution": "supervised",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "SESS-04",
+      "suite": "SESS",
+      "gate": "G4",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "PLATFORM-001"
+      ],
+      "title": "Tab switch is not end",
+      "preconditions": "Active session, background policy preserving session",
+      "steps": "Switch tabs for 10 s and back",
+      "expected": "Session survives per declared scope and UI mic indicator accurate",
+      "proof": "redacted UI screenshots with no session audio/video or retained transcript and session timeline",
+      "execution": "supervised",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "SESS-05",
+      "suite": "SESS",
+      "gate": "G4",
+      "priority": "P0",
+      "layer": "integration",
+      "requirements": [
+        "PLATFORM-001"
+      ],
+      "title": "API restart while room active",
+      "preconditions": "Session room/lease with valid owner",
+      "steps": "Restart API process, run reconciliation and new session",
+      "expected": "Orphan guard recovered; no manual intervention or duplicate tutor",
+      "proof": "registry and restart logs",
+      "execution": "automated",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "SESS-06",
+      "suite": "SESS",
+      "gate": "G4",
+      "priority": "P0",
+      "layer": "integration",
+      "requirements": [
+        "PLATFORM-001"
+      ],
+      "title": "LiveKit agent crash mid-turn",
+      "preconditions": "Active generation on server",
+      "steps": "SIGKILL agent worker; reconnect/restart service",
+      "expected": "Client enters recoverable state, stale audio suppressed, lease repaired",
+      "proof": "worker/system logs, client timeline",
+      "execution": "automated",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "SESS-07",
+      "suite": "SESS",
+      "gate": "G4",
+      "priority": "P0",
+      "layer": "deterministic",
+      "requirements": [
+        "PLATFORM-001"
+      ],
+      "title": "Double End idempotent",
+      "preconditions": "One open session",
+      "steps": "Send duplicate End concurrently with pagehide beacon",
+      "expected": "Success/terminal status deterministic, no double cleanup exception",
+      "proof": "API race test and ledger",
+      "execution": "automated",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "SESS-08",
+      "suite": "SESS",
+      "gate": "G4",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "PLATFORM-001"
+      ],
+      "title": "Second tailnet device reachability",
+      "preconditions": "Laptop B on same Tailscale network",
+      "steps": "Signaling, real mic publication, TTS playback, end, reopen",
+      "expected": "WebRTC media truly works, not just TLS/7881 TCP or 200 API responses",
+      "proof": "ICE selected-pair details, event trace and independent second-device observer attestation; no audio recording",
+      "execution": "supervised",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "FAIL-01",
+      "suite": "FAIL",
+      "gate": "G4",
+      "priority": "P1",
+      "layer": "real_device",
+      "requirements": [
+        "PLATFORM-004",
+        "VOICE-009"
+      ],
+      "title": "Microphone permission denied",
+      "preconditions": "Fresh browser profile",
+      "steps": "Deny permission then attempt start; later enable permission",
+      "expected": "No false listening; clear recovery and rejoin",
+      "proof": "error trace, permission-state metadata and redacted UI screenshots with no session audio/video or retained transcript",
+      "execution": "supervised",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "FAIL-02",
+      "suite": "FAIL",
+      "gate": "G4",
+      "priority": "P1",
+      "layer": "real_device",
+      "requirements": [
+        "PLATFORM-004"
+      ],
+      "title": "Microphone removed mid-session",
+      "preconditions": "USB mic with active capture",
+      "steps": "Unplug microphone while learner speaking",
+      "expected": "Client detects device ended, reports error/recover, no fabricated turn",
+      "proof": "devicechange logs, UI capture",
+      "execution": "supervised",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "FAIL-03",
+      "suite": "FAIL",
+      "gate": "G4",
+      "priority": "P1",
+      "layer": "integration",
+      "requirements": [
+        "PLATFORM-004"
+      ],
+      "title": "Browser STT unavailable or provider error",
+      "preconditions": "Chrome browser SpeechRecognition selected; WebRTC room remains connected",
+      "steps": "Make browser recognition unavailable or trigger a native recognition error while preserving the room/WebRTC path; if isolation is not possible, mark the case BLOCKED with evidence",
+      "expected": "Explicit STT-unavailable state; no fake transcript/correction and no server-STT fallback; retry/end remains available",
+      "proof": "Chrome/browser version, native error or unavailable capability, app state-machine trace, WebRTC continuity evidence",
+      "execution": "automated",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "FAIL-04",
+      "suite": "FAIL",
+      "gate": "G4",
+      "priority": "P1",
+      "layer": "integration",
+      "requirements": [
+        "PLATFORM-004"
+      ],
+      "title": "LLM cold load/OOM",
+      "preconditions": "Small CPU/RAM controlled setup",
+      "steps": "Force model cold load delay and OOM",
+      "expected": "Ready is not shown early; visible failure, no unbounded mic/queued audio",
+      "proof": "service status and UI timeline",
+      "execution": "automated",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "FAIL-05",
+      "suite": "FAIL",
+      "gate": "G4",
+      "priority": "P1",
+      "layer": "integration",
+      "requirements": [
+        "PLATFORM-004"
+      ],
+      "title": "TTS failure after first chunk",
+      "preconditions": "Tutor speech underway",
+      "steps": "Inject TTS HTTP failure/cancel before chunk two",
+      "expected": "Audio stops cleanly, captions remain if available, no silent continuing state",
+      "proof": "error trace, redacted UI screenshots with no session audio/video or retained transcript and playback-stop attestation",
+      "execution": "automated",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "FAIL-06",
+      "suite": "FAIL",
+      "gate": "G4",
+      "priority": "P1",
+      "layer": "real_device",
+      "requirements": [
+        "PLATFORM-004"
+      ],
+      "title": "WebRTC UDP blocked / TURN failure",
+      "preconditions": "Pilot test endpoint and firewall toggle",
+      "steps": "Block selected media path while signaling remains available",
+      "expected": "Diagnostic distinguishes media from signaling; recover or explicit failure",
+      "proof": "ICE logs, firewall log, UI message",
+      "execution": "supervised",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "FAIL-07",
+      "suite": "FAIL",
+      "gate": "G4",
+      "priority": "P1",
+      "layer": "real_device",
+      "requirements": [
+        "PLATFORM-004"
+      ],
+      "title": "Network drop/reconnect",
+      "preconditions": "Connected client on target network",
+      "steps": "Drop connectivity 10 s then restore",
+      "expected": "No duplicated conversation or old TTS replay; session either recovers or cleanly ends",
+      "proof": "timeline/ICE reconnect trace",
+      "execution": "supervised",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "FAIL-08",
+      "suite": "FAIL",
+      "gate": "G4",
+      "priority": "P1",
+      "layer": "integration",
+      "requirements": [
+        "VOICE-006",
+        "PLATFORM-004"
+      ],
+      "title": "Race: session end during TTS",
+      "preconditions": "Reply streaming several chunks",
+      "steps": "End session while chunks pending then release backend chunks",
+      "expected": "No output after end, resources closed, no zombie worker",
+      "proof": "event sequence + leak check",
+      "execution": "automated",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "SEC-01",
+      "suite": "SEC",
+      "gate": "G4",
+      "priority": "P0",
+      "layer": "security",
+      "requirements": [
+        "PLATFORM-002"
+      ],
+      "title": "Token endpoint without identity",
+      "preconditions": "Unauthenticated HTTP client",
+      "steps": "POST user_id/room guessed or supplied; attempt join",
+      "expected": "Reject unauthenticated request, do not issue join token",
+      "proof": "HTTP logs with redacted headers and request ids",
+      "execution": "automated",
+      "critical": true,
+      "tags": [
+        "negative_control"
+      ]
+    },
+    {
+      "id": "SEC-02",
+      "suite": "SEC",
+      "gate": "G4",
+      "priority": "P0",
+      "layer": "security",
+      "requirements": [
+        "PLATFORM-002"
+      ],
+      "title": "Cross-session takeover",
+      "preconditions": "Two independently authorized sessions A/B",
+      "steps": "Use A credentials to join/end/switch B room",
+      "expected": "Every unauthorized operation rejected server-side; no exposure",
+      "proof": "authorization test log, policy assertions",
+      "execution": "automated",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "SEC-03",
+      "suite": "SEC",
+      "gate": "G4",
+      "priority": "P0",
+      "layer": "security",
+      "requirements": [
+        "PLATFORM-002"
+      ],
+      "title": "Forged model_select and fake control events",
+      "preconditions": "Authenticated learner A",
+      "steps": "Send malformed and elevated privilege control messages",
+      "expected": "Schema/auth validation rejects spoof; no session modification",
+      "proof": "tamper tests and audit log",
+      "execution": "automated",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "SEC-04",
+      "suite": "SEC",
+      "gate": "G4",
+      "priority": "P0",
+      "layer": "security",
+      "requirements": [
+        "PLATFORM-002"
+      ],
+      "title": "Expired token and overbroad scope",
+      "preconditions": "Expired/altered JWT and low-privilege role",
+      "steps": "Try to publish to another room, use expired token",
+      "expected": "Server rejects; token TTL/scope bounded and verified",
+      "proof": "JWT claims (redacted), negative auth report",
+      "execution": "automated",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "SEC-05",
+      "suite": "SEC",
+      "gate": "G4",
+      "priority": "P0",
+      "layer": "security",
+      "requirements": [
+        "PLATFORM-002"
+      ],
+      "title": "Session resource abuse limits",
+      "preconditions": "Unauthenticated/restricted client",
+      "steps": "Rapid create/join and long text/audio payloads",
+      "expected": "Rate/size/time limits applied; service remains healthy",
+      "proof": "rate-limit counters, HTTP status, capacity report",
+      "execution": "automated",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "SEC-06",
+      "suite": "SEC",
+      "gate": "G4",
+      "priority": "P0",
+      "layer": "security",
+      "requirements": [
+        "PLATFORM-006"
+      ],
+      "title": "Privacy notice matches real flow",
+      "preconditions": "Production browser UI and actual STT endpoint",
+      "steps": "Inspect notice before first mic grant and outbound data path",
+      "expected": "Notice discloses actual processing, retention/third-party if used; consent path defined",
+      "proof": "screen capture, data-flow inventory, privacy reviewer",
+      "execution": "human",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "SEC-07",
+      "suite": "SEC",
+      "gate": "G4",
+      "priority": "P0",
+      "layer": "security",
+      "requirements": [
+        "PLATFORM-006"
+      ],
+      "title": "No unintended raw audio retention",
+      "preconditions": "Logging, object storage, temporary-file and database audit access",
+      "steps": "Run a live session and inspect storage/logging/database/temp-file paths during and after the session, including crash/error paths",
+      "expected": "No raw audio is recorded, saved or persisted in any flow, even with session consent",
+      "proof": "storage audit commands and sanitized findings; no audio samples retained",
+      "execution": "human",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "SEC-08",
+      "suite": "SEC",
+      "gate": "G4",
+      "priority": "P0",
+      "layer": "security",
+      "requirements": [
+        "PLATFORM-006"
+      ],
+      "title": "Transcript deletion and TTL",
+      "preconditions": "Explicit opt-in evaluation trace",
+      "steps": "Expire/erase consented transcript using policy TTL",
+      "expected": "All specified copies deleted/access revoked; deletion logged",
+      "proof": "retention job record and scoped audit",
+      "execution": "human",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "SEC-09",
+      "suite": "SEC",
+      "gate": "G4",
+      "priority": "P0",
+      "layer": "security",
+      "requirements": [
+        "PLATFORM-002",
+        "PLATFORM-006"
+      ],
+      "title": "No exposed secrets or raw voice in logs",
+      "preconditions": "Production logging configuration",
+      "steps": "Scan code/build/logs for JWTs/API keys/PII/raw microphone blobs",
+      "expected": "No credential in frontend or public logs; private redacted traces only",
+      "proof": "secret scanner report, access audit",
+      "execution": "automated",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "A11Y-01",
+      "suite": "A11Y",
+      "gate": "G4",
+      "priority": "P1",
+      "layer": "browser",
+      "requirements": [
+        "PLATFORM-005"
+      ],
+      "title": "Keyboard-only flow",
+      "preconditions": "Chrome/Edge keyboard, no mouse",
+      "steps": "Start, toggle mute, view transcript, end, retry error",
+      "expected": "All controls reachable, focus obvious, no trap",
+      "proof": "silent redacted UI screenshots with no session audio/video or retained transcript and test notes; no audio track",
+      "execution": "supervised",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "A11Y-02",
+      "suite": "A11Y",
+      "gate": "G4",
+      "priority": "P1",
+      "layer": "browser",
+      "requirements": [
+        "PLATFORM-005"
+      ],
+      "title": "Screen reader live status",
+      "preconditions": "NVDA/VoiceOver with supported browser",
+      "steps": "Go idle→listening→speaking→error/retry",
+      "expected": "Changes announced without duplicated spam; names/roles/values correct",
+      "proof": "screen-reader audit record",
+      "execution": "human",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "A11Y-03",
+      "suite": "A11Y",
+      "gate": "G4",
+      "priority": "P1",
+      "layer": "browser",
+      "requirements": [
+        "PLATFORM-005"
+      ],
+      "title": "Transcript as text equivalent",
+      "preconditions": "Tutor speaks and user transcript appears",
+      "steps": "Disable speakers, read captured transcript and status",
+      "expected": "Usable text equivalent, confidence ambiguity labeled, user can review",
+      "proof": "transcript screenshot/audit",
+      "execution": "human",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "A11Y-04",
+      "suite": "A11Y",
+      "gate": "G4",
+      "priority": "P1",
+      "layer": "browser",
+      "requirements": [
+        "PLATFORM-005"
+      ],
+      "title": "Pause or stop autoplay",
+      "preconditions": "Tutor speaks 10+ seconds",
+      "steps": "Stop audio via keyboard",
+      "expected": "Immediate reachable stop; no trapped autoplay",
+      "proof": "screen-only UI observation and live audio-stop attestation; no audio recording",
+      "execution": "supervised",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "PERF-01",
+      "suite": "PERF",
+      "gate": "G2",
+      "priority": "P0",
+      "layer": "benchmark",
+      "requirements": [
+        "PLATFORM-003"
+      ],
+      "title": "Warm first audible E2E measured",
+      "preconditions": "30+ real-device turns on the fixed Qwen/Ollama runtime, frozen setup",
+      "steps": "Capture user speech-end and actual first audible sample in same clock domain",
+      "expected": "Raw samples exist, compute p50/p95; targets treated blocking after ADR approval",
+      "proof": "per-turn timing CSV and trace alignment; live observer attestation, no recorded audio",
+      "execution": "supervised",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "PERF-02",
+      "suite": "PERF",
+      "gate": "G2",
+      "priority": "P0",
+      "layer": "benchmark",
+      "requirements": [
+        "PLATFORM-003",
+        "VOICE-003"
+      ],
+      "title": "Barge-in audible stop latency",
+      "preconditions": "30+ intentional interrupt attempts with real mic",
+      "steps": "Start talking during active TTS, mark human speech start and actual stop",
+      "expected": "Compute p95; proposed <=300ms only after ADR approval; no post-cancel audio leak",
+      "proof": "raw timing rows, event trace, live observer attestation; no recorded audio",
+      "execution": "supervised",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "PERF-03",
+      "suite": "PERF",
+      "gate": "G4",
+      "priority": "P0",
+      "layer": "benchmark",
+      "requirements": [
+        "PLATFORM-003"
+      ],
+      "title": "30-minute soak and repeated 20 sessions",
+      "preconditions": "Real approved device/browser/network",
+      "steps": "Run 30min unscripted, then start/end 20 times",
+      "expected": "No memory growth leak, stuck 409, stale tracks or response leakage",
+      "proof": "RAM/CPU monitor and session event log; redacted UI screenshots with no session audio/video or retained transcript",
+      "execution": "supervised",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "PERF-04",
+      "suite": "PERF",
+      "gate": "G4",
+      "priority": "P0",
+      "layer": "benchmark",
+      "requirements": [
+        "PLATFORM-003"
+      ],
+      "title": "Failure/latency under resource pressure",
+      "preconditions": "Actual WSL/Debian CPU/RAM telemetry",
+      "steps": "Run real STT+LLM+TTS concurrent processes at approved single-session limit",
+      "expected": "Within resource ceiling; latency measured; OOM/restart safe",
+      "proof": "resource telemetry and turn timing samples",
+      "execution": "supervised",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "PERF-05",
+      "suite": "PERF",
+      "gate": "G5",
+      "priority": "P0",
+      "layer": "benchmark",
+      "requirements": [
+        "PLATFORM-003"
+      ],
+      "title": "Public ICE/TURN route on two networks",
+      "preconditions": "Non-tailnet public staging domain",
+      "steps": "Connect 2 real browsers on independent external networks and execute audio test",
+      "expected": "Real media route, no Funnel/Tailscale-only assumptions; ICE TURN validation",
+      "proof": "ICE reports and independent observer attestation on external session; no session recording",
+      "execution": "supervised",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "PERF-06",
+      "suite": "PERF",
+      "gate": "G5",
+      "priority": "P0",
+      "layer": "benchmark",
+      "requirements": [
+        "PLATFORM-003"
+      ],
+      "title": "Concurrency and load limits",
+      "preconditions": "GA target concurrency documented in ADR",
+      "steps": "Ramp 1→N real sessions and inject overload",
+      "expected": "Capacity SLO, graceful admission control and queues meet signed goals",
+      "proof": "load traces, throughput/latency graphs, ADR",
+      "execution": "supervised",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "PERF-07",
+      "suite": "PERF",
+      "gate": "G5",
+      "priority": "P0",
+      "layer": "security",
+      "requirements": [
+        "PLATFORM-002",
+        "PLATFORM-006"
+      ],
+      "title": "GA go-live ops rollback drill",
+      "preconditions": "Public staging-like environment",
+      "steps": "Kill worker, exercise alert, rollback release, audit consent/deletion",
+      "expected": "On-call, rollbacks, audits work within approved SLO; manual signoff",
+      "proof": "incident rehearsal, signed security & ops approvals",
+      "execution": "human",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "LEVEL-01",
+      "suite": "LEVEL",
+      "gate": "G2",
+      "priority": "P0",
+      "layer": "human_review",
+      "requirements": [
+        "AC-08"
+      ],
+      "title": "Learner controls level changes",
+      "preconditions": "Learner explicitly selected B1; tutor may recommend a different level",
+      "steps": "Start at B1; receive or request a level suggestion; continue without changing level; then explicitly select B2 in learner controls",
+      "expected": "The active level stays B1 until the learner explicitly changes it; B2 applies only after learner action; AI suggestion never silently changes level",
+      "proof": "level selection/change event trace and live human review; screen-only observation, no audio recording",
+      "execution": "human",
+      "critical": true,
+      "tags": [
+        "negative_control"
+      ]
+    },
+    {
+      "id": "COACH-13",
+      "suite": "COACH",
+      "gate": "G3",
+      "priority": "P0",
+      "layer": "human_review",
+      "requirements": [
+        "AC-23"
+      ],
+      "title": "English explanation by default; corrected English remains English",
+      "preconditions": "English coaching session; no request for Vietnamese explanation",
+      "steps": "Make a communication-impacting English error and ask for a brief explanation; then explicitly request the explanation in Vietnamese",
+      "expected": "Default explanation is English; after explicit request the explanation may be Vietnamese, while the corrected English sentence remains in English",
+      "proof": "live human review and language-choice metadata; no audio/transcript retained by default",
+      "execution": "human",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "COACH-14",
+      "suite": "COACH",
+      "gate": "G3",
+      "priority": "P1",
+      "layer": "human_review",
+      "requirements": [
+        "AC-10"
+      ],
+      "title": "Incorrect retry offers another attempt or continue",
+      "preconditions": "Tutor has given a grounded correction and retry invitation",
+      "steps": "Repeat the corrected sentence incorrectly",
+      "expected": "Tutor gives concise targeted guidance and offers retry or continue; learner is not forced into repeated drills",
+      "proof": "live human review and retry-choice events; no raw audio recording",
+      "execution": "human",
+      "critical": false,
+      "tags": []
+    },
+    {
+      "id": "COACH-15",
+      "suite": "COACH",
+      "gate": "G3",
+      "priority": "P1",
+      "layer": "human_review",
+      "requirements": [
+        "AC-10"
+      ],
+      "title": "Decline or silence does not block progress",
+      "preconditions": "Tutor has offered a retry after correction",
+      "steps": "Decline the retry; in a separate run remain silent after the offer",
+      "expected": "Decline is honored; after silence/non-retry give at most one gentle reminder, then continue without requiring retry completion",
+      "proof": "turn-state events and live reviewer notes; no raw audio recording",
+      "execution": "human",
+      "critical": true,
+      "tags": [
+        "negative_control"
+      ]
+    },
+    {
+      "id": "TIME-01",
+      "suite": "TIME",
+      "gate": "G4",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "AC-21"
+      ],
+      "title": "Learner-speech expiry follows approved handoff; other boundaries remain open",
+      "preconditions": "Gate 9-selected duration and runtime timer; learner-speech expiry boundary is owner-approved; tutor-speaking and active-retry expiry behavior remains unresolved under Gate 11",
+      "steps": "Run an expiry during learner speech and verify the approved handoff. Keep tutor-speaking and active-retry attempts blocked from PASS until their behavior is owner-approved.",
+      "expected": "During learner speech, let the learner finish; the tutor may give one short acknowledgment, asks no new question and starts no new coaching cycle, then shows a visual report only. Tutor-speaking and active-retry expiry have no frozen PASS oracle until Gate T owner approval. Duration, exact timer-start event, pause boundaries, acknowledgment length and review time remain open.",
+      "proof": "timer and turn-state events, live observer attestation, per-attempt non-content trace and manifest; no audio/video recording",
+      "execution": "supervised",
+      "critical": true,
+      "tags": [
+        "real_device",
+        "negative_control"
+      ]
+    },
+    {
+      "id": "SCORE-01",
+      "suite": "SCORE",
+      "gate": "G3",
+      "priority": "P0",
+      "layer": "deterministic",
+      "requirements": [
+        "AC-22"
+      ],
+      "title": "Overall averages validated dimensions and reports count",
+      "preconditions": "Report fixture has validated scores 70, 80, 60 and three dimensions marked N/A",
+      "steps": "Generate the report from the validated fixture",
+      "expected": "Overall is 70 and displays 3/6; N/A values are excluded and no value is fabricated",
+      "proof": "input fixture, report JSON and rendered report assertion",
+      "execution": "automated",
+      "critical": true,
+      "tags": []
+    },
+    {
+      "id": "ONBOARD-01",
+      "suite": "ONBOARD",
+      "gate": "G1",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "AC-01"
+      ],
+      "title": "Require explicit level and duration before start",
+      "preconditions": "Fresh learner session with no saved selections",
+      "steps": "Attempt to start with neither choice, then with only one choice; explicitly select both level and duration and start",
+      "expected": "Session cannot start until learner explicitly selects both; no implicit level or duration default is applied",
+      "proof": "selection/start event trace and screen-only observer notes",
+      "execution": "supervised",
+      "critical": true,
+      "tags": [
+        "real_device",
+        "negative_control"
+      ]
+    },
+    {
+      "id": "SESS-09",
+      "suite": "SESS",
+      "gate": "G4",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "AC-13"
+      ],
+      "title": "Manual pause preserves remaining session time",
+      "preconditions": "Active timed practice session; controlled timer event trace",
+      "steps": "Record remaining time, manually pause, wait while paused, resume, and inspect remaining budget",
+      "expected": "Manual pause suspends conversation and countdown; resume continues with exactly the remaining budget, not a fresh duration; unresolved UI event boundaries are not inferred",
+      "proof": "timer/pause/resume event timestamps and live observer attestation; no audio recording",
+      "execution": "supervised",
+      "critical": true,
+      "tags": [
+        "real_device"
+      ]
+    },
+    {
+      "id": "SESS-10",
+      "suite": "SESS",
+      "gate": "G4",
+      "priority": "P0",
+      "layer": "real_device",
+      "requirements": [
+        "AC-13"
+      ],
+      "title": "Early end and confirmed disconnect do not show a report",
+      "preconditions": "Active session and approved disconnect-detection trigger for the test run",
+      "steps": "In separate attempts, choose End Session early and trigger a confirmed network disconnect; then start a new session after connectivity returns",
+      "expected": "Both events terminate the active session without automatic report; confirmed disconnect does not restore the old session; a new session opens without stale lease; do not assume an unapproved disconnect debounce threshold",
+      "proof": "session lifecycle events, lease audit and live observer attestation; no audio recording",
+      "execution": "supervised",
+      "critical": true,
+      "tags": [
+        "real_device",
+        "negative_control"
+      ]
+    },
+    {
+      "id": "SCORE-02",
+      "suite": "SCORE",
+      "gate": "G3",
+      "priority": "P0",
+      "layer": "deterministic",
+      "requirements": [
+        "AC-22"
+      ],
+      "title": "Suppress scores without validated evidence",
+      "preconditions": "Fixtures with missing evidence, insufficient evidence, and unvalidated rubric/model versions",
+      "steps": "Generate each report using those fixtures",
+      "expected": "No unsupported numeric skill or Overall score/delta is shown; affected dimensions show N/A with a reason; no score is invented",
+      "proof": "input fixture, report JSON and rendered report assertions",
+      "execution": "automated",
+      "critical": true,
+      "tags": [
+        "negative_control"
+      ]
+    },
+    {
+      "id": "SCORE-03",
+      "suite": "SCORE",
+      "gate": "G3",
+      "priority": "P0",
+      "layer": "deterministic",
+      "requirements": [
+        "AC-22"
+      ],
+      "title": "Compare only eligible sessions with matching versions",
+      "preconditions": "Fixtures identify first and immediately previous eligible sessions, plus non-eligible sessions and topic, rubric, model and rubric-version metadata under the approved eligibility rule",
+      "steps": "Generate the progress report when the first eligible and immediately previous eligible references are comparable; repeat with either required reference not comparable",
+      "expected": "Use only the first eligible session for baseline and immediately previous eligible session for short-term reference; do not skip either reference to select a later comparable substitute. If a required reference is not comparable or evidence is insufficient, suppress that comparison. Numeric eligibility minimum remains OPEN.",
+      "proof": "input fixture, selected-reference IDs and rendered report assertions",
+      "execution": "automated",
+      "critical": true,
+      "tags": [
+        "negative_control"
+      ]
+    },
+    {
+      "id": "SCORE-04",
+      "suite": "SCORE",
+      "gate": "G3",
+      "priority": "P0",
+      "layer": "deterministic",
+      "requirements": [
+        "AC-22"
+      ],
+      "title": "Zero reference avoids relative-percent division",
+      "preconditions": "Comparable eligible reference score is zero and current score has a validated value",
+      "steps": "Generate score-point and relative-percent comparison",
+      "expected": "Show a valid score-point delta; relative percent is N/A with a zero-reference reason; no division by zero or fabricated percentage",
+      "proof": "input fixture and report JSON/rendered assertion",
+      "execution": "automated",
+      "critical": true,
+      "tags": [
+        "negative_control"
+      ]
+    }
+  ]
+}

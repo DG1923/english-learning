@@ -1,0 +1,25 @@
+# Self-hosted LiveKit SFU (dev defaults — override keys in production!).
+# Docs: https://docs.livekit.io/transport/self-hosting/deployment/
+port: 7880
+rtc:
+  tcp_port: 7881
+  udp_port: 7882
+  # DEV single-box: do NOT advertise the public STUN IP — browsers behind the
+  # same NAT can't hairpin back to it (ICE fails with 0 responses).
+  # Advertise container IPs instead (reachable directly from the LAN/WSL host).
+  use_external_ip: false
+turn:
+  # Dev: tắt hẳn (bật TURN là đòi domain + TLS). LAN/localhost dùng host/srflx
+  # candidate là đủ. Production (client qua NAT/mạng khác): bật lại + domain + certs.
+  enabled: false
+keys:
+  # Dev defaults — MUST match LIVEKIT_* in deploy/.env.example.
+  # NOTE: livekit.yaml does NOT expand ${VAR} syntax; put literal values here.
+  # Production: replace with fresh keys (openssl rand -hex 32, twice),
+  # secret MUST be >= 32 chars or the server refuses to start.
+  devkey: devsecretDEVSECRETdevsecret12345678
+room:
+  empty_timeout: 300
+  max_participants: 10
+logging:
+  level: info

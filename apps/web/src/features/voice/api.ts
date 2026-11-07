@@ -150,6 +150,10 @@ export async function endVoiceSession(sessionId: string): Promise<any> {
   return response.json().catch(() => ({ session_id: sessionId, ended: true }))
 }
 
+export function beaconEndVoiceSession(sessionId: string): void {
+  navigator.sendBeacon(`/api/voice/sessions/${encodeURIComponent(sessionId)}/end`)
+}
+
 export const endSession = endVoiceSession
 export const finishSession = endVoiceSession
 export const endVoice = endVoiceSession

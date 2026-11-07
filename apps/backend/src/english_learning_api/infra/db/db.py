@@ -18,9 +18,7 @@ _SessionLocal: sessionmaker[Session] | None = None
 def get_engine():
     global _engine, _SessionLocal
     if _engine is None:
-        url = load_settings().get("database", {}).get(
-            "url", "sqlite:///./english_learning.db"
-        )
+        url = load_settings().database_url or "sqlite:///./english_learning.db"
         connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
         _engine = create_engine(url, future=True, connect_args=connect_args)
         _SessionLocal = sessionmaker(bind=_engine, autoflush=False, autocommit=False)

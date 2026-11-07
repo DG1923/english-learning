@@ -1,0 +1,251 @@
+# Product decision log
+
+## Gate 1 — Product Vision
+
+- **Owner decision:** APPROVED — **Coaching First** (2026-11-07).
+- **Supersedes:** prior Conversation First approval in chat.
+- **Approved meaning:** The AI is a real-time English speaking coach that prioritizes intentional coaching, contextual correction and asking the learner to practice in conversation. Goals: reflexes, fluent/clear/natural communication with foreigners.
+
+## Gate 2 — Coaching Behavior / Correction Timing
+
+- **Owner decision:** APPROVED — **C. Theo mức độ lỗi và khả năng người học** (2026-11-07).
+- **Exact approved choice from user:** “Tôi duyệt Bước 2 — Coaching Behavior với chính sách: C. Theo mức độ lỗi và khả năng người học.”
+- **Agreed option wording from approval UI:** “AI sửa ngay sau lượt nói khi lỗi ảnh hưởng đến giao tiếp; các lỗi nhỏ được tổng hợp để coaching sau.”
+- **Approved behavioral boundary:** Prioritize mistakes that harm comprehension for prompt correction **after** the learner finishes their turn; queue lower-impact mistakes for a later coaching moment. Adapt to the learner's demonstrated ability. No claim that a fixed turn count or a specific severity threshold was approved.
+- **Not yet approved:** exact correction template, whether retry is mandatory, number of issues per feedback, concrete severity classifier/cutoffs, learner levels, interrupt mechanics, numeric timing, NFR/AC thresholds, architecture, implementation, tests or release.
+
+## Gate 3 — Feedback & Retry Format
+
+- **Owner decision:** APPROVED — **A. Direct Correction + Retry** (2026-11-07).
+- **Exact approved choice from user:** “Tôi duyệt Bước 3 — Feedback & Retry Format: A. Direct Correction + Retry.”
+- **Agreed option wording from approval UI:** “AI đưa câu sửa đúng, giải thích ngắn rồi yêu cầu người học nói lại.”
+- **Approved behavioral boundary:** When a correction is triggered under approved Gate 2 rules, provide a corrected English version, a brief explanation, and explicitly ask the learner to try saying it again. Do not interrupt the learner mid-utterance; minor errors remain queued for a later coaching moment.
+- **Not yet approved:** how many retries, what to do when learner is still incorrect/declines/cannot respond, whether retry completion is mandatory, correction count/cutoffs, language of explanation, feedback timing budget, learner levels, real-device acceptance and implementation.
+
+## Gate 4 — Retry Recovery / Progression
+
+- **Owner decision:** APPROVED — **C. Learner-Controlled Retry** (2026-11-07).
+- **Exact approved choice from user:** “Tôi duyệt Bước 4 — Retry Recovery & Progression: C. Learner-Controlled Retry.”
+- **Agreed option wording from approval UI:** “Sau lần thử chưa đúng, AI hỏi người học muốn luyện thêm hay tiếp tục trò chuyện.”
+- **Approved behavioral boundary:** When a learner's attempt to repeat a correction is still incorrect, the coach offers a choice: retry the corrected utterance again or continue the conversation. Respect the learner's choice; do not make further repetition a prerequisite for moving on. This follows Gate 3's initial invitation to repeat, not a replacement for it.
+- **Not yet approved:** specific retry-count cap, precise wording, coaching explanation language, detailed branching for silence/decline, numeric behavior thresholds, architecture, acceptance and implementation.
+
+## Gate 5 — Language of Coaching Explanations
+
+- **Owner decision:** APPROVED — **B. English First + Vietnamese on Request** (2026-11-07).
+- **Exact approved choice from user:** “Tôi duyệt Bước 5 — Coaching Explanation Language: B. English First + Vietnamese on Request.”
+- **Agreed option wording from approval UI:** “Mặc định giải thích bằng tiếng Anh. Chỉ chuyển sang tiếng Việt khi người học yêu cầu.”
+- **Approved behavioral boundary:** Coaching explanations default to English; switch the explanation to Vietnamese when the learner explicitly asks. Do not infer permission to switch to Vietnamese solely from learner hesitation, error frequency or presumed level. The corrected sentence for English-speaking practice stays in English.
+- **Not yet approved:** automatic language detection rules, exact bilingual formatting, spoken-voice language switching mechanics, all numeric thresholds, architecture, acceptance and implementation.
+
+## Gate 6 — Initial Learner Level / Onboarding
+
+- **Owner decision:** APPROVED — **C. Hybrid Adaptive Onboarding** (original choice, 2026-11-07; its automatic-adaptation behavior was superseded by the later Gate 36 amendment on the same date).
+- **Exact approved choice from user:** “Tôi duyệt Bước 6 — Initial Learner Level & Onboarding: C. Hybrid Adaptive Onboarding.”
+- **Agreed option wording from approval UI:** “Người học chọn trình độ dự kiến. AI bắt đầu trò chuyện ngay, sau đó điều chỉnh độ khó dựa trên khả năng thể hiện thực tế.”
+- **Approved behavior still in force:** Learner chooses an initial self-estimated level; the AI starts conversational practice without mandatory placement assessment. The initial choice does not certify a CEFR level.
+- **Owner amendment (2026-11-07):** The later Gate 36 decision below supersedes automatic adaptation: the learner controls difficulty; the AI may suggest a level but MUST NOT change it automatically, including during a session. Gate 6 still approves learner-selected initial level and immediate start without placement testing.
+- **Not yet approved:** level-selection/change UI, AI suggestion wording/timing, numerical acceptance, storage/consent, implementation and release.
+
+## Gate 7 — Topic Selection & Session Start
+
+- **Owner decision:** APPROVED — **B. AI-Guided Topic** (2026-11-07).
+- **Exact approved choice from user:** “Tôi duyệt Bước 7 — Topic Selection & Session Start: B. AI-Guided Topic.”
+- **Agreed option wording from approval UI:** “AI chủ động đề xuất một tình huống luyện tập phù hợp với trình độ ban đầu. Người học có thể yêu cầu đổi chủ đề.”
+- **Approved behavioral boundary:** At the beginning of a speaking session, the coach proactively suggests a topic/speaking scenario appropriate to the learner's initially selected estimated level (Gate 6). The learner can request another topic; the coach must support the change rather than insist on the original suggestion. This does not grant permission to require a topic menu, a placement exam, or consent to a fixed script before conversation.
+- **Not yet approved:** suggestion count, topic catalogue, personalization signals beyond the chosen initial level, learner topic veto/confirmation UX, exact starting utterance, topic-change transition details, session length, progression, acceptance thresholds, implementation and release.
+
+## Gate 8 — Session Duration & Ending Policy
+
+- **Owner decision:** APPROVED — **A. Fixed-Duration Session** (2026-11-07).
+- **Exact approved choice from user:** “Tôi duyệt Bước 8 — Session Duration & Ending Policy: A. Fixed-Duration Session.”
+- **Agreed option wording from approval UI:** “Phiên học có thời lượng cố định. Khi hết thời gian, AI kết thúc phần luyện tập và chuyển sang tổng kết.”
+- **Approved behavioral boundary:** A speaking session is time-boxed to a fixed duration. When the allocated time is up, the coach transitions from speaking practice to an end-of-session review, rather than continuing as an unlimited session or waiting for a learning milestone. Do not interpret this as permission to cut off a learner mid-utterance or end the audio stream abruptly; the time-boundary transition details are not yet approved.
+- **Not yet approved:** exact session length, whether it is constant for everyone or selected before a session, session timer source, whether pauses or feedback count toward the budget, how to handle time expiry during an utterance or retry, early learner stop, notification UX, review length, numeric AC/NFR thresholds, architecture and implementation.
+
+## Gate 9 — Session Length Configuration
+
+- **Owner decision:** APPROVED — **C. Learner-Selected Fixed Duration** (2026-11-07).
+- **Exact approved choice from user:** “Tôi duyệt Bước 9 — Session Length Configuration: C. Learner-Selected Fixed Duration.”
+- **Agreed option wording from approval UI:** “Người học chọn 5, 10 hoặc 15 phút trước khi bắt đầu. Khi đã bắt đầu, phiên có thời lượng cố định theo lựa chọn.”
+- **Approved behavioral boundary:** Offer **5, 10, and 15 minutes** as selectable session durations **before** speaking practice starts. Each chosen session is time-boxed to the selected duration; once practice time elapses, initiate the previously approved end-of-session review (Gate 8). Do not silently default to any one preset; the initial selection/default UX has not been decided. The ability to change the active session's allotted time is not approved.
+- **Not yet approved:** what counts toward the timer (wall-clock, active session time, or learner speech); timing of start and pause/resume; handling disconnection; expiry at a speaking/feedback turn boundary; exact review duration; notifications; persistence; numeric thresholds; full spec, AC, architecture, tests and code.
+
+## Gate 10 — Timer Counting Policy
+
+- **Owner decision:** APPROVED — **A. Wall-Clock Duration** (2026-11-07).
+- **Exact approved choice from user:** “Tôi duyệt Bước 10 — Timer Counting Policy: A. Wall-Clock Duration.”
+- **Agreed option wording from approval UI:** “Tính thời gian liên tục từ lúc phiên bắt đầu, bao gồm lúc người học nói, AI trả lời, coaching và thời gian chờ.”
+- **Approved behavioral boundary:** For the 5-, 10-, or 15-minute speaking session selected at Gate 9, measure elapsed **real time** continuously after the practice session begins. Learner talking, coach talking, correction/coaching, and ordinary waiting all count. It is **not** a speaking-only timer and **not** an active-activity-only accumulator. Do not ask the LLM to infer elapsed time; any implementation needs a trusted runtime timer, subject to separate architecture approval. At expiry, the Gate 8 review transition remains required, with the safe handoff policy undecided.
+- **Not yet approved:** exact event marking timer start, explicit pause behavior, background/disconnection and reconnection behavior, end-of-timer handoff during learner/AI turns or active retry, countdown/grace UI, end-of-session review length, early-stop behavior, numeric AC/NFR, architecture, tests and code.
+
+## Gate 11 — Timer Expiry / Turn-Boundary Handoff
+
+- **Owner decision:** APPROVED — **B. Finish Turn + Short Acknowledgment** (2026-11-07).
+- **Exact approved choice from user:** “Tôi duyệt Bước 11 — Timer Expiry & Turn-Boundary Handling: B. Finish Turn + Short Acknowledgment.”
+- **Agreed option wording from approval UI:** “Để người học nói hết. AI có thể phản hồi hoặc xác nhận ngắn gọn một lần rồi chuyển sang tổng kết, không hỏi thêm câu mới.”
+- **Approved behavioral boundary:** When the Gate 9 duration expires during a learner utterance, **let the learner finish their current spoken turn without interruption**. After that turn, the coach **may** give **one short acknowledgment or response** before entering the Gate 8 session review; do not ask a new practice question or initiate a new coaching cycle. This is a boundary handoff, not a fresh conversation turn. Wall-clock accounting remains as approved under Gate 10; allowed completion of the ongoing turn does not reset or extend the selected timer preset.
+- **Not yet approved:** exact definition of turn completion, what happens if expiry occurs while the AI is speaking or during an active retry/coaching cycle, maximum acknowledgment length, review time limit, UX/countdown warning, manual pause/reconnect, exact timer start event, early stop, numeric AC/NFR, architecture, implementation and tests.
+
+## Gate 12 — Manual Pause / Resume Policy
+
+- **Owner decision:** APPROVED — **C. Pause Conversation & Timer** (2026-11-07).
+- **Exact approved choice from user:** “Tôi duyệt Bước 12 — Manual Pause & Resume Policy: C. Pause Conversation & Timer.”
+- **Agreed option wording from approval UI:** “Tạm dừng cả hội thoại lẫn đồng hồ. Khi Resume, tiếp tục với thời gian còn lại. Đây là ngoại lệ rõ ràng đối với chính sách Wall-Clock đã duyệt.”
+- **Approved behavioral boundary:** On **learner-initiated manual Pause**, suspend both conversation interaction and the practice countdown. On **Resume**, continue the practice with exactly the remaining countdown budget, not a fresh full-duration session. This **explicitly overrides Gate 10 Wall-Clock Duration only during manual paused intervals**; ordinary waiting or coaching outside paused intervals still counts against wall-clock. Example: selected 10 minutes, 4 minutes elapsed, pause for 3 minutes, resume with 6 minutes left.
+- **Not yet approved:** exact Pause/Resume UI event boundaries, how to stop in-progress AI output or handle an utterance during a manual pause, automatic pause on visibility/background events, what occurs during network disconnection and reconnection, timer persistence across refreshes, expiry while AI speaks or an active retry is in progress, numeric AC/NFR, architecture, tests and code.
+
+## Gate 13 — Network Disconnection & Reconnection Policy
+
+- **Owner decision:** APPROVED — **A. End Session on Disconnect** (2026-11-07).
+- **Exact approved choice from user:** “Tôi duyệt Bước 13 — Network Disconnection & Reconnection Policy: A. End Session on Disconnect.”
+- **Agreed option wording from approval UI:** “Kết thúc phiên luyện tập khi phát hiện mất kết nối. Khi vào lại, người học cần bắt đầu phiên mới.”
+- **Approved behavioral boundary:** On detection of an unexpected loss of Internet/network connectivity, **end the active speaking-practice session** rather than automatically pausing it or keeping it available to resume. After connection is restored, the learner **starts a new session**; do not restore the old session's remaining time or continue the old voice conversation as if uninterrupted. This is distinct from the *manual Pause & Resume* behavior approved at Gate 12; it does not modify the Gate 10 wall-clock policy for connected, unpaused sessions.
+- **Not yet approved:** the concrete definition/debounce of disconnect detection, whether partial transcripts/progress remain available, any report generated after a disconnected session, notification UX, recoverability of already-captured session data, backend/network architecture, reconnect/retry procedure for a *new* session, numeric AC/NFR, tests and deployment.
+
+## Gate 14 — Learner-Initiated Early Stop & Review Policy
+
+- **Owner decision:** APPROVED — **A. End Immediately — No Review** (2026-11-07).
+- **Exact approved choice from user:** “Tôi duyệt Bước 14 — Learner-Initiated Early Stop & Review Policy: A. End Immediately — No Review.”
+- **Agreed option wording from approval UI:** “Kết thúc phiên ngay, không yêu cầu người học nghe hoặc xem phần tổng kết.”
+- **Approved behavioral boundary:** When the learner deliberately chooses **End Session** before the selected duration has elapsed, end that active speaking-practice session immediately and **do not automatically launch or require a speaking review**. This only governs learner-initiated early exit, not the normal timer-expiry path: when allotted time runs out, Gates 8 and 11 still require a review. This is separate from unexpected disconnect (Gate 13).
+- **Not yet approved:** exact End Session UI/audio cancellation event semantics, whether a dismissed or partial report can later be accessed, whether/how partial progress is saved, data retention, numeric AC/NFR, architecture and tests.
+
+## Gate 15 — End-of-Session Review Delivery Format
+
+- **Owner decision:** APPROVED — **B. Visual Report Only** (2026-11-07).
+- **Exact approved choice from user:** “Tôi duyệt Bước 15 — End-of-Session Review Delivery Format: B. Visual Report Only.”
+- **Agreed option wording from approval UI:** “Sau khi kết thúc hội thoại, hiển thị báo cáo trên giao diện với điểm mạnh, lỗi cần cải thiện và gợi ý luyện tập. AI không đọc review.”
+- **Approved behavioral boundary:** When a session reaches its **normal selected timer expiry**, transition into a **visual/on-screen speaking feedback report**. The report is not delivered as a spoken AI review or read aloud by TTS. The optional **single short acknowledgment** at the learner-speaking expiry boundary approved in Gate 11 remains permitted **before** displaying the report; it is not a spoken review. Gate 14 still requires **no automatic review on learner-initiated early stop**, and Gate 13's disconnect termination does not automatically gain a review.
+- **Not yet approved:** scoring methodology and numeric scale (Gate 17 approves score direction; Gate 18 approves six dimensions; Gate 19 approves the 0–100 per-skill scale), audio-based assessment availability, detailed evidence thresholds, exact visual layout, report length, saving/retrieval/deletion and post-disconnect report behavior, accessibility alternatives, quantitative AC/NFR, architecture, implementation or tests.
+
+## Gate 16 — Review Content & Detail Level
+
+- **Owner decision:** APPROVED — **B. Structured Coaching Report** (2026-11-07).
+- **Exact approved choice from user:** “Tôi duyệt Bước 16 — Speaking Review Content & Detail Level: B. Structured Coaching Report.”
+- **Agreed option wording from approval UI:** “Báo cáo có cấu trúc: điểm mạnh, các lỗi cần ưu tiên, câu nói gốc so với cách diễn đạt tự nhiên hơn và mục tiêu luyện tập.”
+- **Approved content sections:** **Speaking strengths**; **Corrections & natural alternatives** (grounded source utterance compared with a corrected/more natural version); **Key improvements** (prioritized); **Next practice goal** (actionable follow-up). Report is displayed on-screen only at normal session expiry per Gate 15.
+- **Evidence and scope boundary:** Never fabricate exact learner quotations or pronunciation mistakes; only refer to recorded/observed evidence that is sufficiently reliable, and state uncertainty or omit unsupported claims. Gate 16 approves the report structure and content categories, **not** numeric scores, fixed numbers of corrections, a grading algorithm, precise UI layout, language of written report, metrics, or an evaluation PASS.
+- **Gate 17 update (subsequent approval):** Quantitative per-skill scoring is now approved as a *product direction*, not as an implemented or validated grading system. Gate 18 subsequently approved six scored dimensions; Gate 21 subsequently APPROVED both first-eligible baseline and previous-eligible session references; still open: eligible-session rules and progress delta method, exact number of report items, selection/ranking algorithm, acoustic evidence sources, rubric and calibration, report retention, detailed AC/NFR and implementation.
+
+## Gate 17 — Speaking Assessment & Scoring Policy
+
+- **Owner decision:** APPROVED — **C. Quantitative Speaking Scores** (2026-11-07).
+- **Exact approved choice from user:** “Tôi duyệt Bước 17 — Speaking Assessment & Scoring Policy: C. Quantitative Speaking Scores.”
+- **Agreed option wording from approval UI:** “Định hướng chấm điểm theo từng kỹ năng, chẳng hạn 0–100, nhưng chỉ triển khai sau khi phương pháp đo, dữ liệu đầu vào và độ tin cậy được kiểm chứng.”
+- **Approved product direction:** The normal-expiry, on-screen Structured Coaching Report is intended to include **quantitative scores per speaking skill**, subject to separately approved and validated assessment methodology. The scale `0–100` was an *illustrative example* at Gate 17; **Gate 19 subsequently approved 0–100** for each of the six dimensions. This approval is for the range only, not the scoring methodology.
+- **Evidence / no-fabrication boundary:** No real or fabricated numerical scores, percent improvement, precise phoneme diagnoses, or unvalidated pronunciation scores may be surfaced before supporting input signals, rubric, reliability/calibration, uncertainty/insufficient-evidence behavior, and acceptance thresholds have been separately approved and verified. A transcript-only source must never be treated as sufficient evidence for acoustic pronunciation claims.
+- **Gate 18–20 updates:** six scored dimensions, 0–100 range, and the separate criterion-referenced skill score + personal-progress interpretation have been APPROVED as product choices, **not** as actual report scores or implementation.
+- **Not yet approved:** score bands, weighting/formula, progress delta formula and eligible-session rules (Gate 21 approves the dual comparison reference only), evidence sources, sample-size sufficiency, missing-data handling, assessment calibration, minimum quality thresholds, UI layout, data storage, full spec/AC and implementation. Approval is **not** permission to deploy or claim scoring quality.
+
+## Gate 18 — Speaking Scoring Dimensions
+
+- **Owner decision:** APPROVED — **C. Comprehensive Speaking Skills — 6 kỹ năng** (2026-11-07).
+- **Exact approved choice from user:** “Tôi duyệt Bước 18 — Speaking Scoring Dimensions: C. Comprehensive Speaking Skills — 6 kỹ năng. Các kỹ năng: Fluency, Communication Clarity, Grammar Accuracy, Vocabulary Usage, Natural Expression, Pronunciation & Intelligibility.”
+- **Approved scored dimensions:** **Fluency, Communication Clarity, Grammar Accuracy, Vocabulary Usage, Natural Expression, Pronunciation & Intelligibility**. These are the six intended per-skill categories for the normal-expiry Structured Coaching Report (Gates 15–17).
+- **Evidence boundary:** In particular, **Pronunciation & Intelligibility** cannot be inferred or numerically scored from transcript-only STT; audio/acoustic evidence and validated evaluation are prerequisites to reporting that dimension. If evidence is insufficient, no fabricated scores may be shown.
+- **Not yet approved:** score bands and progress formula/eligibility (Gate 21 approves both reference points only), subdimension definitions, scoring rubric, weighting/aggregation, input signal provenance, pronunciation/acoustic assessment method, insufficient-evidence handling, calibration and reliability thresholds, acceptance criteria, interface, architecture or implementation. Approval of dimensions does not authorize display of unvalidated numeric results.
+
+## Gate 19 — Numeric Score Scale & Interpretation
+
+- **Owner decision:** APPROVED — **C. 0–100 Points** (2026-11-07).
+- **Exact approved choice from user:** “Tôi duyệt Bước 19 — Numeric Score Scale & Interpretation: C. 0–100 Points.”
+- **Agreed option wording from approval UI:** “Thang điểm 100, phù hợp hiển thị tiến bộ chi tiết hơn nếu phương pháp chấm có độ chính xác và độ tin cậy tương ứng.”
+- **Approved scope:** Each of the **six speaking skill dimensions** approved at Gate 18 uses the numerical **0–100** range when and only when a validated per-skill assessment is authorized for display. This is a **score-scale decision**, not a claim of percent correct, CEFR equivalence, precision, calibration, or scoring reliability.
+- **Evidence and release boundary:** Do not fabricate, estimate or display numerical assessment results before separately owner-approved and verified rubric, signal provenance, calibration, sufficiency/confidence rules, and acceptance thresholds. A transcript-only STT result cannot justify a Pronunciation & Intelligibility score.
+- **Not yet approved:** numerical score bands, aggregation or overall score, weights/formula, skill rubrics and anchor examples, audio/acoustic evidence method, missing-data presentation, **progress delta formula and eligible/comparable-session rules** (Gate 21 approves both reference points only), quality thresholds, UI details, retention, full spec/AC, architecture and implementation.
+
+## Gate 20 — Score Interpretation Basis
+
+- **Owner decision:** APPROVED — **C. Skill Assessment + Personal Progress** (2026-11-07).
+- **Exact approved choice from user:** “Tôi duyệt Bước 20 — Score Interpretation Basis: C. Skill Assessment + Personal Progress.”
+- **Agreed option wording from approval UI:** “Điểm 0–100 phản ánh kỹ năng theo tiêu chí cố định. Đồng thời hiển thị riêng sự tiến bộ của người học qua các phiên.”
+- **Approved meaning:** The per-skill **0–100** result is criterion-referenced against a **fixed speaking-skill rubric**, not a score relative to a learner's own past performance. **Personal Progress is a separate indicator/view** comparing a learner's results over sessions, not a replacement for the 0–100 proficiency-performance score. This is an interpretation/product decision only; Gate 21 subsequently approves **both** first-eligible baseline and previous-eligible-session comparisons, but no progress delta formula, eligibility criteria, numeric display or implementation.
+- **Evidence / release boundary:** No observed numerical skill score or personal progress figure is to be generated or displayed without separately owner-approved and verified rubric, source evidence, method/calibration, confidence and missing-data rules, comparable-session policy and acceptance thresholds. Gate 18 Pronunciation & Intelligibility needs trustworthy audio/acoustic evidence, never transcript-only STT. The approved 0–100 scale is not a percentage, CEFR certification or standardized exam score.
+- **Not yet approved:** eligibility definition for first and previous reference sessions (Gate 21 approves both references but no eligibility criteria); progress delta formula and delta interpretation; score bands, per-skill rubric and anchor examples, overall-score aggregation/weighting, minimum evidence, validation/calibration, sample sizes, UI, data retention, complete AC, architecture or implementation.
+
+## Gate 21 — Personal Progress Comparison Reference
+
+- **Owner decision:** APPROVED — **C. Both Baseline & Previous Session** (2026-11-07).
+- **Exact approved choice from user:** “Tôi duyệt Bước 21 — Personal Progress Comparison Reference: C. Both Baseline & Previous Session.”
+- **Agreed option wording from approval UI:** “Hiển thị cả sự tiến bộ dài hạn so với phiên đầu đủ điều kiện và sự thay đổi ngắn hạn so với phiên hợp lệ trước đó.”
+- **Approved scope:** Present **two distinct personal-progress comparisons** for a given speaking skill where valid, comparable data exists: (1) current session versus the **first eligible session** (long-term baseline), and (2) current session versus the **immediately previous eligible session** (short-term change). Preserve the separation from the fixed-rubric 0–100 assessment score approved under Gate 20. Gate 21 approves **comparison references only**; neither availability nor numerical output is guaranteed.
+- **Evidence and safety boundary:** Do not show a fabricated baseline, prior score, progress number or unsupported phonetic progress. If the required eligible/comparable reference does not exist or evidence is insufficient, comparison availability and UI behavior must follow later approved rules. A speech transcript alone cannot validate pronunciation scores.
+- **Not yet approved:** eligibility criteria for baseline/previous session; comparability across topic, time, rubric and measurement versions; signed point-difference versus relative-percent representation; delta formula, trend smoothing and precision; confidence, missing-data behavior, history/retention, visual layout, metrics, thresholds, AC and implementation.
+
+## Gate 22 — Personal Progress Change Metric
+
+- **Owner decision:** APPROVED — **C. Score Difference + Relative Percentage** (2026-11-07).
+- **Exact user approval:** “c nhé , còn các câu hỏi nào show hết cho tôi chọn”, in direct reply to the Gate 22 choice C. The later request to show all remaining questions does **not** approve any later gate.
+- **Approved scope:** For **each** of the two eligible references approved by Gate 21 (first eligible baseline and previous eligible session), present both (1) the signed score-point difference on the 0–100 skill scale and (2) the **relative percentage change from the reference score**, if valid. These metrics remain distinct from the per-skill absolute score approved by Gate 20. For example (illustrative only), reference 60 → current 72 yields +12 score points and +20% relative to the reference. Relative percentage is not percentage-point change or a CEFR percentage.
+- **Safety boundary:** Do not generate or show actual metrics before owner approval and verification of scoring rubric, eligible/comparable sessions, acoustic evidence, calibration, uncertainty, and acceptance thresholds. For zero-valued reference scores, missing references or insufficient evidence, no arbitrary denominator or fabricated percentage may be used; handling remains PENDING.
+- **Not approved:** reference=0 fallback/rounding, exact score and progress calculations beyond the simple change representation, rubric/version comparability, eligibility, score bands, weighting, overall score, evidence sufficiency, reliability, history, UI and implementation.
+
+## Gates 23–52 — Owner decision batch (2026-11-07)
+
+- **Explicit approval received:** all 30 named selections, recorded **verbatim in the canonical Decision Log below** and with individual audit entries in `docs/decisions/GATES-23-52-OWNER-REVIEW.md`. The selected answers are not replaced by model preferences.
+- **Product decision statuses after owner amendments below:** **30 APPROVED (product choice only)**. Product decisions do not by themselves pass full SDLC gates.
+- **Gate 30 resolved:** Overall score is the arithmetic mean of valid, validated skill scores available for that report; display the number of skills included out of six. Never count a dimension marked `N/A`. If no scores are valid, Overall has no defined mean; showing `N/A` is the draft acceptance interpretation and must be reviewed when Gate T is frozen.
+- **Gate 36 resolved:** learner controls difficulty; AI may suggest but MUST NOT change the learner's level automatically. This supersedes Gate 6's automatic-adaptation behavior; no hybrid adaptation is approved.
+- **Gate 50 owner amendment (2026-11-07):** physical acceptance uses Desktop Chrome Stable and Chrome browser-provided STT; the current observed test host is Windows 11 x64 build 26200; browser-hosted cloud recognition is allowed even when audio/transcripts may be processed by the browser provider. Record the exact Chrome version, OS build, STT mode/language and headset/speakerphone route on every run. Other browsers are outside the initial acceptance matrix. This resolves the product choice; it does not pass Gate T or count as executed physical acceptance.
+- **Other approvals carry explicit pending details:** e.g. numeric speaking-duration threshold, subscore weights/formula, acoustic scoring verification, consent/retention policy, latency sample/protocol, ADR approval. See the detailed owner review and below.
+- **Gate 22 zero-reference policy is now resolved by Gate 32 A:** display point delta and `% N/A` when the reference score is zero; never divide by zero.
+- **Gate 23 resolves eligible session type:** only normal-duration completion **and** sufficient evidence, consistent with Gate 14 no automatic review on early exit.
+- **Gate 24 adds strict cross-session comparability:** same rubric, model/rubric version, **and topic**; if different topics (including rotation under Gate 39), no fabricated cross-topic delta. Versioning policy from Gate 34 supports this condition.
+- **Gate 28 defers numeric pronunciation score until validated**, not removing the sixth dimension from the approved scoring taxonomy. Gate 25 N/A applies to unavailable evidence.
+- **Gate 51 approves priority for assessing existing STT→LLM→TTS reuse, not acceptance of a final architecture.** Research and an ADR remain mandatory.
+
+
+### Gate 23–52 — Exact selections from owner approval message
+
+> **Status is per decision, not an implementation pass.** Options marked BLOCKED are recorded verbatim but are not active approved behavior until separately reconciled.
+
+| Gate | Question (owner wording) | Exact selected option | Product decision status |
+| --- | --- | --- | --- |
+| 23 | Phiên nào được dùng để tính điểm và progress? | **A. Chỉ phiên hoàn thành đúng giờ và đủ dữ liệu** | **APPROVED — product choice only** |
+| 24 | Khi nào hai phiên có thể so sánh? | **B. Cùng rubric, phiên bản và chủ đề** | **APPROVED — product choice only** |
+| 25 | Thiếu dữ liệu đáng tin cậy cho một kỹ năng? | **A. Hiện N/A và lý do** | **APPROVED — product choice only** |
+| 26 | Rubric chấm điểm 0–100 nên theo cấu trúc nào? | **B. Điểm thành phần theo từng tiêu chí** | **APPROVED — product choice only** |
+| 27 | Nguồn dữ liệu để chấm sáu kỹ năng? | **A. Transcript + ngữ cảnh; audio bắt buộc cho phát âm** | **APPROVED — product choice only** |
+| 28 | Phương pháp chấm Pronunciation & Intelligibility? | **C. Tạm hoãn điểm phát âm cho đến khi được xác thực** | **APPROVED — product choice only** |
+| 29 | Thế nào là đủ dữ liệu để chấm điểm? | **A. Theo thời lượng người học thực sự nói** | **APPROVED — product choice only** |
+| 30 | Có cần điểm Overall Speaking không? | **B. Có, trung bình đều sáu kỹ năng hợp lệ; ghi rõ số kỹ năng được tính** | **APPROVED — mean and count only; `n=0` presentation is draft pending Gate T** |
+| 31 | Diễn giải các mức điểm 0–100? | **A. Chỉ điểm và giải thích theo rubric** | **APPROVED — product choice only** |
+| 32 | Tính % tiến bộ khi điểm tham chiếu bằng 0? | **A. Hiển thị điểm chênh lệch, % là N/A** | **APPROVED — product choice only** |
+| 33 | Cách kiểm chứng độ chính xác điểm số? | **A. Dùng bộ dữ liệu có chuyên gia gắn nhãn** | **APPROVED — product choice only** |
+| 34 | Khi thay đổi phiên bản model hoặc rubric? | **A. Giữ version và tránh so sánh chéo chưa hiệu chuẩn** | **APPROVED — product choice only** |
+| 35 | Các mức trình độ để người học tự chọn? | **A. A1, A2, B1, B2** | **APPROVED — product choice only** |
+| 36 | AI điều chỉnh độ khó hội thoại như thế nào? | **B. Learner điều khiển hoàn toàn; AI chỉ gợi ý và không tự đổi mức, kể cả giữa phiên** | **APPROVED — supersedes Gate 6 automatic adaptation** |
+| 37 | Số lỗi cần sửa trong một lượt nói? | **C. Linh hoạt; duyệt giới hạn cụ thể sau** | **APPROVED — product choice only** |
+| 38 | Người học im lặng hoặc không retry? | **A. Nhắc nhẹ một lần rồi tiếp tục** | **APPROVED — product choice only** |
+| 39 | AI lựa chọn chủ đề dựa vào đâu? | **A. Trình độ + luân phiên chủ đề** | **APPROVED — product choice only** |
+| 40 | Chi tiết hiển thị trong báo cáo? | **A. Mỗi phần một điểm quan trọng** | **APPROVED — product choice only** |
+| 41 | Ngôn ngữ của Visual Report? | **B. Tiếng Anh mặc định, tiếng Việt khi yêu cầu** | **APPROVED — product choice only** |
+| 42 | Đồng hồ bắt đầu chạy lúc nào? | **B. Khi voice runtime sẵn sàng và AI bắt đầu nói** | **APPROVED — product choice only** |
+| 43 | Hết giờ khi AI đang nói hoặc đang retry? | **B. Hoàn thành lượt AI hiện tại, không mở lượt mới** | **APPROVED — product choice only** |
+| 44 | Phát hiện mất mạng để kết thúc phiên? | **A. Ngay khi xác nhận disconnect** | **APPROVED — product choice only** |
+| 45 | Lưu dữ liệu hội thoại và âm thanh? | **A. Không lưu audio thô; dữ liệu cần thiết có đồng ý** | **APPROVED — product choice only** |
+| 46 | Chính sách lưu và xóa lịch sử? | **C. Người học kiểm soát lưu/xóa theo chính sách được duyệt** | **APPROVED — product choice only** |
+| 47 | Thiết bị hỗ trợ giai đoạn đầu? | **A. Desktop Chrome** | **APPROVED — product choice only** |
+| 48 | Sử dụng tai nghe và loa ngoài? | **B. Hỗ trợ cả hai, kiểm thử echo bắt buộc** | **APPROVED — product choice only** |
+| 49 | Mục tiêu độ trễ phản hồi của AI? | **B. p95 từ speech-end đến audio đầu tiên ≤ 2 giây** | **APPROVED — product choice only** |
+| 50 | Phạm vi nghiệm thu voice trên thiết bị thật? | **Chrome Desktop Stable; browser-provided STT miễn phí, chấp nhận xử lý cloud của browser; Edge TTS; Qwen 2.5 0.5B qua Ollama. Primary test host observed: Windows 11 x64 build 26200** | **APPROVED — product choice; run evidence still pending** |
+| 51 | Hướng đánh giá kiến trúc voice? | **B. Ưu tiên tái sử dụng pipeline STT → LLM → TTS, cần ADR** | **APPROVED — product choice only** |
+| 52 | Phạm vi phát hành đầu tiên? | **C. Public release chỉ sau nghiệm thu và phê duyệt riêng; G4 private pilot phải PASS trước khi bắt đầu G5 public GA** | **APPROVED — G5 depends on G4 PASS and separate owner approval** |
+
+## Pending-decision inventory and conflict-resolution requests
+
+- **Gate 50 product choice resolved:** Chrome Desktop Stable, browser-provided free STT including browser-hosted cloud processing, Edge TTS and fixed Qwen/Ollama.
+- **Gate V release target amendment (2026-11-07):** first verification/release target is G4 private pilot. G5 verification may begin only after G4 passes, and public GA still requires separate owner approval. Current observed physical test host: Windows 11 x64 build 26200. Capture actual Chrome/OS/STT versions in run evidence; Gate T still needs approved scenarios and physical execution.
+- **Phase transition owner approval (2026-11-07):** Spec phase / Gate A is declared complete and the workflow advances to Gate T. Preserve all individual BLOCKED/Not yet approved statuses; resolve them in the acceptance contract before freezing Gate T or opening implementation.
+- **PENDING as sub-decisions / acceptance details:** per-skill rubric and subscore weights; speaking-duration minimum and quality threshold; scoring calibration dataset, acoustic methods; privacy consent and retention parameters; physical Chrome E2E evidence and latency protocol; operationally safe timer/handoff; independent QA/release gate approvals.
+- **Owner TTS direction (2026-11-07):** use Edge TTS for speech synthesis with the fixed Qwen/Ollama tutor. Treat the existing Python `edge-tts` adapter as the current candidate, not as validated production architecture; Gate R must check service terms/availability, privacy disclosure, latency, chunk streaming, cancellation and error behavior. Draft ADR: `docs/tickets/voice-v2/adr-010-edge-tts-draft.md`.
+- **Reference clarification:** the linked Chrome `chrome.tts` page documents an extension TTS API, not STT for the current web app. Do not infer STT/browser support from it.
+- `docs/decisions/REMAINING-DECISIONS.DRAFT.md` records **historical offered options**, not current statuses; the newer owner review is authoritative for Gates 23–52.
+
+## Workflow lock
+
+- **Gates 1–22 APPROVED plus product-choice approvals in Gates 23–52 do NOT mean full `SPEC_APPROVED`.** Gate 50 product choice is recorded; other blocking acceptance details remain open.
+- **No automatic PASS:** each unresolved product conflict and each full SDLC gate requires separate explicit owner approval.
+- **Implementation not authorized:** full spec / acceptance / architecture remain DRAFT/NOT_APPROVED; runtime scoring, real-device testing and production release remain NOT_RUN/NOT_APPROVED.
+- **Scope:** these notes are design/product choices for a blueprint, not proof of repo integration or physical-device test success.

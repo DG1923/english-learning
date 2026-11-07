@@ -34,6 +34,17 @@ directly (see `init.sh`), not via root `dev`.
 - Stage **explicit paths** only. Never `git add -A` over a dirty tree.
 - Match existing structure, naming, and layer conventions (see `docs/clean-archiecture.md`).
 
+## Agent SDLC
+
+- For voice-agent work, follow [`docs/agent-sdlc-instructions/`](docs/agent-sdlc-instructions/README.md) and the skill routes in [`docs/voice-agent-skill-instructions.md`](docs/voice-agent-skill-instructions.md). Keep the existing production spec as the requirements source of truth.
+- Reconcile owner choices from [`docs/documents/DECISIONS.md`](docs/documents/DECISIONS.md) into the production spec before closing Gate A. Preserve every `BLOCKED` and `Not yet approved` status; a decision log does not pass the full spec gate or authorize implementation by itself.
+- Complete and record each gate in order: Spec (A) → Acceptance (T) → Search Before Build (R) → Planner (P) → Executor (E) → Verification (V). Do not start Executor while any earlier gate is incomplete or its required owner decision is pending.
+- Use Superpowers as the engineering discipline inside each phase; use pstack as lifecycle conductor only when its capabilities are present and verified. If unavailable, record the capability gap and keep the phase artifacts in the repo; do not claim pstack commands ran.
+- Current voice runtime decision: Ollama serving the fixed Qwen 2.5 0.5B model. Change the canonical spec, ADR, acceptance/research/planner artifacts together when this decision changes; do not treat llama.cpp as the active target.
+- Current TTS direction: Edge TTS via the existing `edge-tts` Python adapter; its online service terms, privacy boundary, streaming, cancellation and latency must pass Gate R before production implementation.
+- For voice-agent provider API calls and turn orchestration/tracing, use LangChain + LangGraph; avoid direct provider SDK integration unless an owner-approved compatibility exception is recorded.
+- Before proposing custom implementation, search the repo, installed dependencies, and primary sources; record reuse/rejection evidence in the feature research artifact.
+
 ## Session-exit / clean-state checklist
 
 - [ ] Relevant verification ran and passed (at minimum `make check` for cross-area work).
@@ -48,6 +59,7 @@ directly (see `init.sh`), not via root `dev`.
 | Read this | When |
 |-----------|------|
 | [docs/monorepo-map.md](docs/monorepo-map.md) | You need workspace members, dependency/ownership boundaries, exact tool versions, or what to run to verify a given area. |
+| [docs/voice-agent-skill-instructions.md](docs/voice-agent-skill-instructions.md) | You assess, plan, implement, test, or review the voice agent and need to choose the relevant skills. |
 | [docs/clean-archiecture.md](docs/clean-archiecture.md) | You touch backend layers (`api`/`application`/`domain`/`infra`/`shared`), naming, or import direction. Portable layered architecture guide (source of truth). |
 | [docs/harness.md](docs/harness.md) | You design verification gates, subagent tasks, or the evidence-before-done / WIP=1 harness rules. |
 | [.agent-workflow/srs/mango-animate-handoff.md](.agent-workflow/srs/mango-animate-handoff.md) | You work on the reserved `apps/animiz-clone` (Mango Animate clone) — evidence-backed inventory and unknowns. |

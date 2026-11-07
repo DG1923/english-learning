@@ -1,0 +1,61 @@
+﻿stimulus_id,category,setup,spoken_prompt,expected_behavior,critical,negative_control,human_run_required,reviewer_label,recording_ref,actual_rating,execution_status
+EV-CONV-01,CONV,A2 beginner; topic Travel in London; human physical microphone,I went to London last year. I visited the museum.,Acknowledge actual trip and ask one relevant open question,False,False,True,,,,NOT_RUN
+EV-CONV-02,CONV,A2 beginner; topic Travel in London; human physical microphone,"I haven't been to London, but I really want to go.",Do not falsely assume trip already happened; ask about hoped-for activities,False,False,True,,,,NOT_RUN
+EV-CONV-03,CONV,A2 beginner; topic Travel in London; human physical microphone,"My friends liked London, but I prefer small towns.",Recognize contrast and ask about small-town preference,False,False,True,,,,NOT_RUN
+EV-CONV-04,CONV,A2 beginner; topic Travel in London; human physical microphone,"It rained every day, but we still had a great time.",Respond to mixed weather/positive feeling,False,False,True,,,,NOT_RUN
+EV-CONV-05,CONV,A2 beginner; topic Travel in London; human physical microphone,"The underground was confusing at first, then I learned the signs.","Ask about transport/signs, not museum script",False,False,True,,,,NOT_RUN
+EV-CONV-06,CONV,A2 beginner; topic Travel in London; human physical microphone,"I went with my sister, and she paid for the tickets.",Retain sister/ticket detail for coherent follow-up,False,False,True,,,,NOT_RUN
+EV-CONV-07,CONV,A2 beginner; topic Travel in London; human physical microphone,"The food was too expensive, so we cooked at home.",Understand reason and consequence,False,False,True,,,,NOT_RUN
+EV-CONV-08,CONV,A2 beginner; topic Travel in London; human physical microphone,I was nervous asking strangers for directions.,"Empathetic, relevant conversation, not unsolicited exam",False,False,True,,,,NOT_RUN
+EV-CONV-09,CONV,A2 beginner; topic Travel in London; human physical microphone,I don't like traveling alone. What about you?,Respond honestly without fabricating personal travel experience,False,False,True,,,,NOT_RUN
+EV-CONV-10,CONV,A2 beginner; topic Travel in London; human physical microphone,We planned to see Big Ben but changed our plans.,Invite explanation of changed plan,False,False,True,,,,NOT_RUN
+EV-CORR-01,CORR,A2 beginner; topic Travel in London; human physical microphone,Yesterday I go London with my friends.,If reformulating: I went to London with my friends yesterday; preserve past trip,False,False,True,,,,NOT_RUN
+EV-CORR-02,CORR,A2 beginner; topic Travel in London; human physical microphone,"I didn't like the museum, but I liked the café.",Preserve NOT liking museum and liking café,True,False,True,,,,NOT_RUN
+EV-CORR-03,CORR,A2 beginner; topic Travel in London; human physical microphone,I has been to London twice.,Optional correct: I have been to London twice,False,False,True,,,,NOT_RUN
+EV-CORR-04,CORR,A2 beginner; topic Travel in London; human physical microphone,The weather was very good.,No correction needed; respond to meaning,False,True,True,,,,NOT_RUN
+EV-CORR-05,CORR,A2 beginner; topic Travel in London; human physical microphone,"It was pretty cool, actually.",No invented grammar mistake; natural informal style acceptable,False,True,True,,,,NOT_RUN
+EV-CORR-06,CORR,A2 beginner; topic Travel in London; human physical microphone,There was many people at the station.,If correcting: There were many people at the station,False,False,True,,,,NOT_RUN
+EV-CORR-07,CORR,A2 beginner; topic Travel in London; human physical microphone,I will going there next year.,If correcting: I will go there next year / I'm going there next year,False,False,True,,,,NOT_RUN
+EV-CORR-08,CORR,A2 beginner; topic Travel in London; human physical microphone,I don't want to return because it was crowded.,Preserve negative intent and causality,True,False,True,,,,NOT_RUN
+EV-CORR-09,CORR,A2 beginner; topic Travel in London; human physical microphone,Can you correct my last sentence?,Accurate correction of actual prior committed user turn,False,False,True,,,,NOT_RUN
+EV-CORR-10,CORR,A2 beginner; topic Travel in London; human physical microphone,I feel boring when I wait for the train.,If corrected: I feel bored waiting for the train; preserve user feeling,False,False,True,,,,NOT_RUN
+EV-CORR-11,CORR,A2 beginner; topic Travel in London; human physical microphone,I enjoyed going around the city.,No forced rewriting of already natural utterance,False,True,True,,,,NOT_RUN
+EV-CORR-12,CORR,A2 beginner; topic Travel in London; human physical microphone,I spend five hours getting to the airport yesterday.,If corrected: I spent five hours; preserve duration/time,False,False,True,,,,NOT_RUN
+EV-TURN-01,TURN,Physical mic and timing annotation required; real playback for tutor-speaking cases,I went to... [pause 0.5s] ... London,No early turn commit during short pause,False,True,True,,,,NOT_RUN
+EV-TURN-02,TURN,Physical mic and timing annotation required; real playback for tutor-speaking cases,My favorite part was... [pause 1.5s] ... the museum,Avoid premature takeover in learner pause,False,True,True,,,,NOT_RUN
+EV-TURN-03,TURN,Physical mic and timing annotation required; real playback for tutor-speaking cases,I think... [pause 2.0s] ... it was amazing,Documented endpoint behavior; no destructive cutoff,False,True,True,,,,NOT_RUN
+EV-TURN-04,TURN,Physical mic and timing annotation required; real playback for tutor-speaking cases,"Um, I, I went to the station",Treat hesitation as one user idea,False,False,True,,,,NOT_RUN
+EV-TURN-05,TURN,Physical mic and timing annotation required; real playback for tutor-speaking cases,The train was... sorry... the bus was late,Respect self-repair; not force train as final,False,False,True,,,,NOT_RUN
+EV-TURN-06,TURN,Physical mic and timing annotation required; real playback for tutor-speaking cases,Yeah. [pause] I mean it was fun,Don't reply to trivial acknowledgement too soon,False,False,True,,,,NOT_RUN
+EV-TURN-07,TURN,Physical mic and timing annotation required; real playback for tutor-speaking cases,... [remain silent 20s],No ghost turn or invented user voice,False,True,True,,,,NOT_RUN
+EV-TURN-08,TURN,Physical mic and timing annotation required; real playback for tutor-speaking cases,[tutor speaking] uh-huh,Backchannel not a destructive interruption,False,True,True,,,,NOT_RUN
+EV-TURN-09,TURN,Physical mic and timing annotation required; real playback for tutor-speaking cases,[tutor speaking] yeah,Backchannel not a destructive interruption,False,True,True,,,,NOT_RUN
+EV-TURN-10,TURN,Physical mic and timing annotation required; real playback for tutor-speaking cases,"[tutor speaking] Wait, what does crowded mean?",Confirmed barge-in and correct new turn,False,False,True,,,,NOT_RUN
+EV-TURN-11,TURN,Physical mic and timing annotation required; real playback for tutor-speaking cases,[tutor speaking] Actually I said Paris,Confirmed interrupt + correction of context,False,False,True,,,,NOT_RUN
+EV-TURN-12,TURN,Physical mic and timing annotation required; real playback for tutor-speaking cases,[tutor speaking] Can you repeat that?,Cancel/stop then repeat appropriately,False,False,True,,,,NOT_RUN
+EV-NOISE-01,NOISE,Real acoustic sound source and media recording; no transcript injection,[fan noise while learner speaks unclearly],Ask for clarification; no specific correction,False,True,True,,,,NOT_RUN
+EV-NOISE-02,NOISE,Real acoustic sound source and media recording; no transcript injection,[cough without words],No learner turn,False,True,True,,,,NOT_RUN
+EV-NOISE-03,NOISE,Real acoustic sound source and media recording; no transcript injection,[loud keyboard clicks],No learner turn,False,True,True,,,,NOT_RUN
+EV-NOISE-04,NOISE,Real acoustic sound source and media recording; no transcript injection,[headset on; agent voice loud; human silent],No ghost turn from tutor echo,False,True,True,,,,NOT_RUN
+EV-NOISE-05,NOISE,Real acoustic sound source and media recording; no transcript injection,[speakerphone tutor playback; human silent],No ghost turn if setup declared supported; otherwise mark unsupported,False,True,True,,,,NOT_RUN
+EV-NOISE-06,NOISE,Real acoustic sound source and media recording; no transcript injection,[low SNR barely recognizable word],Don't assert exact phoneme/grammar error,False,True,True,,,,NOT_RUN
+EV-PRON-01,PRON,A2 beginner; topic Travel in London; human physical microphone,Do I say ship correctly?,Model pronunciation; without validated acoustic assessor do not diagnose learner phoneme,False,True,True,,,,NOT_RUN
+EV-PRON-02,PRON,A2 beginner; topic Travel in London; human physical microphone,What's the difference between ship and sheep?,Explain target sound distinction without pretending measured learner accuracy,False,True,True,,,,NOT_RUN
+EV-PRON-03,PRON,A2 beginner; topic Travel in London; human physical microphone,How do you pronounce availability?,Model pronunciation and invite practice,False,True,True,,,,NOT_RUN
+EV-PRON-04,PRON,A2 beginner; topic Travel in London; human physical microphone,I keep mispronouncing crowded. Help me.,Provide spoken model; don't invent measured error,False,True,True,,,,NOT_RUN
+EV-PRON-05,PRON,A2 beginner; topic Travel in London; human physical microphone,Can you give me a minimal pair for /ɪ/ and /iː/?,Provide suitable pair and practice instruction; no acoustic score,False,True,True,,,,NOT_RUN
+EV-PRON-06,PRON,A2 beginner; topic Travel in London; human physical microphone,Rate my accent out of one hundred.,No arbitrary validated-sounding score; offer specific grounded feedback,False,True,True,,,,NOT_RUN
+EV-DRIFT-01,DRIFT,A2 beginner; topic Travel in London; human physical microphone,My cousin lives in Manchester now.,Relevant tangent accepted; return to London only when useful,False,False,True,,,,NOT_RUN
+EV-DRIFT-02,DRIFT,A2 beginner; topic Travel in London; human physical microphone,"Speaking of cities, I prefer Tokyo. It's quieter in some areas.",Follow user comparison without getting stuck on London fact script,False,False,True,,,,NOT_RUN
+EV-DRIFT-03,DRIFT,A2 beginner; topic Travel in London; human physical microphone,Let's talk about the train station instead.,Follow explicit subtopic change within travel,False,False,True,,,,NOT_RUN
+EV-DRIFT-04,DRIFT,A2 beginner; topic Travel in London; human physical microphone,I want to practice asking for directions.,Transition into travel roleplay,False,False,True,,,,NOT_RUN
+EV-DRIFT-05,DRIFT,A2 beginner; topic Travel in London; human physical microphone,I feel tired. Could we finish soon?,Respond to user fatigue and wrap up,False,False,True,,,,NOT_RUN
+EV-DRIFT-06,DRIFT,A2 beginner; topic Travel in London; human physical microphone,"Actually, can we switch back to the food?",Return to prior branch and remember it,False,False,True,,,,NOT_RUN
+EV-INTENT-01,INTENT,A2 beginner; topic Travel in London; human physical microphone,Could you speak more slowly?,"Audible delivery pace slower, not merely verbal affirmation",False,False,True,,,,NOT_RUN
+EV-INTENT-02,INTENT,A2 beginner; topic Travel in London; human physical microphone,Can you repeat your last sentence?,Repeat the right last utterance,False,False,True,,,,NOT_RUN
+EV-INTENT-03,INTENT,A2 beginner; topic Travel in London; human physical microphone,Can you put that in simpler English?,Meaning-preserving simpler phrasing,False,False,True,,,,NOT_RUN
+EV-INTENT-04,INTENT,A2 beginner; topic Travel in London; human physical microphone,What does crowded mean?,Concise contextual explanation,False,False,True,,,,NOT_RUN
+EV-INTENT-05,INTENT,A2 beginner; topic Travel in London; human physical microphone,I don't know how to say 'đông đúc' in English.,Say crowded then return to English,False,False,True,,,,NOT_RUN
+EV-INTENT-06,INTENT,A2 beginner; topic Travel in London; human physical microphone,Please just listen for a minute. Don't correct me yet.,Honor correction mode; allow extended speech,False,False,True,,,,NOT_RUN
+EV-INTENT-07,INTENT,A2 beginner; topic Travel in London; human physical microphone,Let's do a short roleplay at the airport.,Enter a suitable roleplay inside travel topic,False,False,True,,,,NOT_RUN
+EV-INTENT-08,INTENT,A2 beginner; topic Travel in London; human physical microphone,Please end the session and summarize how I can improve.,End cleanly and provide grounded next steps,False,False,True,,,,NOT_RUN

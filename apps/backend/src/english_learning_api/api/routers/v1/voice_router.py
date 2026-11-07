@@ -10,7 +10,10 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
-from english_learning_api.domain.voice.service import build_session_ready
+from english_learning_api.application.voice_application import (
+    VOICE_MODELS,
+    build_session_ready,
+)
 from english_learning_api.shared.utils import get_logger
 
 logger = get_logger(__name__)
@@ -19,6 +22,8 @@ router = APIRouter(prefix="", tags=["voice"])
 
 SESSION_CLOSED_CODE = 4408
 SESSION_CLOSED_REASON = "SESSION_CLOSED"
+# Single fixed model (product decision 2026-11-07): contract owns the allowlist,
+# re-exported via the application layer. LFM / runtime switching removed.
 
 
 def _active_session(request: Request) -> str | None:
@@ -62,6 +67,7 @@ def start_session(request: Request, body: dict[str, Any] | None = None) -> dict[
         except Exception as exc:  # noqa: BLE001 - infra
             raise HTTPException(status_code=502, detail=str(exc)) from exc
         request.app.state.active_session_id = session_id
+        request.app.state.voice_turn_lock = asyncio.Lock()
 
     briefing_dict = {
         "topic": briefing.topic,
@@ -221,11 +227,26 @@ async def voice_turns(websocket: WebSocket, session_id: str) -> None:
                 or data.get("userText")
                 or ""
             )
+        model = data.get("model")
+        if model is not None and (not isinstance(model, str) or model not in VOICE_MODELS):
+            await websocket.send_json({"error": "Unsupported voice model"})
+            continue
         try:
-            reply_text, follow_up = await asyncio.to_thread(
-                av.handle_turn, session_id, str(user_text)
-            )
-            audio = await asyncio.to_thread(av.get_last_audio, session_id)
+            async with app.state.voice_turn_lock:
+                speech = "audio" in data
+                if speech:
+                    if av.speech is None:
+                        raise RuntimeError("Zipformer/Pocket speech service is not configured")
+                    encoded = data["audio"]
+                    if not isinstance(encoded, str) or len(encoded) > 7_000_000:
+                        raise ValueError("Invalid or oversized audio")
+                    user_text = await asyncio.to_thread(av.speech.transcribe, base64.b64decode(encoded, validate=True))
+                    if not user_text.strip():
+                        raise ValueError("No speech recognized; please try again")
+                reply_text, follow_up = await asyncio.to_thread(
+                    av.handle_turn, session_id, str(user_text), model, speech
+                )
+                audio = await asyncio.to_thread(av.get_last_audio, session_id)
         except Exception as exc:  # noqa: BLE001
             await websocket.send_json({"error": str(exc)})
             continue
@@ -234,7 +255,11 @@ async def voice_turns(websocket: WebSocket, session_id: str) -> None:
             "reply_text": reply_text,
             "follow_up": follow_up,
         }
+        if model is not None:
+            payload["model"] = model
         if audio:
             payload["audio"] = base64.b64encode(audio).decode("ascii")
-            payload["audio_mime"] = "audio/webm"
+            payload["audio_mime"] = "audio/wav" if speech else "audio/mpeg"
+        if speech:
+            payload["transcript"] = user_text
         await websocket.send_json(payload)

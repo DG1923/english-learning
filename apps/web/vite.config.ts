@@ -16,6 +16,12 @@ export default defineConfig({
   server: {
     allowedHosts: [".ts.net"],
     proxy: {
+      // LiveKit room signaling; WebRTC media uses the private tailnet ICE route.
+      "/rtc": {
+        target: "http://127.0.0.1:7880",
+        changeOrigin: true,
+        ws: true,
+      },
       // Backend serves /api/v1/* with prefix: forward as-is.
       "/api/v1": {
         target: "http://127.0.0.1:8000",

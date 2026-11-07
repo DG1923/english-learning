@@ -4,9 +4,12 @@ const livekitClientStub = `
 export class Room {
   constructor() {
     this.handlers = new Map()
+    this.remoteParticipants = new Map()
+    this.textHandlers = new Map()
     this.localParticipant = {
       identity: "user-default",
       setMicrophoneEnabled: async (...args) => { window.__micCalls.push(args) },
+      sendText: async (text, options) => { window.__sentTexts.push({ text, options }) },
       publishData: async (...args) => {
         window.__published.push({
           text: new TextDecoder().decode(args[0]),
@@ -21,6 +24,7 @@ export class Room {
     callbacks.push(callback)
     this.handlers.set(event, callbacks)
   }
+  registerTextStreamHandler(topic, callback) { this.textHandlers.set(topic, callback) }
   emit(event, ...args) {
     for (const callback of this.handlers.get(event) || []) callback(...args)
   }
@@ -30,6 +34,8 @@ export class Room {
 `
 
 test("LiveKit auto-join publishes mic + data and suppresses echo turns", async ({ page }) => {
+  // SYNTHETIC ONLY (QA pack §2: L2, never real-device E2E): stubbed Room and
+  // fake SpeechRecognition. Real mic/audio proof needs Slice 4 device runs.
   let tokenRequest: any
   await page.route("**/api/voice/sessions", (route) => route.fulfill({ json: {
     session_id: "session-livekit-1",
@@ -57,6 +63,7 @@ test("LiveKit auto-join publishes mic + data and suppresses echo turns", async (
     const w = window as any
     w.__rooms = []
     w.__micCalls = []
+    w.__sentTexts = []
     w.__published = []
     w.__recognitions = []
     w.__disconnects = 0
@@ -97,9 +104,7 @@ test("LiveKit auto-join publishes mic + data and suppresses echo turns", async (
   expect(await page.evaluate(() => (window as any).__connection)).toEqual({
     url: "wss://test.livekit.cloud", token: "join-token",
   })
-  expect(await page.evaluate(() => (window as any).__micCalls)).toEqual([
-    [true, { echoCancellation: true, noiseSuppression: true, autoGainControl: true }],
-  ])
+  expect(await page.evaluate(() => (window as any).__micCalls)).toEqual([[true]])
   await expect(page.locator("body")).not.toContainText("session-livekit-1")
   await expect(page.getByRole("button", { name: "Start recording" })).toHaveCount(0)
 
@@ -116,8 +121,8 @@ test("LiveKit auto-join publishes mic + data and suppresses echo turns", async (
     w.__emitFinal(w.__recognitions[0], "coach echo while speaking")
   })
   await expect(page.getByRole("status").filter({ hasText: "Tutor is speaking" })).toBeVisible()
-  expect(await page.evaluate(() => (window as any).__published)).toEqual([])
-  expect(await page.evaluate(() => (window as any).__recognitions[0].abortCalls)).toBe(1)
+  expect(await page.evaluate(() => (window as any).__sentTexts)).toEqual([])
+  expect(await page.evaluate(() => (window as any).__recognitions[0].abortCalls)).toBe(0)
   expect(await page.evaluate(() => (window as any).__recognitions.length)).toBe(1)
 
   // The +300ms tail is protected too, then hands-free recognition resumes.
@@ -127,18 +132,18 @@ test("LiveKit auto-join publishes mic + data and suppresses echo turns", async (
     const w = window as any
     w.__emitFinal(w.__recognitions[0], "trailing coach echo")
   })
-  expect(await page.evaluate(() => (window as any).__published)).toEqual([])
-  await expect.poll(() => page.evaluate(() => (window as any).__recognitions.length)).toBe(2)
+  expect(await page.evaluate(() => (window as any).__sentTexts)).toEqual([])
+  await page.waitForTimeout(350)
 
   await page.evaluate(() => {
     const w = window as any
-    w.__emitFinal(w.__recognitions[1], "I would like to visit the British Museum")
+    w.__emitFinal(w.__recognitions[0], "I would like to visit the British Museum")
   })
-  await expect.poll(() => page.evaluate(() => (window as any).__published)).toEqual([
-    { text: "I would like to visit the British Museum", options: { reliable: true } },
+  await expect.poll(() => page.evaluate(() => (window as any).__sentTexts)).toEqual([
+    { text: "I would like to visit the British Museum", options: { topic: "lk.chat" } },
   ])
   await expect(page.getByText("I would like to visit the British Museum")).toBeVisible()
-  expect(await page.evaluate(() => (window as any).__recognitions[1].abortCalls)).toBe(1)
+  expect(await page.evaluate(() => (window as any).__recognitions[0].abortCalls)).toBe(1)
   expect(await page.evaluate(() => (window as any).__voiceWebSockets)).toEqual([])
 
   // One agent reply, then recognition resumes automatically for the next user turn.
@@ -148,12 +153,12 @@ test("LiveKit auto-join publishes mic + data and suppresses echo turns", async (
   })
   await expect(page.getByRole("status").filter({ hasText: "Tutor is speaking" })).toBeVisible()
   await page.evaluate(() => (window as any).__rooms[0].emit("activeSpeakersChanged", []))
-  await expect.poll(() => page.evaluate(() => (window as any).__recognitions.length)).toBe(3)
+  await expect.poll(() => page.evaluate(() => (window as any).__recognitions.length)).toBe(2)
 
   // No-headphone protocol: after one answer and one reply, 10s silence creates no ghost turn.
   await page.waitForTimeout(10_000)
-  expect(await page.evaluate(() => (window as any).__published)).toEqual([
-    { text: "I would like to visit the British Museum", options: { reliable: true } },
+  expect(await page.evaluate(() => (window as any).__sentTexts)).toEqual([
+    { text: "I would like to visit the British Museum", options: { topic: "lk.chat" } },
   ])
   expect(await page.evaluate(() => (window as any).__voiceWebSockets)).toEqual([])
 

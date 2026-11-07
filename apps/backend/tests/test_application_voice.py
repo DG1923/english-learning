@@ -132,3 +132,28 @@ def test_context_param_accepted() -> None:
         session_factory=factory, tts=FakeTts(), llm=FakeLlm(), memory=FakeMemory(), context=ctx
     )
     assert app.context is ctx
+
+
+def test_model_switch_keeps_successful_history() -> None:
+    class SwitchingLlm:
+        def __init__(self) -> None:
+            self.calls = []
+
+        def complete(self, prompt, system=None, *, model, history):
+            self.calls.append((model, list(history), system))
+            if prompt == "fail":
+                raise RuntimeError("model unavailable")
+            return "Where next?"
+
+    import pytest
+
+    llm = SwitchingLlm()
+    app = ApplicationVoice(reset_db_engine_for_tests(), FakeTts(), llm, FakeMemory())
+    _, sid = app.start_session("u", "travel")
+    app.handle_turn(sid, "London", "qwen2.5:0.5b")
+    with pytest.raises(RuntimeError):
+        app.handle_turn(sid, "fail", "other")
+    app.handle_turn(sid, "Museum", "other")
+    assert llm.calls[-1][0] == "other"
+    assert llm.calls[-1][1] == [("London", "Where next?")]
+    assert "travel in London" in llm.calls[-1][2]

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+import os
 from typing import Any, Callable
 
 from sqlalchemy.orm import Session, sessionmaker
@@ -11,83 +13,105 @@ from english_learning_api.application.ytdlp_application import ApplicationYtdlp
 from english_learning_api.domain.voice import ContextWindow
 from english_learning_api.infra.audio.audio_store import AudioStore
 from english_learning_api.infra.ipa.ipa_g2p import g2p as _g2p
-from english_learning_api.infra.llm.llm_http import HttpLlm
+from english_learning_api.infra.llm.llm_langchain import LangChainLlm
 from english_learning_api.infra.memory.memory_sqlite import SqliteMemory
 from english_learning_api.infra.tts.tts_http import HttpTts
 from english_learning_api.shared.settings.load import load_settings
+from english_learning_api.shared.settings.settings import Settings
 
 
-def _session_factory(settings: dict[str, Any]) -> Callable[[], Session]:
+def _session_factory(settings: Settings) -> Callable[[Session], Session]:
     from english_learning_api.infra.db.db import get_session_factory
 
     return get_session_factory()
 
 
-def _voice_cfg(settings: dict[str, Any]) -> dict[str, Any]:
-    return settings.get("voice", {}) or {}
-
-
-def get_ytdlp_application(settings: dict[str, Any]) -> ApplicationYtdlp:
-    return ApplicationYtdlp(session_factory=_session_factory(settings))
-
-
-def get_translate_application(settings: dict[str, Any]) -> ApplicationTranslate:
-    return ApplicationTranslate(session_factory=_session_factory(settings))
-
-
-def get_voice_application(settings: dict[str, Any]) -> ApplicationVoice:
-    voice_cfg = _voice_cfg(settings)
-    llm_cfg = voice_cfg.get("llm", {}) or {}
-    tts_cfg = voice_cfg.get("tts", {}) or {}
-
-    llm = None
-    tts = None
+def _build_llm(settings: Settings) -> Any | None:
+    llm = settings.llm
+    if not llm.url:
+        return None
     try:
-        if llm_cfg.get("base_url"):
-            llm = HttpLlm(
-                base_url=llm_cfg.get("base_url", ""),
-                api_key=llm_cfg.get("api_key", "") or "",
-                model=llm_cfg.get("model", "") or "",
-            )
-        if tts_cfg.get("base_url"):
-            tts = HttpTts(
-                base_url=tts_cfg.get("base_url", ""),
-                api_key=tts_cfg.get("api_key", "") or "",
-                default_voice=tts_cfg.get("voice", "alloy") or "alloy",
-            )
+        return LangChainLlm(
+            base_url=llm.url,
+            api_key=llm.key or "",
+            model=llm.model or "",
+        )
     except Exception:  # pragma: no cover - defensive
-        llm = None
-        tts = None
+        return None
 
+
+def _build_tts(settings: Settings) -> Any | None:
+    tts = settings.tts
     try:
-        memory = SqliteMemory(_session_factory(settings))
-    except Exception:  # pragma: no cover - fallback
-        memory = None
+        if tts.url:
+            return HttpTts(
+                base_url=tts.url,
+                api_key=tts.key or "",
+                default_voice=tts.voice or "alloy",
+            )
+        # Prefer a local, free edge-tts synthesizer when no HTTP TTS endpoint
+        # is configured. Keeps the voice agent working in dev mode ($0).
+        from english_learning_api.infra.tts.edge_tts import EdgeTts
 
-    return ApplicationVoice(
-        session_factory=_session_factory(settings),
-        llm=llm,
-        tts=tts,
-        memory=memory,
-        context=ContextWindow,
-    )
+        return EdgeTts()
+    except Exception:  # pragma: no cover - defensive
+        return None
 
 
-def get_xray_application(settings: dict[str, Any]) -> ApplicationXray:
+def _build_memory(session_factory: Callable[[Session], Session]) -> Any | None:
     try:
-        memory = SqliteMemory(_session_factory(settings))
-    except Exception:  # pragma: no cover - fallback
-        memory = None
-    return ApplicationXray(
-        session_factory=_session_factory(settings),
-        g2p=_g2p,
-        memory=memory,
-    )
+        return SqliteMemory(session_factory)
+    except Exception:  # pragma: no cover - fallback when db unavailable
+        return None
 
 
-def get_audio_store(settings: dict[str, Any]) -> AudioStore:
-    voice_cfg = _voice_cfg(settings)
-    audio_cfg = voice_cfg.get("audio", {}) or {}
-    root = audio_cfg.get("root_dir", "./audio_store")
-    retention = audio_cfg.get("retention_days", 7)
-    return AudioStore(root_dir=root, retention_days=retention)
+@dataclass
+class AppContainer:
+    """Composition root: wires Settings into applications (constructor DI).
+
+    Dependencies flow top-down — nothing reads ``os.environ`` or global
+    state down here. ``load_settings()`` (a cached singleton) is the only
+    entry point that touches the environment.
+    """
+
+    settings: Settings = field(default_factory=load_settings)
+    session_factory: Callable[[Session], Session] | None = None
+
+    ytdlp_application: ApplicationYtdlp = field(init=False)
+    translate_application: ApplicationTranslate = field(init=False)
+    voice_application: ApplicationVoice = field(init=False)
+    xray_application: ApplicationXray = field(init=False)
+    audio_store: AudioStore = field(init=False)
+
+    def __post_init__(self) -> None:
+        factory = self.session_factory or _session_factory(self.settings)
+        self.session_factory = factory
+        memory = _build_memory(factory)
+        speech_url = os.environ.get("VOICE_SPEECH_URL")
+        if speech_url:
+            from english_learning_api.infra.tts.pocket_speech import PocketSpeech
+
+            speech = PocketSpeech(speech_url)
+        else:
+            speech = None
+        self.ytdlp_application = ApplicationYtdlp(session_factory=factory)
+        self.translate_application = ApplicationTranslate(session_factory=factory)
+        self.voice_application = ApplicationVoice(
+            session_factory=factory,
+            llm=_build_llm(self.settings),
+            tts=_build_tts(self.settings),
+            memory=memory,
+            context=ContextWindow,
+        )
+        self.voice_application.speech = speech
+        self.xray_application = ApplicationXray(
+            session_factory=factory,
+            g2p=_g2p,
+            memory=memory,
+        )
+        self.audio_store = AudioStore(root_dir="./audio_store", retention_days=7)
+
+
+def get_container(settings: Settings | None = None) -> AppContainer:
+    """Build the composition root (tests pass explicit Settings)."""
+    return AppContainer(settings=settings or load_settings())

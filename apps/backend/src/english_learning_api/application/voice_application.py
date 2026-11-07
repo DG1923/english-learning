@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from english_learning_api.domain.voice import MissionBriefing
 from english_learning_api.domain.voice import ServiceVoice, StructureResult
+from english_learning_api.domain.voice.audio_pipeline import ALLOWED_VOICE_MODELS
+from english_learning_api.domain.voice.service import build_session_ready
 
 # In-process registry so ApplicationXray can recover target phrases captured by
 # ApplicationVoice within the same process (best-effort; DB audio_manifest is
@@ -24,6 +26,11 @@ class _NullTts:
 class _EchoLlm:
     def complete(self, prompt: str, system: str | None = None) -> str:
         return prompt
+
+
+# Single fixed model allowlist, re-exported for the api layer (which must not
+# import domain directly). Product decision 2026-11-07: Qwen only, no switching.
+VOICE_MODELS: set[str] = set(ALLOWED_VOICE_MODELS)
 
 
 class _DictMemory:
@@ -60,6 +67,8 @@ class _SessionState:
     briefing: MissionBriefing
     user_texts: list[str] = field(default_factory=list)
     context: Any = None
+    last_audio: bytes | None = None
+    history: list[tuple[str, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -126,14 +135,35 @@ class ApplicationVoice:
         _SESSION_TARGETS[session_id] = tuple(briefing.target_phrases)
         return briefing, session_id
 
-    def handle_turn(self, session_id: str, user_text: str) -> tuple[str, Optional[str]]:
+    def handle_turn(self, session_id: str, user_text: str, model: str | None = None, speech: bool = False) -> tuple[str, Optional[str]]:
         state = self._sessions.get(session_id)
         if state is None:
             state = _SessionState(
                 user_id="", topic_id="", briefing=MissionBriefing(topic="", target_phrases=())
             )
             self._sessions[session_id] = state
-        reply_text = self.llm.complete(user_text)
+        # Build system prompt from Mission Briefing (target phrases + habit warning).
+        briefing = state.briefing
+        system_parts = ["You are an English conversation tutor. Reply in 1-2 short sentences, then ask one follow-up question."]
+        if briefing.target_phrases:
+            system_parts.append("Target phrases to use: " + ", ".join(briefing.target_phrases) + ".")
+        if briefing.habit_focus:
+            system_parts.append("Watch out for: " + briefing.habit_focus + ".")
+        system_prompt = " ".join(system_parts)
+
+        if model is not None:
+            if isinstance(self.llm, _EchoLlm):
+                raise RuntimeError("Voice model server is not configured")
+            system_prompt = (
+                "You are an English tutor helping a learner talk about travel in London. "
+                "Use simple English and respond to their meaning. Give a brief correction "
+                "when helpful without changing their meaning, then ask one short question. "
+                "If their words are unclear, ask for clarification. Do not claim to detect "
+                "pronunciation errors from text."
+            )
+            reply_text = self.llm.complete(str(user_text or ""), system=system_prompt, model=model, history=state.history)
+        else:
+            reply_text = self.llm.complete(str(user_text or ""), system=system_prompt)
         state.user_texts.append(user_text)
         result: StructureResult = ServiceVoice(memory=self.memory).enforce_structure(
             user_text
@@ -164,7 +194,21 @@ class ApplicationVoice:
                     ctx.add_assistant(reply_text)
             except Exception:
                 pass
+        # TTS: synthesize reply audio (best-effort; never blocks the turn).
+        if speech:
+            state.last_audio = self.speech.synthesize(reply_text)
+        else:
+            try:
+                state.last_audio = self.tts.synthesize(reply_text) if self.tts is not None else b""
+            except Exception:
+                state.last_audio = None
+        if model is not None:
+            state.history.append((user_text, reply_text))
         return reply_text, result.follow_up
+
+    def get_last_audio(self, session_id: str) -> bytes | None:
+        state = self._sessions.get(session_id)
+        return getattr(state, "last_audio", None) if state is not None else None
 
     def end_session(self, session_id: str) -> None:
         state = self._sessions.get(session_id)

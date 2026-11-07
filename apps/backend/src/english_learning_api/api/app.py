@@ -10,13 +10,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from english_learning_api.api.helpers.exception_handler import register_exception_handlers
 from english_learning_api.api.routers.v1 import (
     health_router,
+    livekit_router,
     transcripts_router,
     translate_router,
     voice_router,
     xray_router,
 )
 from english_learning_api.infra.audio.retention_job import purge_expired_audio
-from english_learning_api.infra.db import get_session_factory, init_db_schema
+from english_learning_api.infra.db import init_db_schema
+from english_learning_api.shared.dependencies import get_container
 from english_learning_api.shared.settings.load import load_settings
 
 
@@ -28,22 +30,14 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     init_db_schema()
     settings = load_settings()
-    factory = get_session_factory()
-
-    from english_learning_api.shared.dependencies import (
-        get_audio_store,
-        get_translate_application,
-        get_voice_application,
-        get_xray_application,
-        get_ytdlp_application,
-    )
+    container = get_container(settings)
 
     app = FastAPI(title="english-learning-api", lifespan=lifespan)
-    app.state.application_ytdlp = get_ytdlp_application(settings)
-    app.state.application_translate = get_translate_application(settings)
-    app.state.application_voice = get_voice_application(settings)
-    app.state.application_xray = get_xray_application(settings)
-    app.state.audio_store = get_audio_store(settings)
+    app.state.application_ytdlp = container.ytdlp_application
+    app.state.application_translate = container.translate_application
+    app.state.application_voice = container.voice_application
+    app.state.application_xray = container.xray_application
+    app.state.audio_store = container.audio_store
     purge_expired_audio(app.state.audio_store.root_dir, app.state.audio_store.retention_days)
     app.state.active_session_id = None
     app.state.session_guard = threading.Lock()
@@ -57,6 +51,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(health_router.router)
+    app.include_router(livekit_router.router)
     app.include_router(transcripts_router.router)
     app.include_router(translate_router.router)
     app.include_router(voice_router.router)

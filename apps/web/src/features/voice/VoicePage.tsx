@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
-  createTurnRecorder,
   isSpeechRecognitionSupported,
   shouldDropFinalTranscript,
   startRecognition,
 } from "@/lib/speech/webSpeech"
-import { startVoiceSession, endVoiceSession, fetchScorecard, fetchLivekitToken } from "./api"
+import { startVoiceSession, endVoiceSession, beaconEndVoiceSession, fetchScorecard, fetchLivekitToken } from "./api"
 import { MissionBriefing } from "./MissionBriefing"
 import { XRayScorecard } from "./XRayScorecard"
 
-// LiveKit is the default transport; VITE_VOICE_TRANSPORT=ws keeps the legacy path.
+// The server WebSocket path supports the demo's per-turn model selector.
 const isLivekitTransport = () => (import.meta as any).env?.VITE_VOICE_TRANSPORT !== "ws"
 
 // R1: drop final transcripts heard while the agent is speaking (+ grace after it stops).
 const AGENT_SPEAK_GRACE_MS = 300
 const STT_RESTART_MS = 100
+const LIVEKIT_TURN_TIMEOUT_MS = 15_000
 
 type Turn = {
   userText: string
@@ -71,19 +71,20 @@ export function VoicePage(props: any = {}) {
     props?.followUp ?? props?.follow_up ?? props?.followup ?? props?.followupText ?? null,
   )
   const [listening, setListening] = useState(false)
-  const [startingRecording, setStartingRecording] = useState(false)
   const [scorecard, setScorecard] = useState<any>(
     props?.scorecard ?? props?.data?.scorecard ?? props?.result ?? props?.xray ?? null,
   )
   const [audioUrl, setAudioUrl] = useState<string | null>(null)
   const [livekitStatus, setLivekitStatus] = useState<string | null>(null)
-  const [micError, setMicError] = useState<string | null>(null)
   const [sttError, setSttError] = useState<string | null>(null)
   const [agentSpeaking, setAgentSpeaking] = useState(false)
+  const [micMuted, setMicMuted] = useState(false)
   const [model, setModel] = useState("qwen2.5:0.5b")
+  const [confirmedModel, setConfirmedModel] = useState<string | null>(null)
   const [turnPending, setTurnPending] = useState(false)
 
   const socketRef = useRef<any>(null)
+  const sendViaWsRef = useRef<(text: string) => void>(() => {})
   const turnPendingRef = useRef(false)
   const modelRef = useRef(model)
   const roomRef = useRef<any>(null)
@@ -94,8 +95,9 @@ export function VoicePage(props: any = {}) {
   const agentSpeakingRef = useRef(false)
   const agentSpeakingUntilRef = useRef<number>(0)
   const agentSpeechEndTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const streamRef = useRef<any>(null)
-  const recorderRef = useRef<any>(null)
+  const turnTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const turnIdRef = useRef(0)
+  const sessionIdRef = useRef(session?.sessionId ?? "")
 
   const cancelRecognitionRestart = useCallback(() => {
     if (recognitionRestartRef.current !== null) {
@@ -111,6 +113,13 @@ export function VoicePage(props: any = {}) {
       startRecognitionRef.current()
     }, delay)
   }, [cancelRecognitionRestart])
+
+  const clearLivekitTurnTimeout = useCallback(() => {
+    if (turnTimeoutRef.current !== null) {
+      clearTimeout(turnTimeoutRef.current)
+      turnTimeoutRef.current = null
+    }
+  }, [])
 
   const suspendRecognition = useCallback(() => {
     cancelRecognitionRestart()
@@ -129,7 +138,6 @@ export function VoicePage(props: any = {}) {
       agentSpeakingRef.current = true
       agentSpeakingUntilRef.current = Infinity
       setAgentSpeaking(true)
-      suspendRecognition()
       return
     }
     if (!agentSpeakingRef.current && agentSpeakingUntilRef.current === 0) return
@@ -140,11 +148,12 @@ export function VoicePage(props: any = {}) {
       agentSpeechEndTimerRef.current = null
       agentSpeakingUntilRef.current = 0
       setAgentSpeaking(false)
+      clearLivekitTurnTimeout()
       turnPendingRef.current = false
       setTurnPending(false)
       if (recognitionEnabledRef.current) scheduleRecognitionRestart(0)
     }, AGENT_SPEAK_GRACE_MS)
-  }, [scheduleRecognitionRestart, suspendRecognition])
+  }, [clearLivekitTurnTimeout, scheduleRecognitionRestart, suspendRecognition])
 
   const handleLivekitFinal = useCallback((text: string) => {
     const transcript = text.trim()
@@ -154,8 +163,10 @@ export function VoicePage(props: any = {}) {
       shouldDropFinalTranscript(agentSpeakingRef.current, agentSpeakingUntilRef.current)
     ) return
     const room = roomRef.current
-    if (!room?.localParticipant?.publishData) return
+    if (!room?.localParticipant?.sendText && !sessionIdRef.current) return
 
+    clearLivekitTurnTimeout()
+    const turnId = ++turnIdRef.current
     turnPendingRef.current = true
     setTurnPending(true)
     setError(null)
@@ -163,26 +174,42 @@ export function VoicePage(props: any = {}) {
     setFollowUp(null)
     suspendRecognition()
 
+    turnTimeoutRef.current = setTimeout(() => {
+      turnTimeoutRef.current = null
+      if (
+        !turnPendingRef.current ||
+        turnIdRef.current !== turnId ||
+        roomRef.current !== room
+      ) return
+      turnPendingRef.current = false
+      setTurnPending(false)
+      setError("Coach did not respond. Please try again.")
+      if (recognitionEnabledRef.current) scheduleRecognitionRestart(0)
+    }, LIVEKIT_TURN_TIMEOUT_MS)
+
     const failed = () => {
+      if (!turnPendingRef.current || turnIdRef.current !== turnId) return
+      clearLivekitTurnTimeout()
       turnPendingRef.current = false
       setTurnPending(false)
       setError("Could not send voice turn")
       if (recognitionEnabledRef.current) scheduleRecognitionRestart(0)
     }
     try {
-      // The LK agent consumes raw UTF-8 transcript text, not a JSON envelope.
-      const payload = new TextEncoder().encode(transcript)
-      void room.localParticipant.publishData(payload, { reliable: true }).catch(failed)
+      if (room?.localParticipant?.sendText) {
+        void room.localParticipant.sendText(transcript, { topic: "lk.chat" }).catch(failed)
+      } else {
+        sendViaWsRef.current(transcript)
+      }
     } catch {
       failed()
     }
-  }, [scheduleRecognitionRestart, suspendRecognition])
+  }, [clearLivekitTurnTimeout, scheduleRecognitionRestart, suspendRecognition])
 
   const startLivekitRecognition = useCallback(() => {
     if (
       !recognitionEnabledRef.current ||
       recognitionRef.current ||
-      !roomRef.current ||
       turnPendingRef.current ||
       shouldDropFinalTranscript(agentSpeakingRef.current, agentSpeakingUntilRef.current)
     ) return
@@ -231,13 +258,56 @@ export function VoicePage(props: any = {}) {
   const connectLivekit = useCallback(
     async (sessionId: string) => {
       setLivekitStatus("connecting")
-      setMicError(null)
       setSttError(null)
       let room: any = null
       try {
         const { token, url } = await fetchLivekitToken(sessionId, userId)
         const { Room } = await import("livekit-client")
         room = new Room()
+        const publishSelectedModel = () => {
+          void room.localParticipant.publishData(
+            new TextEncoder().encode(JSON.stringify({ type: "model_select", model: modelRef.current })),
+            { reliable: true },
+          ).catch(() => setError("Could not switch tutor model"))
+        }
+        room.on("participantConnected", publishSelectedModel)
+        room.on("dataReceived", (payload: Uint8Array, participant: any) => {
+          if (roomRef.current !== room || !participant) return
+          try {
+            const message = JSON.parse(new TextDecoder().decode(payload))
+            // Server ack for the fixed tutor model: `model_confirmed` (current)
+            // or legacy `model_selected`. Anything else is never applied.
+            if (
+              (message.type === "model_selected" || message.type === "model_confirmed") &&
+              typeof message.model === "string"
+            ) {
+              modelRef.current = message.model
+              setModel(message.model)
+              setConfirmedModel(message.model)
+            }
+          } catch {
+            // Ignore non-JSON app data packets.
+          }
+        })
+        room.registerTextStreamHandler("lk.transcription", async (reader: any, sender: any) => {
+          if (roomRef.current !== room) return
+          try {
+            const text = (await reader.readAll()).trim()
+            if (reader.info?.attributes?.["lk.transcription_final"] === "false") return
+            if (!text) return
+            const isUser = sender.identity === room.localParticipant.identity
+            setTurns((prev) => {
+              if (isUser) return [...prev, { userText: text, reply: "", followUp: null, audioBlob: null }]
+              const next = [...prev]
+              const last = next[next.length - 1]
+              if (last && !last.reply) next[next.length - 1] = { ...last, reply: text }
+              else next.push({ userText: "", reply: text, followUp: null, audioBlob: null })
+              return next
+            })
+          } catch (e) {
+            console.warn("[livekit] transcription stream failed", e)
+          }
+        })
         room.on("trackSubscribed", (track: any) => {
           if (roomRef.current !== room || track.kind !== "audio") return
           try {
@@ -264,7 +334,6 @@ export function VoicePage(props: any = {}) {
         room.on("disconnected", () => {
           if (roomRef.current !== room) return
           roomRef.current = null
-          recognitionEnabledRef.current = false
           suspendRecognition()
           turnPendingRef.current = false
           setTurnPending(false)
@@ -276,24 +345,21 @@ export function VoicePage(props: any = {}) {
           }
           setAgentSpeaking(false)
           setLivekitStatus("disconnected")
+          if (recognitionEnabledRef.current) scheduleRecognitionRestart(0)
         })
         roomRef.current = room
         await room.connect(url, token)
-        setLivekitStatus("connected")
+        // AUD-01: publish the real microphone track. Without this the server
+        // never receives audio and full duplex is impossible.
         try {
-          await room.localParticipant.setMicrophoneEnabled(true, {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          })
-          setMicError(null)
-          recognitionEnabledRef.current = true
-          startRecognitionRef.current()
-        } catch (e: unknown) {
-          const msg = e instanceof Error ? e.message : "mic unavailable"
-          console.warn("[livekit] setMicrophoneEnabled failed", msg)
-          setMicError(msg)
+          await room.localParticipant.setMicrophoneEnabled(true)
+        } catch (e) {
+          console.warn("[livekit] microphone publish failed", e)
+          setError("Could not publish microphone. Check permission and try again.")
         }
+        setLivekitStatus("connected")
+        if (room.remoteParticipants.size > 0) publishSelectedModel()
+        setMicMuted(false)
       } catch (e: unknown) {
         recognitionEnabledRef.current = false
         suspendRecognition()
@@ -308,8 +374,23 @@ export function VoicePage(props: any = {}) {
         setLivekitStatus(`error: ${msg}`)
       }
     },
-    [userId, markAgentSpeaking, suspendRecognition],
+    [userId, markAgentSpeaking, scheduleRecognitionRestart, suspendRecognition],
   )
+
+  const toggleMicrophone = useCallback(() => {
+    const muted = !micMuted
+    setMicMuted(muted)
+    recognitionEnabledRef.current = !muted
+    // Keep the published mic track in sync with the mute control (AUD-05):
+    // muted must stop actual inbound audio, not just local recognition.
+    try {
+      void roomRef.current?.localParticipant?.setMicrophoneEnabled?.(!muted)
+    } catch {
+      // Recognition gating below still applies; track state reconciles on rejoin.
+    }
+    if (muted) suspendRecognition()
+    else startRecognitionRef.current()
+  }, [micMuted, suspendRecognition])
 
   const handleWsMessage = useCallback((event: any) => {
     try {
@@ -318,6 +399,7 @@ export function VoicePage(props: any = {}) {
         turnPendingRef.current = false
         setTurnPending(false)
         setError(String(data.error))
+        if (recognitionEnabledRef.current) scheduleRecognitionRestart(0)
         return
       }
       if (data?.reply == null && data?.reply_text == null) return
@@ -340,14 +422,19 @@ export function VoicePage(props: any = {}) {
         audio.onplaying = () => markAgentSpeaking(true)
         audio.onended = () => markAgentSpeaking(false)
         audio.onerror = () => markAgentSpeaking(false)
-        void audio.play().catch(() => setError("Could not play coach audio"))
+        void audio.play().catch(() => {
+          setError("Could not play coach audio")
+          scheduleRecognitionRestart(0)
+        })
+      } else if (recognitionEnabledRef.current) {
+        scheduleRecognitionRestart(0)
       }
     } catch {
       turnPendingRef.current = false
       setTurnPending(false)
       setError("Invalid response from voice server")
     }
-  }, [markAgentSpeaking])
+  }, [markAgentSpeaking, scheduleRecognitionRestart])
 
   const startSession = useCallback(async () => {
     setError(null)
@@ -359,13 +446,16 @@ export function VoicePage(props: any = {}) {
       const result: any = await startVoiceSession({ user_id: userId, topic_id: topicId })
       const sessionId = result?.session_id ?? result?.sessionId
       const briefing = result?.briefing ?? result
+      sessionIdRef.current = sessionId
       setSession({ sessionId, briefing })
 
       if (isLivekitTransport()) {
         // Token mint and room join stay invisible; room name is the session id.
-        // Agent audio arrives on a subscribed track; WS turns stay off.
+        // Agent audio arrives on a subscribed track.
         await connectLivekit(sessionId)
       }
+      recognitionEnabledRef.current = true
+      startRecognitionRef.current()
       setStatus("ready")
 
     } catch (e: unknown) {
@@ -375,8 +465,8 @@ export function VoicePage(props: any = {}) {
   }, [userId, topicId, connectLivekit])
 
   const sendViaWs = useCallback(
-    (audio: string) => {
-      const sid = session?.sessionId
+    (text: string) => {
+      const sid = sessionIdRef.current
       if (isLivekitTransport() && roomRef.current) {
         turnPendingRef.current = false
         setTurnPending(false)
@@ -392,20 +482,19 @@ export function VoicePage(props: any = {}) {
       const ws = socketRef.current
       if (ws && ws.readyState === 1) {
         try {
-          ws.send(JSON.stringify({ audio, model: modelRef.current }))
+          ws.send(JSON.stringify({ text, model: modelRef.current }))
           return
         } catch {
           // fall through to re-open
         }
       }
-      // Lazy legacy socket after a LiveKit join/disconnect failure.
-      // Backend accepts only the active session.
+      // Browser recognition sends text over the fallback socket when LiveKit is unavailable.
       try {
         const sock = new WebSocket(`/api/voice/sessions/${encodeURIComponent(sid)}`)
         sock.onmessage = handleWsMessage
         sock.onopen = () => {
           try {
-            sock.send(JSON.stringify({ audio, model: modelRef.current }))
+            sock.send(JSON.stringify({ text, model: modelRef.current }))
           } catch {
             turnPendingRef.current = false
             setTurnPending(false)
@@ -431,56 +520,12 @@ export function VoicePage(props: any = {}) {
         setError("Could not connect to voice server")
       }
     },
-    [session, handleWsMessage],
+    [handleWsMessage],
   )
 
-  const toggleListening = useCallback(async () => {
-    if (listening) {
-      setListening(false)
-      turnPendingRef.current = true
-      setTurnPending(true)
-      setError(null)
-      try {
-        const blob = await recorderRef.current.stop()
-        recorderRef.current = null
-        streamRef.current?.getTracks().forEach((track: MediaStreamTrack) => track.stop())
-        streamRef.current = null
-        const audio = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader()
-          reader.onload = () => resolve(String(reader.result).split(",")[1])
-          reader.onerror = () => reject(reader.error)
-          reader.readAsDataURL(blob)
-        })
-        setTurns((prev) => [...prev, { userText: "", reply: "", followUp: null, audioBlob: blob }])
-        setFollowUp(null)
-        sendViaWs(audio)
-      } catch {
-        turnPendingRef.current = false
-        setTurnPending(false)
-        setError("Could not record voice turn")
-      }
-      return
-    }
-    setStartingRecording(true)
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      })
-      streamRef.current = stream
-      const recorder = createTurnRecorder(stream)
-      if (!recorder) throw new Error("Audio recording is unavailable in this browser")
-      recorder.start()
-      recorderRef.current = recorder
-      setSttError(null)
-      setListening(true)
-    } catch (e: unknown) {
-      streamRef.current?.getTracks().forEach((track: MediaStreamTrack) => track.stop())
-      streamRef.current = null
-      setSttError(e instanceof Error ? e.message : "Microphone unavailable")
-    } finally {
-      setStartingRecording(false)
-    }
-  }, [listening, sendViaWs])
+  useEffect(() => {
+    sendViaWsRef.current = sendViaWs
+  }, [sendViaWs])
 
   const endSession = useCallback(async () => {
     const sid = session?.sessionId
@@ -518,28 +563,12 @@ export function VoicePage(props: any = {}) {
       }
       document.getElementById("livekit-agent-audio")?.replaceChildren()
       setLivekitStatus(null)
-      setMicError(null)
       setSttError(null)
       setAgentSpeaking(false)
       setListening(false)
-      if (recorderRef.current) {
-        try {
-          await recorderRef.current.stop()
-        } catch {
-          // ignore
-        }
-        recorderRef.current = null
-      }
-      if (streamRef.current) {
-        try {
-          streamRef.current.getTracks?.().forEach((t: any) => t.stop())
-        } catch {
-          // ignore
-        }
-        streamRef.current = null
-      }
 
       await endVoiceSession(sid)
+      sessionIdRef.current = ""
       const sc = await fetchScorecard(sid)
       setScorecard(sc)
       setStatus("ended")
@@ -568,7 +597,13 @@ export function VoicePage(props: any = {}) {
   }, [audioUrl])
 
   useEffect(() => {
+    const endOnPageHide = () => {
+      if (sessionIdRef.current) beaconEndVoiceSession(sessionIdRef.current)
+    }
+    window.addEventListener("pagehide", endOnPageHide)
     return () => {
+      window.removeEventListener("pagehide", endOnPageHide)
+      endOnPageHide()
       recognitionEnabledRef.current = false
       recognitionRef.current?.abort()
       recognitionRef.current = null
@@ -576,21 +611,18 @@ export function VoicePage(props: any = {}) {
       if (agentSpeechEndTimerRef.current !== null) clearTimeout(agentSpeechEndTimerRef.current)
       if (socketRef.current) try { socketRef.current.close() } catch {}
       if (roomRef.current) try { void roomRef.current.disconnect() } catch {}
-      streamRef.current?.getTracks().forEach((track: MediaStreamTrack) => track.stop())
       if (audioUrl) try { URL.revokeObjectURL(audioUrl) } catch {}
     }
   }, [])
 
   const livekitConnected = livekitStatus === "connected"
-  const supported = livekitConnected
-    ? isSpeechRecognitionSupported()
-    : typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined"
-  const turnBusy = turnPending || listening || startingRecording || agentSpeaking
-  const modelName = model === "qwen2.5:0.5b" ? "Qwen 2.5 · 0.5B" : "LFM 2.5 · 350M"
-  const voiceStatus = startingRecording
-    ? "Waiting for microphone permission…"
-    : agentSpeaking
-      ? "Tutor is speaking · Microphone off"
+  const supported = isSpeechRecognitionSupported()
+  // Single fixed tutor model (product decision 2026-11-07): no switching UI.
+  // Runtime backend (llama.cpp) is declared in the server pipeline contract,
+  // not probed from the browser — this label claims nothing about liveness.
+  const modelName = "Qwen 2.5 · 0.5B"
+  const voiceStatus = agentSpeaking
+    ? "Tutor is speaking · You can interrupt"
       : turnPending
         ? "Coach is preparing a reply…"
         : listening
@@ -606,11 +638,11 @@ export function VoicePage(props: any = {}) {
           <p className="text-sm text-muted-foreground">A focused conversation, one question at a time.</p>
         </div>
         {status === "ready" ? (
-          <Button variant="outline" className="min-h-11" onClick={() => void endSession()} disabled={startingRecording}>End session</Button>
+          <Button variant="outline" className="min-h-11" onClick={() => void endSession()}>End session</Button>
         ) : null}
       </header>
 
-      <section aria-label="Lesson topic" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/60 px-5 py-4">
+      <section aria-label="Lesson topic" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-5 py-4">
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
           <h2 className="font-medium">{topicId === "travel" ? "Travel in London" : topicId}</h2>
           <p className="text-sm text-muted-foreground">Practice a short conversation about your trip.</p>
@@ -619,24 +651,15 @@ export function VoicePage(props: any = {}) {
       </section>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <label htmlFor="voice-model" className="text-sm font-medium">Coach model</label>
-        <select
-          id="voice-model"
-          value={model}
-          disabled={livekitConnected || turnBusy || status === "starting" || status === "ending"}
-          onChange={(e) => { modelRef.current = e.target.value; setModel(e.target.value) }}
-          aria-describedby="voice-model-help"
-          className="min-h-11 w-full rounded-md border border-input bg-muted/60 px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-auto"
-        >
-          <option value="qwen2.5:0.5b">Qwen 2.5 · 0.5B</option>
-          <option value="hf.co/LiquidAI/LFM2.5-350M-GGUF:Q4_K_M">LFM 2.5 · 350M</option>
-        </select>
+        <p className="text-sm">
+          <span className="font-medium">Coach model:</span> {modelName} <span className="text-muted-foreground">(fixed)</span>
+        </p>
         <p id="voice-model-help" className="text-xs text-muted-foreground">
           {livekitConnected
-            ? "The LiveKit coach uses the server-selected model."
-            : turnBusy
-              ? "Finish this turn to change models."
-              : `${modelName} selected · Applies to your next turn.`}
+            ? confirmedModel === model
+              ? "Server confirmed the tutor model."
+              : "Confirming tutor model on server…"
+            : "Fixed tutor model · applies to every turn."}
         </p>
       </div>
 
@@ -652,7 +675,7 @@ export function VoicePage(props: any = {}) {
                 <p className="text-lg font-medium">What would you like to visit in London?</p>
                 <p className="text-sm leading-relaxed text-muted-foreground">
                   {status === "ready"
-                    ? "Record a short answer, then send it to your tutor. Your conversation will appear here."
+                    ? "Speak when you are ready. Your tutor listens and replies automatically."
                     : "Start a lesson to practice speaking. You can change your coach model between turns."}
                 </p>
               </div>
@@ -676,7 +699,7 @@ export function VoicePage(props: any = {}) {
                         </div>
                       ) : null}
                       {reply ? (
-                        <div className="space-y-1 border-l-2 border-primary/20 pl-4">
+                        <div className="space-y-1 border-l-2 border-border pl-4">
                           <p className="text-xs font-medium text-muted-foreground">Tutor</p>
                           <p className="whitespace-pre-wrap break-words text-base leading-relaxed">{reply}</p>
                         </div>
@@ -695,28 +718,24 @@ export function VoicePage(props: any = {}) {
             {audioUrl ? <audio id="voice-replay-audio" src={audioUrl} controls className="mt-4 w-full" /> : null}
           </div>
 
-          <div className="space-y-4 border-t bg-muted/60 p-5 sm:p-6">
+          <div className="space-y-4 border-t bg-muted p-5 sm:p-6">
             {status === "ready" ? (
               <>
                 <p className="text-sm font-medium" role="status" aria-live="polite">{voiceStatus}</p>
                 {followUp ? <p className="text-base font-medium" data-testid="follow-up">{followUp}</p> : null}
-                {livekitConnected ? (
-                  <p className="text-xs leading-relaxed text-muted-foreground">Speak naturally. Your answer is sent automatically.</p>
-                ) : (
-                  <div className="flex flex-wrap items-center gap-3">
-                    <Button className="min-h-11" onClick={() => void toggleListening()} disabled={!supported || turnPending || startingRecording || agentSpeaking}>
-                      {startingRecording ? "Allow microphone…" : listening ? "Send recording" : "Start recording"}
-                    </Button>
-                    <p className="text-xs leading-relaxed text-muted-foreground">
-                      {listening ? "Speak naturally. Send your recording when you finish." : "Record an answer and hear your tutor's reply."}
-                    </p>
-                  </div>
-                )}
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button variant="outline" className="min-h-11" onClick={toggleMicrophone} disabled={!supported}>
+                    {micMuted ? "Unmute microphone" : "Mute microphone"}
+                  </Button>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {listening ? "Speak naturally; the tutor responds when you finish." : "Speech input is paused."}
+                  </p>
+                </div>
                 {sttError ? <p className="text-sm text-destructive" data-testid="stt-error" role="alert">Voice input: {sttError}</p> : null}
-                {!livekitConnected && !supported ? <p className="text-sm text-muted-foreground">Audio recording is not supported in this browser.</p> : null}
-                {isLivekitTransport() && (livekitStatus || micError) ? (
+                {!supported ? <p className="text-sm text-muted-foreground">Browser speech recognition is not supported here. Try Chrome or Edge.</p> : null}
+                {isLivekitTransport() && livekitStatus ? (
                   <p className="text-sm text-muted-foreground" data-testid="livekit-status">
-                    LiveKit: {livekitStatus ?? "connecting…"}{micError ? ` · mic: ${micError}` : ""}{agentSpeaking ? " · AI speaking" : ""}
+                    LiveKit: {livekitStatus}{agentSpeaking ? " · AI speaking" : ""}
                   </p>
                 ) : null}
               </>

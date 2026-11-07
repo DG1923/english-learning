@@ -68,6 +68,51 @@ def test_websocket_turn() -> None:
     client.post(f"/voice/sessions/{sid}/end")
 
 
+def test_websocket_rejects_unknown_model() -> None:
+    reset_db_engine_for_tests()
+    client = TestClient(create_app())
+    sid = client.post("/voice/sessions", json={}).json()["session_id"]
+    with client.websocket_connect(f"/voice/sessions/{sid}") as ws:
+        ws.receive_json()
+        ws.send_json({"text": "Hi", "model": "unapproved"})
+        assert ws.receive_json()["error"] == "Unsupported voice model"
+    client.post(f"/voice/sessions/{sid}/end")
+
+
+def test_websocket_audio_uses_speech_service() -> None:
+    import base64
+
+    class Speech:
+        def transcribe(self, audio):
+            assert audio == b"recording"
+            return "London"
+
+        def synthesize(self, text):
+            return b"wav"
+
+    class Llm:
+        def complete(self, prompt, system=None, *, model, history):
+            assert prompt == "London"
+            assert model == "qwen2.5:0.5b"
+            return "Where in London?"
+
+    reset_db_engine_for_tests()
+    app = create_app()
+    app.state.application_voice.speech = Speech()
+    app.state.application_voice.llm = Llm()
+    client = TestClient(app)
+    sid = client.post("/voice/sessions", json={}).json()["session_id"]
+    with client.websocket_connect(f"/voice/sessions/{sid}") as ws:
+        ws.receive_json()
+        ws.send_json({"audio": base64.b64encode(b"recording").decode(), "model": "qwen2.5:0.5b"})
+        result = ws.receive_json()
+        assert result["transcript"] == "London"
+        assert result["reply"] == "Where in London?"
+        assert result["audio_mime"] == "audio/wav"
+        assert base64.b64decode(result["audio"]) == b"wav"
+    client.post(f"/voice/sessions/{sid}/end")
+
+
 def test_ws_join_guard_rejects_stray_session() -> None:
     reset_db_engine_for_tests()
     client = TestClient(create_app())
