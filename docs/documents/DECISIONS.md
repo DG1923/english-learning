@@ -258,3 +258,11 @@
 - **OWNER AUTHORIZED:** plan phase breakdown through architecture and commit **planning / documentation changes** to `feature/livekit-web-integration`; remove positively identified obsolete designs. No production implementation, merge, deployment or release authorization.
 - **Explicit non-approvals:** Gate T acceptance, Gate R compatibility, Gate P execution readiness, architecture ADR, production implementation and release are **NOT APPROVED**. Review draft approval does not silently close outstanding 14 open product/technical decisions.
 - Repository-side synchronized entrypoint: `docs/voice-coach/README.md`. It is a planning summary; where this repository record differs from the owner Blueprint, reconcile rather than assume this record supersedes it.
+
+## 2026-11-07 — Owner approval to proceed with Gate T preparation
+
+- **Exact owner response:** “Approve”, in response to the project summary recommending **Gate T — Acceptance Contract** as the next step.
+- **Scope of approval:** proceed with drafting/reconciling Gate T acceptance scenarios, independent PASS/FAIL oracles, real-device evidence protocol, latency, scoring and privacy requirements, based on the latest Voice Coach Blueprint.
+- **Not approved:** Gate T PASS/freeze, any unselected numerical threshold, Gate R PASS, Gate P PASS, final Architecture ADR, product implementation, merge or release.
+- **Gate 50:** OS/browser/four device matrix scope remains approved, but full acceptance/physical evidence remains PENDING.
+- **Operating constraint:** prepare owner-reviewable documents and preserve all unresolved decisions as OPEN/PENDING; do not infer new product decisions.
