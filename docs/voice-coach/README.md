@@ -52,3 +52,7 @@ Owner confirmed the selected LiveKit + Ollama + Edge TTS stack was chosen **afte
 ## STT research disposition
 
 [STT streaming, single-source turn authority, throughput and fault recovery ADR draft](STT-STREAMING-RESILIENCE-RESEARCH.ADR-DRAFT.md) documents researched options. **Server-streaming STT is recommended but not approved as a replacement for previously selected Chrome browser STT**; no STT provider has been selected. Source review is not a compatibility or performance PASS.
+
+## Latest STT direction — browser-first, swappable
+
+User prefers **Chrome Web Speech STT as initial provider** to avoid a local STT model on the ~4 GiB server and explicitly requires a provider interface for possible future model STT. See [ADR-STT-002 browser-first pluggable STT](STT-BROWSER-FIRST-PLUGGABLE-ADR.DRAFT.md). This supersedes the earlier immediate server-STT recommendation, not the research evidence. **Edge TTS output selection is unchanged**. No implementation, full architecture approval or acceptance PASS is implied.
