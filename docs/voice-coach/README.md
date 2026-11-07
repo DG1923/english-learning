@@ -40,3 +40,7 @@
 ## Gate T decision review (2026-11-07)
 
 [Gate T open decisions and candidate test thresholds](GATE-T-OPEN-DECISIONS.PROPOSED.md) are now drafted for owner review. **Owner approved the explicitly written v0.2 options** (50×4 test attempts, 2 network categories, threshold candidates, rubric vectors, defaults and deletion SLA). All expressly OPEN methodology/operational details remain blocking. Gate T stays DRAFT/PENDING; no physical tests were run. Consult the newest entries in `docs/documents/DECISIONS.md` and the owner-approved amendment in `ACCEPTANCE-CONTRACT.DRAFT.md`.
+
+## Next authorized stage — 2026-11-07
+
+Owner approved **continuation** of Gate T blocker resolution and preparatory Gate R research / isolated spikes. See [Gate T Closure & Gate R Readiness](GATE-T-CLOSURE-AND-GATE-R-READINESS.DRAFT.md). This does **not** close outstanding acceptance decisions, PASS Gate T/R, approve final Architecture or authorize production code. The latest Decision Log records the exact scope.
