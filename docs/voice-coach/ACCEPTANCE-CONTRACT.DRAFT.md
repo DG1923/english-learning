@@ -76,7 +76,7 @@
 | Gate | Status |
 |---|---|
 | Authorization to prepare Gate T draft | **APPROVED** (owner 2026-11-07) |
-| Contract content/oracles/numeric thresholds | **PENDING REVIEW** |
+| Contract content/oracles/numeric thresholds | **v0.2 explicit values APPROVED; remaining OPEN/PENDING** |
 | G50 product matrix scope | **APPROVED** |
 | G50 complete acceptance + physical outcome | **PENDING / NOT RUN** |
 | Gate T | **NOT APPROVED** |
@@ -93,6 +93,25 @@
 
 **Prohibited inference:** this review does not mean any mock or physical test ran, does not verify LiveKit/Ollama/Edge TTS integration, does not approve Architecture, and does not authorize production implementation.
 
-## Gate T v0.2 follow-up proposals (NOT APPROVED)
+## Gate T v0.2 follow-up proposals (HISTORICAL SNAPSHOT — see owner-approved amendment below)
 
 The owner-reviewed Draft v0.1 remains the baseline. See [GATE-T-OPEN-DECISIONS.PROPOSED.md](GATE-T-OPEN-DECISIONS.PROPOSED.md) for ten independently reviewable questions, network and 200-turn latency denominators, proposed barge-in/echo/recovery thresholds, timer precedence, rubric weights and privacy deletion SLA. All new quantitative suggestions are **PROPOSED ONLY**, not fixed acceptance standards. `GATE_T_PENDING` and `REAL_DEVICE_NOT_RUN` remain unchanged.
+
+## Gate T v0.2 owner-approved acceptance parameters — authoritative amendment (2026-11-07)
+
+**Owner command:** selected Option B, approving the explicit proposals in [Gate T Decision Pack v0.2](GATE-T-OPEN-DECISIONS.PROPOSED.md) **without closing OPEN items**. This section supersedes earlier statements in this file that listed all v0.2 values as merely proposed or pending owner. This is an approval of **specific acceptance values**, **not** acceptance-contract completion or test PASS.
+
+| ID | OWNER-APPROVED v0.2 acceptance content | Remaining OPEN / blocker |
+|---|---|---|
+| T-01 | 200 physical learner-turn attempts; 50 per G50-W1/W2/W3/W4; retain failures in attempted denominator | exact device/Chrome builds and run evidence |
+| T-02 | Two network categories: local baseline + constrained network, represented across physical matrix | concrete emulated RTT/jitter/loss/bandwidth and profiles |
+| T-03 | Device speech-end to first audible AI output p95 target <=2s; separate successful latency samples and all failed/timeout counts | max failure rate, treatment of censored latencies, timestamp calibration |
+| T-04 | Scripted intentional barge-in acceptance >=95% success; audible agent-stop p95 <=500ms | onset/offset instrumentation and scripted cohort details |
+| T-05 | Echo-negative-control >=95% no false learner turns, intentional interruptions >=95% accepted | trial conditions, denominators and environment |
+| T-06 | 100% deterministic scripted runs without old-session resurrection or duplicate response on confirmed disconnect | exact debounce and disconnect confirmation timing |
+| T-07 | Precedence: manual end > confirmed disconnect > expiry boundary > start new turn | event-race/active retry handoff edge-case oracles |
+| T-08 | Five text/evidence-capable skill subcriteria weight vectors: Fluency 40/35/25; Clarity 50/30/20; Grammar 45/35/20; Vocabulary 45/30/25; Natural Expression 40/35/25. Pronunciation N/A without acoustic evidence; overall unweighted average of available validated skills, n/6; n=0 => N/A. Dual blind experts stratified A1–B2/topic with disagreement adjudication | rubric validity algorithm, benchmark dataset volume, score stability/tolerance |
+| T-09 | Save transcript/report and separate calibration consent both OFF by default; app-controlled stores/caches delete text/report within 7 calendar days after authenticated request; <=30 days retained opt-in; never retain raw audio | exact UX/disclosure, backup deletion propagation, provider terms/data handling |
+| T-10 | Formal freeze needs explicit sign-off of remaining blockers, complete traceability, independent QA review | sign-off not issued and evidence missing |
+
+**Contract status:** `GATE_T_VALUES_PARTIALLY_APPROVED__GATE_T_PENDING_BLOCKERS`. Do not mark `GATE_T_APPROVED`, `GATE_T_PASS` or begin production Executor. Real-device tests `NOT_RUN`. Previous v0.1 review notes and the v0.2 original proposal wording remain historical snapshots; the owner decision log + this amendment govern approved values.
