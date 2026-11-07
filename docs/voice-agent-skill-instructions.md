@@ -35,3 +35,7 @@ npx skills add sickn33/agentic-awesome-skills@agent-evaluation
 5. Sắp ưu tiên, sửa từng việc và chạy lại cùng các tình huống để so sánh. Lưu kết quả và môi trường vào `docs/research/`.
 
 Chỉ đánh giá lỗi phát âm của người học khi có bằng chứng âm thanh phù hợp; transcript STT không đủ chứng minh lỗi âm vị. RAG chờ kết quả đánh giá voice tutor một chủ đề theo handoff hiện tại. Thiết kế lại UI chờ mẫu người dùng cung cấp.
+
+## Blueprint-first workflow update (2026-11-07)
+
+Before relying on older voice handoffs, open `docs/voice-coach/README.md` and its `PHASE-PLAN.md`, `ARCHITECTURE-ADR.DRAFT.md`, `BRANCH-GAPS.md` and `SDLC-AND-DOCS-POLICY.md`. Owner has selected **LiveKit + Ollama + Edge TTS**. Prefer LiveKit-supported hands-free media, turn-taking, barge-in and cancellation mechanisms to new bespoke pipelines. Preserve Gate T/R/P/ADR and physical test evidence; a built-in capability is not evidence it was integrated correctly. Old handoffs and research provide history only when reconciled with the newer Blueprint. No production code execution until owner-approved gates.
