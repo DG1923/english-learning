@@ -313,3 +313,12 @@
 - **Authorization:** proceed to reconcile existing Gate R evidence, document remaining integration gaps and advance **Architecture ADR planning/review drafts** on `feature/livekit-web-integration`; documentation commits are authorized. No production implementation authorization is implied.
 - **Explicitly NOT approved/PASSED:** full Gate T freeze and its remaining physical testing or acceptance-oracle blockers; Gate R integration/compatibility PASS; final Architecture ADR sign-off; production code, deploy, merge or release.
 - **Reference:** `docs/voice-coach/GATE-R-EXISTING-MINILAB-EVIDENCE.md`.
+
+## 2026-11-07 — STT streaming core concepts research completed, architecture decision pending
+
+- **User directive:** “Chốt research cơ chế stt core concept để đảm bảo streaming và chịu tải và lỗi tốt.”
+- **Research produced:** `docs/voice-coach/STT-STREAMING-RESILIENCE-RESEARCH.ADR-DRAFT.md` with official LiveKit/MDN sources, code audit and streaming/overload/failure-contract options.
+- **Research conclusion (NOT a new owner approval):** single authoritative transcript per session; streaming-native server STT is the engineering recommendation for direct LiveKit turn control, measured load and failure recovery; batch `StreamAdapter` is not incremental STT.
+- **Owner decision still in force:** Gate 50 previously chose **Chrome Desktop browser-provided Web Speech STT**, including permitted browser-cloud recognition. Migrating the authoritative STT source to server-side streaming would change this prior product choice and requires a separate explicit owner decision.
+- **Technology selection unchanged:** LiveKit + Ollama fixed Qwen2.5 0.5B + Edge TTS. **No STT model/provider chosen**, no silent cloud fallback or new paid provider approved.
+- **Gates:** Gate T pending open blockers; Gate R research document completed **but compatibility/load/physical proof still OPEN**; architecture ADR not approved; product implementation not authorized.
