@@ -64,3 +64,11 @@ directly (see `init.sh`), not via root `dev`.
 | [docs/harness.md](docs/harness.md) | You design verification gates, subagent tasks, or the evidence-before-done / WIP=1 harness rules. |
 | [.agent-workflow/srs/mango-animate-handoff.md](.agent-workflow/srs/mango-animate-handoff.md) | You work on the reserved `apps/animiz-clone` (Mango Animate clone) — evidence-backed inventory and unknowns. |
 | [docs/research/harness-lectures-01-14.md](docs/research/harness-lectures-01-14.md) | You design verification gates, subagent tasks, or the evidence-before-done / WIP=1 harness rules. |
+
+## Voice Coach Blueprint authority override (owner update 2026-11-07)
+
+- For **new voice-coach work**, begin with [docs/voice-coach/README.md](docs/voice-coach/README.md), its phase plan, branch gap register and architecture ADR draft. The latest **owner-approved Voice Coach Blueprint** is the product/decision authority; older repo documents are historical references only, even if they claim to be canonical. Do not silently overwrite older records; reconcile conflicts in a reviewable decision entry.
+- Owner technology direction: **LiveKit** voice transport/agent capabilities, **Ollama fixed Qwen 2.5 0.5B** tutor runtime, **Edge TTS** speech output. The code in this branch has not been migrated/verified just because this direction is approved. Search and reuse LiveKit voice/interrupt/turn components before custom implementations.
+- Approved Gate 50 configuration scope: **Windows 11 25H2 x64**, **Chrome Desktop newest Stable + immediately previous Stable**, **G50-W1..G50-W4** physical headset and laptop mic/speakers tests. Exact builds and physical evidence still pending; Gate 50 NOT PASS.
+- **Planning/documentation edits are authorized; production Executor is NOT authorized.** Acceptance Gate T, Research Gate R, Planner Gate P, architecture approval, tests and release are independent gates, never auto-passed. Full Specification draft content approval does not resolve its open decisions or automatically grant implementation.
+- Preserve WIP=1 and evidence-before-done. No raw learner audio persistence. Existing synthetic Playwright stubs do not count as real-device voice proof.
