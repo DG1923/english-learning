@@ -322,3 +322,13 @@
 - **Owner decision still in force:** Gate 50 previously chose **Chrome Desktop browser-provided Web Speech STT**, including permitted browser-cloud recognition. Migrating the authoritative STT source to server-side streaming would change this prior product choice and requires a separate explicit owner decision.
 - **Technology selection unchanged:** LiveKit + Ollama fixed Qwen2.5 0.5B + Edge TTS. **No STT model/provider chosen**, no silent cloud fallback or new paid provider approved.
 - **Gates:** Gate T pending open blockers; Gate R research document completed **but compatibility/load/physical proof still OPEN**; architecture ADR not approved; product implementation not authorized.
+
+## 2026-11-07 — Owner chooses browser-first STT with pluggable provider interface
+
+- **Owner direction:** “Nếu chọn model tts thì không đủ resource để run vì có hơn 4 gb ram nên tôi đan prefer dùng có sẵn browser cần tạo interface để mai kia đổi sang model stt có thể dễ dàng thay thế.”
+- **Interpretation / disambiguation:** user is deciding **STT**, based on the last turn about browser-vs-server speech recognition. Keep existing separately approved **Edge TTS** output stack unchanged. The server has approximately 4 GiB RAM; do not require extra server-hosted STT model now.
+- **Owner-selected product direction:** Chrome browser-provided SpeechRecognition STT as default, with **pluggable provider-neutral interface** and canonical transcript/turn contract for future server/model STT swap. No dual final authority, no silent provider switch.
+- **Supersedes:** the *recommendation*, not evidence, in `STT-STREAMING-RESILIENCE-RESEARCH.ADR-DRAFT.md` for streaming-native server STT as the immediate default. Browser baseline is retained; future server STT remains an option requiring a separate approval.
+- **Draft technical design for review:** `docs/voice-coach/STT-BROWSER-FIRST-PLUGGABLE-ADR.DRAFT.md`. Exact interface signature, retry budget, STT future provider, echo algorithm and operational thresholds still pending independent design review.
+- **Technical caveat:** Browser STT avoids a local ASR model on the constrained server but recognition can be cloud-backed by Chrome; browser availability is not an SLA. No full-duplex/scale/latency tests were executed.
+- **Gates unchanged:** Gate T open acceptance blockers; Gate R not PASS; architecture ADR not finally approved; implementation/release not authorized.
