@@ -249,3 +249,12 @@
 - **No automatic PASS:** each unresolved product conflict and each full SDLC gate requires separate explicit owner approval.
 - **Implementation not authorized:** full spec / acceptance / architecture remain DRAFT/NOT_APPROVED; runtime scoring, real-device testing and production release remain NOT_RUN/NOT_APPROVED.
 - **Scope:** these notes are design/product choices for a blueprint, not proof of repo integration or physical-device test success.
+
+## 2026-11-07 — Latest owner decisions: technology, Blueprint priority and planning scope
+
+- **OWNER APPROVED:** latest Voice Coach Blueprint is the product source of truth; GitHub documents may be outdated. The live branch code is evidence of implemented behavior, not authority to redefine product scope.
+- **OWNER SELECTED:** **LiveKit** for real-time hands-free voice, **Ollama** (fixed Qwen 2.5 0.5B per Blueprint/owner prior approval) for tutor LLM, **Edge TTS** for synthesis. Reuse native LiveKit capabilities; compatibility, voice quality, streaming/cancel/echo and production readiness still need research and tests.
+- **OWNER APPROVED SCOPE:** Gate 50 target **Windows 11 25H2 x64**, Chrome Desktop latest Stable and immediately preceding Stable, physical matrix **G50-W1..W4**. Remaining acceptance oracles, version/build capture, real-device execution and sign-offs are PENDING. Gate 50 **NOT PASS**.
+- **OWNER AUTHORIZED:** plan phase breakdown through architecture and commit **planning / documentation changes** to `feature/livekit-web-integration`; remove positively identified obsolete designs. No production implementation, merge, deployment or release authorization.
+- **Explicit non-approvals:** Gate T acceptance, Gate R compatibility, Gate P execution readiness, architecture ADR, production implementation and release are **NOT APPROVED**. Review draft approval does not silently close outstanding 14 open product/technical decisions.
+- Repository-side synchronized entrypoint: `docs/voice-coach/README.md`. It is a planning summary; where this repository record differs from the owner Blueprint, reconcile rather than assume this record supersedes it.
