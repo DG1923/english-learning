@@ -84,3 +84,11 @@
 | Gate P | **NOT APPROVED** |
 | Architecture ADR | **NOT APPROVED** |
 | Implementation / release | **NOT AUTHORIZED / NOT APPROVED** |
+
+## Owner review update — 2026-11-07
+
+**Owner response:** “Duyệt”, following the Gate T summary. This approves the **present draft's reviewed direction/baseline**, not the unresolved numerical/operational acceptance contract. Status: `REVIEWED_CONDITIONALLY / DRAFT`.
+
+**Still OPEN and blocking formal Gate T approval:** (1) 200-turn allocation across G50 configurations; (2) network profile, failure/timeout exclusions/denominators, and latency timestamps; (3) concrete PASS/FAIL thresholds for barge-in, echo, and recovery; (4) scoring subcriteria weights/benchmark tolerances and missing-data UI; (5) timer/event/expiry ordering; (6) consent interface, deletion propagation SLA and third-party data disclosures. Resolve each through explicit owner decision before `ACCEPTANCE_APPROVED`.
+
+**Prohibited inference:** this review does not mean any mock or physical test ran, does not verify LiveKit/Ollama/Edge TTS integration, does not approve Architecture, and does not authorize production implementation.
