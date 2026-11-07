@@ -266,3 +266,11 @@
 - **Not approved:** Gate T PASS/freeze, any unselected numerical threshold, Gate R PASS, Gate P PASS, final Architecture ADR, product implementation, merge or release.
 - **Gate 50:** OS/browser/four device matrix scope remains approved, but full acceptance/physical evidence remains PENDING.
 - **Operating constraint:** prepare owner-reviewable documents and preserve all unresolved decisions as OPEN/PENDING; do not infer new product decisions.
+
+## 2026-11-07 — Owner review of Gate T draft (conditional approval)
+
+- **Exact owner response:** “Duyệt” to the presented Gate T summary and link to `docs/voice-coach/ACCEPTANCE-CONTRACT.DRAFT.md`.
+- **Approved scope:** the current ten scenario groups, the already approved G50 target matrix, the high-level minimum 200 real turns/p95 target, approved scoring/privacy direction, and the draft contract as a **reviewed baseline for refinement**.
+- **NOT inferred:** approval of the explicitly listed unresolved settings/thresholds. Allocation of 200 turns, network/failure denominators, barge-in/echo/recovery PASS thresholds, scoring weights/benchmarks, timer ordering and privacy operational contracts remain PENDING. The owner has not selected values for these.
+- **Gate state:** `GATE_T_REVIEWED_CONDITIONALLY`, **NOT `GATE_T_APPROVED/PASS`**, until all blocking acceptance oracles/thresholds are expressly agreed and the Gate T exit checklist is met.
+- **No test execution implied:** physical E2E = NOT RUN; architecture, production implementation and release remain NOT APPROVED.
