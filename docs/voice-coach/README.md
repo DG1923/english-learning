@@ -56,3 +56,14 @@ Owner confirmed the selected LiveKit + Ollama + Edge TTS stack was chosen **afte
 ## Latest STT direction — browser-first, swappable
 
 User prefers **Chrome Web Speech STT as initial provider** to avoid a local STT model on the ~4 GiB server and explicitly requires a provider interface for possible future model STT. See [ADR-STT-002 browser-first pluggable STT](STT-BROWSER-FIRST-PLUGGABLE-ADR.DRAFT.md). This supersedes the earlier immediate server-STT recommendation, not the research evidence. **Edge TTS output selection is unchanged**. No implementation, full architecture approval or acceptance PASS is implied.
+
+## Architecture & implementation-readiness v2 review package
+
+The user requested **four planning deliverables** for review, NOT permission to implement. Read in this order:
+
+1. [Architecture v2 — component ownership, ports, trade-offs and blockers](ARCHITECTURE-V2.REVIEW.md)
+2. [Sequence diagrams and session/turn state machine v2](FLOWS-STATE-V2.REVIEW.md)
+3. [Reconciled Acceptance Contract v2 — AC-01..23, G50, L1-L4, blockers](ACCEPTANCE-V2.REVIEW.md)
+4. [Implementation Task DAG v2 — E-00..E-10, test/rollback/gates](IMPLEMENTATION-DAG-V2.REVIEW.md)
+
+All four are **REVIEW DRAFTS**. Existing older docs are retained as history; newer owner decisions control discrepancies. **No Gate T/R/P/Architecture PASS, no production implementation authorization, and no physical QA evidence** resulted from authoring these files.
