@@ -52,3 +52,12 @@ Conversation & coaching orchestrator (state/policy, tentative LangChain+LangGrap
 - **NOT APPROVED:** specific SDK architecture, STT design, provider call pattern, latency/quality or security claims.
 - **Fallback:** text-only mode may remain explicitly degraded for diagnosis/rollback; it does NOT satisfy full-duplex acceptance.
 - **Next:** isolated spikes + Gate T contract, then present evidence and request separate ADR approval.
+
+## 2026-11-07 evidence reconciliation: owner confirms prior minilab
+
+- Owner has already made the **LiveKit + Ollama Qwen2.5 0.5B + Edge TTS** technology-selection decision from prior minilab experience. This ADR does not reopen engine/model/provider comparison.
+- [Qwen Ollama-vs-llama.cpp runtime minilab](GATE-R-EXISTING-MINILAB-EVIDENCE.md) is frozen, reusable CPU-only evidence: Ollama warm TTFT median 48ms and total median 392ms, 30 requests per engine. This benchmark is **not** proof of real-audio first audible latency or coaching quality.
+- Historical [LiveKit fake-microphone demo](../research/voice-demo-e2e-2026-11-04.md) verifies a previous synthetic media route using Pocket/Zipformer, **not** current Edge TTS production integration or genuine device-level barge-in.
+- Existing [Edge TTS draft ADR](../tickets/voice-v2/adr-010-edge-tts-draft.md) and `infra/tts/edge_tts.py` document an available adapter, but streaming, cancellation, service terms/privacy and audible playout remain unverified.
+- **Architecture work may proceed in draft form**: preserve approved technology, reuse LiveKit core audio/turn features, define boundary adapters and state/epochs; isolate actual remaining compatibility risks in ADR, not repeat broad tech-selection minilabs.
+- Owner has not signed this ADR as final architecture. Gate T remains pending for acceptance-oracle blockers; physical tests NOT RUN, production Executor NOT AUTHORIZED.
