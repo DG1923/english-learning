@@ -28,14 +28,15 @@
 - Existing physical E2E/latency test outcomes: **NOT RUN IN THIS AUDIT**.
 
 ## Read in order
-1. [Phase plan and task decomposition](PHASE-PLAN.md)
-2. [Architecture ADR draft](ARCHITECTURE-ADR.DRAFT.md)
-3. [SDLC and legacy docs policy](SDLC-AND-DOCS-POLICY.md)
-4. [Branch gap register](BRANCH-GAPS.md)
+1. [Gate T owner-approved v0.2 values and unresolved blockers](ACCEPTANCE-CONTRACT.DRAFT.md)
+2. [Phase plan and task decomposition](PHASE-PLAN.md)
+3. [Architecture ADR draft](ARCHITECTURE-ADR.DRAFT.md)
+4. [SDLC and legacy docs policy](SDLC-AND-DOCS-POLICY.md)
+5. [Branch gap register](BRANCH-GAPS.md)
 
 ## Historical references
 `docs/documents/voice-speaking-coach-production-spec-v2.md`, `docs/documents/DECISIONS.md`, `docs/acceptance/VOICE-001.md`, `docs/research/VOICE-001.md`, `docs/tasks/VOICE-001.md` and the QA pack are **reference/evidence** only; reconcile them against newer owner Blueprint before declaring any normative requirement.
 
 ## Gate T decision review (2026-11-07)
 
-[Gate T open decisions and candidate test thresholds](GATE-T-OPEN-DECISIONS.PROPOSED.md) are now drafted for owner review. The document proposes numbers **without owner approval**; the current Gate T contract stays DRAFT/PENDING, and no physical tests were run.
+[Gate T open decisions and candidate test thresholds](GATE-T-OPEN-DECISIONS.PROPOSED.md) are now drafted for owner review. **Owner approved the explicitly written v0.2 options** (50×4 test attempts, 2 network categories, threshold candidates, rubric vectors, defaults and deletion SLA). All expressly OPEN methodology/operational details remain blocking. Gate T stays DRAFT/PENDING; no physical tests were run. Consult the newest entries in `docs/documents/DECISIONS.md` and the owner-approved amendment in `ACCEPTANCE-CONTRACT.DRAFT.md`.
