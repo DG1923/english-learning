@@ -274,3 +274,25 @@
 - **NOT inferred:** approval of the explicitly listed unresolved settings/thresholds. Allocation of 200 turns, network/failure denominators, barge-in/echo/recovery PASS thresholds, scoring weights/benchmarks, timer ordering and privacy operational contracts remain PENDING. The owner has not selected values for these.
 - **Gate state:** `GATE_T_REVIEWED_CONDITIONALLY`, **NOT `GATE_T_APPROVED/PASS`**, until all blocking acceptance oracles/thresholds are expressly agreed and the Gate T exit checklist is met.
 - **No test execution implied:** physical E2E = NOT RUN; architecture, production implementation and release remain NOT APPROVED.
+
+## 2026-11-07 — Owner approval of explicit Gate T Decision Pack v0.2 proposals (T-01..T-10)
+
+- **Exact owner response:** “Tôi chọn bước tiếp theo của Voice Coach: B. Phê duyệt các phương án được ghi rõ trong Gate T Decision Pack v0.2, giữ các mục OPEN. Ghi Decision Log và thực hiện trong phạm vi này. Không tự PASS những gate chưa đạt.”
+- **Approval scope:** approve only explicit proposals in `docs/voice-coach/GATE-T-OPEN-DECISIONS.PROPOSED.md` v0.2; retain every unspecified or expressly OPEN parameter. This supersedes *proposal-only* status for the specifically chosen values but NOT the previous Gate T pending status.
+
+### APPROVED proposed values / policies
+1. **T-01:** 200 real physical learner-turn **attempts**, split 50 per G50-W1/W2/W3/W4; failures retained in attempted denominator, never silently discarded. Do not assert 200 successful latency observations.
+2. **T-02:** test two profiles: local baseline plus constrained network, across Chrome-version × audio-mode matrix. Exact RTT/loss/bandwidth and tool configuration are still OPEN.
+3. **T-03:** measure speech-end to first **audible** AI output on physical device, target pooled p95 <=2s; keep failed/timeout/missing events separate, report per-stratum and pooled p50/p95, do not assign zero latency to failures. Exact composite handling and maximum failure rate remain OPEN.
+4. **T-04:** candidate L3 barge-in success >=95% and audio-stop p95 <=500ms **approved as acceptance thresholds for the specified scripted cohort**, conditional on approved onset/stop instrumentation and cohort definition. Not yet tested.
+5. **T-05:** for scripted negative-control cohort, >=95% AI-only speech/noise cases must NOT generate a learner turn; >=95% intentional learner interruptions must be accepted. Trial setup, denominators, environment and labeling remain OPEN.
+6. **T-06:** after *confirmed* disconnect, no restoration of old session and no duplicate response in 100% of deterministic scripted cases; confirmation debounce and timing SLA still OPEN.
+7. **T-07:** proposed concurrent-event precedence approved: `manual end > confirmed disconnect > expiry boundary > start new turn`. Detailed event timing, pending retry and timeout/race oracles remain OPEN; earlier owner rules for expiry and early end remain authoritative.
+8. **T-08:** proposed per-skill subcriteria weights **accepted as rubric baseline subject to independent pedagogical validation**: Fluency 40/35/25, Clarity 50/30/20, Grammar 45/35/20, Vocabulary 45/30/25, Natural Expression 40/35/25; pronunciation remains N/A without validated acoustic method. Overall remains simple unweighted mean of valid/available skills, displays n/6; n=0 -> N/A. Proposed blind dual expert labels stratified A1–B2/topic + disagreement adjudication approved. Dataset size, tolerance/MAE and score-validity algorithm remain OPEN.
+9. **T-09:** transcript/report retention opt-in defaults OFF, calibration consent separately defaults OFF, max storage 30 days; deletion target **within 7 calendar days after authenticated request** for application-controlled text/report stores and caches. Backup propagation, exact UX/notice/verification and third-party data processing terms remain OPEN; raw audio never persisted.
+10. **T-10:** formal Gate T freeze needs explicit owner acceptance of remaining blockers, reviewed requirement↔scenario coverage, independent QA review and proof. A Git commit never constitutes PASS.
+
+### Remaining BLOCKED / NOT APPROVED
+- **Open acceptance details:** precise two network profiles; failure-rate ceiling and missing/censored-turn metric policy; physical trial cohort and event synchronization for barge-in/echo; disconnect confirmation timing; timer race exact semantics; score validity computation, expert dataset size, score agreement/tolerances, acoustic validation; consent/deletion backup/third-party compliance. Full requirement/AC/scenario traceability and QA independent review are pending.
+- **Gate state:** `GATE_T_VALUES_PARTIALLY_APPROVED__GATE_T_PENDING_BLOCKERS` — **NOT GATE_T_PASS**.
+- **Evidence:** no physical benchmark or testing performed in this documentation update. Gate R/P/Architecture/production code/release NOT APPROVED.
