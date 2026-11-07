@@ -44,3 +44,7 @@
 ## Next authorized stage — 2026-11-07
 
 Owner approved **continuation** of Gate T blocker resolution and preparatory Gate R research / isolated spikes. See [Gate T Closure & Gate R Readiness](GATE-T-CLOSURE-AND-GATE-R-READINESS.DRAFT.md). This does **not** close outstanding acceptance decisions, PASS Gate T/R, approve final Architecture or authorize production code. The latest Decision Log records the exact scope.
+
+## Reuse prior minilab; proceed with architecture drafts
+
+Owner confirmed the selected LiveKit + Ollama + Edge TTS stack was chosen **after an existing minilab**. See [Gate R Existing Minilab Evidence](GATE-R-EXISTING-MINILAB-EVIDENCE.md). Reuse that evidence rather than re-run engine/model selection. Advance architecture research/drafts on that fixed tech direction, keeping integration compatibility, security/privacy and real-device acceptance as OPEN where unverified. Gate T/R and final ADR do not automatically PASS.
