@@ -48,3 +48,7 @@ Owner approved **continuation** of Gate T blocker resolution and preparatory Gat
 ## Reuse prior minilab; proceed with architecture drafts
 
 Owner confirmed the selected LiveKit + Ollama + Edge TTS stack was chosen **after an existing minilab**. See [Gate R Existing Minilab Evidence](GATE-R-EXISTING-MINILAB-EVIDENCE.md). Reuse that evidence rather than re-run engine/model selection. Advance architecture research/drafts on that fixed tech direction, keeping integration compatibility, security/privacy and real-device acceptance as OPEN where unverified. Gate T/R and final ADR do not automatically PASS.
+
+## STT research disposition
+
+[STT streaming, single-source turn authority, throughput and fault recovery ADR draft](STT-STREAMING-RESILIENCE-RESEARCH.ADR-DRAFT.md) documents researched options. **Server-streaming STT is recommended but not approved as a replacement for previously selected Chrome browser STT**; no STT provider has been selected. Source review is not a compatibility or performance PASS.
