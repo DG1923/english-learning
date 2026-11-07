@@ -304,3 +304,12 @@
 - **Authorized now:** continue **documentation and acceptance-oracle refinement** for Gate T unresolved items, and prepare **Gate R research / isolated non-production compatibility spikes** for LiveKit + Ollama + Edge TTS, obeying WIP=1. Work must be scoped and results recorded with evidence.
 - **Not approved by this response:** unknown numeric network conditions, performance failure ceilings, sample sizes/tolerances, disconnect debounce, timer race semantics, backup deletion details, STT design, final acceptance/architecture gates, production code changes, merge, deployment, or release.
 - **Current status:** `GATE_T_VALUES_PARTIALLY_APPROVED__GATE_T_PENDING_BLOCKERS`; `GATE_R_PREPARATION_AUTHORIZED__GATE_R_NOT_PASSED`; physical E2E `NOT_RUN`; Architecture `NOT_APPROVED`; production Executor `NOT_AUTHORIZED`.
+
+## 2026-11-07 — Owner confirms existing minilab and authorizes next architecture planning
+
+- **Exact owner statement:** “Phần này đã có minilab nên mới chốt tech stack hiện tại rồi duyệt tiếp.”
+- **Decision:** The selected **LiveKit + Ollama fixed Qwen2.5 0.5B + Edge TTS** stack has already been chosen by the owner using prior minilab work. Do **NOT** reopen the model/runtime selection or demand repeating its CPU-only minilab before continuing documentation and architecture planning.
+- **Verified archival evidence:** `docs/research/qwen-runtime-minilab/report.md` compares Ollama vs llama.cpp on the same Qwen weights and reports 30 warm / 3 cold requests per engine. Other historical LiveKit demonstrations are synthetic, and the existing Edge TTS adapter requires streaming/cancel/terms research. These provide different levels of proof.
+- **Authorization:** proceed to reconcile existing Gate R evidence, document remaining integration gaps and advance **Architecture ADR planning/review drafts** on `feature/livekit-web-integration`; documentation commits are authorized. No production implementation authorization is implied.
+- **Explicitly NOT approved/PASSED:** full Gate T freeze and its remaining physical testing or acceptance-oracle blockers; Gate R integration/compatibility PASS; final Architecture ADR sign-off; production code, deploy, merge or release.
+- **Reference:** `docs/voice-coach/GATE-R-EXISTING-MINILAB-EVIDENCE.md`.
