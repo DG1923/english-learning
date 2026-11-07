@@ -60,3 +60,7 @@ SRS/            Product + feature specs
 ## Secrets
 
 Copy `apps/backend/.env.example` → `apps/backend/.env`. Never commit `.env`.
+
+## Voice Coach — current development workflow
+
+The owner-approved Voice Coach Blueprint overrides older voice design drafts. For the current LiveKit + Ollama + Edge TTS direction, enter through [docs/voice-coach/README.md](docs/voice-coach/README.md), then read [phase plan](docs/voice-coach/PHASE-PLAN.md), [task DAG](docs/voice-coach/TASK-DAG.DRAFT.md), [ADR draft](docs/voice-coach/ARCHITECTURE-ADR.DRAFT.md), and [SDLC/cleanup policy](docs/voice-coach/SDLC-AND-DOCS-POLICY.md). These are **planning artifacts**, not proof of completed implementation. Acceptance/architecture gates remain pending; do not deploy or claim physical voice tests passed.
