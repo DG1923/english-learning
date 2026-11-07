@@ -71,3 +71,7 @@ All four are **REVIEW DRAFTS**. Existing older docs are retained as history; new
 ## Gate T Decision Pack v0.3 — owner review requested
 
 [Gate T Decision Pack v0.3 (7 OPEN blocker groups)](GATE-T-DECISION-PACK-V0.3.PROPOSED.md) contains A/B/C alternatives, trade-offs, engineering/QA recommendations, proposed PASS/FAIL oracles and unresolved research for GT-01..GT-07. **ALL v0.3 option values remain PROPOSED / UNAPPROVED.** Previously approved Gate T v0.2 values are unchanged; formal Gate T, R, P, Architecture and production Executor remain PENDING/NOT AUTHORIZED.
+
+## Gate T v0.3 verification workpack (Q-01..Q-08)
+
+After the owner selected Option B for GT-01..GT-07, the [Q-01..Q-08 verification protocol and evidence register](GATE-T-Q01-Q08-VERIFICATION-PROTOCOL.DRAFT.md) was drafted. It includes network path/calibration checks, complete attempted-turn/failure ledger and audio latency oracles, separate physical barge-in/echo cohorts, 5s reconnect and timer race tests, independent scoring calibration, consent/backup deletion, and external Blueprint traceability. This is a **research/test-method artifact only**; Q-01..Q-08 execution **NOT RUN**, independent QA pending, Gate T **PENDING**, Gate E **NOT AUTHORIZED**.
