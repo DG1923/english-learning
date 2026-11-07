@@ -332,3 +332,13 @@
 - **Draft technical design for review:** `docs/voice-coach/STT-BROWSER-FIRST-PLUGGABLE-ADR.DRAFT.md`. Exact interface signature, retry budget, STT future provider, echo algorithm and operational thresholds still pending independent design review.
 - **Technical caveat:** Browser STT avoids a local ASR model on the constrained server but recognition can be cloud-backed by Chrome; browser availability is not an SLA. No full-duplex/scale/latency tests were executed.
 - **Gates unchanged:** Gate T open acceptance blockers; Gate R not PASS; architecture ADR not finally approved; implementation/release not authorized.
+
+
+## 2026-11-08 — Owner review of Implementation DAG v2
+
+- **Exact owner response:** “Duyệt, tiếp theo đã có thể implement chưa ?”, following presentation of 11 primary tickets E-00..E-10 and proposed sub-ticket breakdown.
+- **Approved scope:** owner reviewed/accepted the **direction and ordering** of the Implementation DAG and sub-ticket decomposition as planning baseline for preparing execution. This is NOT automatically a formal `GATE_P_PASS` because exact dispatch commands, per-ticket baseline SHA, owner/independent reviewers, unresolved interfaces and required gate dependencies remain incomplete.
+- **Implementation authorization:** owner **asked whether** implementation may start; this question is **not** a separate explicit authorization to modify product code or override previously stated gate conditions.
+- **Open prerequisites:** Gate T acceptance blocker closure + owner sign-off, Gate R integration/compatibility evidence review, separate final Architecture ADR approval, completed Gate P readiness checks, and explicit Gate E go-ahead.
+- **Permitted now:** docs, independent review, test design, scoped isolated research/spikes under the already approved boundaries. **Not permitted:** production code changes, merge, deployment or release.
+- **Gate status:** `PLAN_DIRECTION_OWNER_REVIEWED`; `GATE_P_PENDING_PREREQUISITES`; `GATE_E_NOT_AUTHORIZED`; real-device G50 `NOT_RUN`.
