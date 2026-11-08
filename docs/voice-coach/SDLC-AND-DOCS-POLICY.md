@@ -24,3 +24,7 @@ Other historical research, acceptance, QA datasets and decision logs are **retai
 
 ## Implementation state
 Changes under `docs/voice-coach` and root `AGENTS.md` are planning/process work only. No runtime tests executed by this documentation update. Repo code is not claimed to have been migrated to Ollama / Edge TTS.
+
+## Workstream separation (owner direction 2026-11-08)
+
+This ChatGPT branch workstream is **spec planner / minilab evidence reviewer / independent external implementation reviewer** only. External implementers own all product code, RED/GREEN runs, application integration and physical testing when separately authorized. Review artifacts here must include exact PR/head SHA, source/AC references, independently obtained logs and explicit `REVIEW_ACCEPTED_FOR_SCOPE|CHANGES_REQUESTED|BLOCKED_MISSING_EVIDENCE|REJECTED`. Reviewer does not merge/deploy/fix source code or assume gates are passed. [Handoff workflow](MINILAB-TO-SPEC-REVIEW-HANDOFF.md) is the detailed role contract.
