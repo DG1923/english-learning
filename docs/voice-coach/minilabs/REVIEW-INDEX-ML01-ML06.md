@@ -76,3 +76,7 @@ required:
 - [Gate T/R/ADR/P readiness batch](../GATE-TRAP-READINESS-REVIEW-BATCH.V1.md) preserves independent review and explicit gate PASS prerequisites.
 
 As of this docs amendment, **no external run evidence is in the repository conversation, so all 102 cases are NOT RUN / NOT VERIFIED here**. Do not infer that an executor was assigned or a lab started. **Gate E remains NOT AUTHORIZED.**
+
+## Evidence intake — ML02-20261108-R1/R2 independent review
+
+An external runner submitted two identical Markdown copies of `ML02-20261108-R1` containing a corrected ML02-08 addendum. [Independent review](reviews/ML02-20261108-R1-INDEPENDENT-REVIEW.md) records `BLOCKED_MISSING_EVIDENCE` for broad ML-02 readiness: latest self-reported 4 PASS + 2 PASS-SYNTHETIC +3 BLOCKED_PROVIDER_TERMS +3 NOT_RUN, but test source/logs remain uncommitted/unuploaded and no independent reproduction occurred. Real Edge TTS, MP3 decoder/LiveKit emitter, physical audio and ~4GiB load were **not** verified. **No Gate R/T/E status changed.**
