@@ -406,3 +406,12 @@
 - **Responsibility boundary preserved:** this workstream plans/writes specs and independently reviews external code/results; separate implementation team runs approved isolated experiments and later production implementation only with distinct Gate E authorization.
 - **Next planning backlog:** ML-03 Browser STT resilience/echo and ML-04 4-GiB capacity specs may be drafted in this review-only workstream; not yet executed.
 - **Gate state:** `ML01_SPEC_OWNER_REVIEWED`, `ML02_SPEC_OWNER_REVIEWED`; `ML01_RUN_NOT_RUN`, `ML02_RUN_NOT_RUN`; `GATE_T_PENDING`, `GATE_R_PENDING`, `GATE_E_NOT_AUTHORIZED`.
+
+## 2026-11-08 — Continued planning: ML-03 recovery/echo and ML-04 4GiB load specs
+
+- **Owner continuation:** “Tiếp tục”, after owner review/approval of ML-01 and ML-02 research specs, with planning priority explicitly announced as ML-03 Browser STT Recovery & Echo followed by ML-04 Resource & Load Capacity.
+- **Created:** `docs/voice-coach/minilabs/ML-03-BROWSER-STT-RECOVERY-ECHO.SPEC.md` (18 designed scenarios) and `docs/voice-coach/minilabs/ML-04-4GIB-RESOURCE-LOAD-CAPACITY.SPEC.md` (18 designed scenarios) for future external-runner review.
+- **ML-03 research boundaries:** Chrome Web Speech error mapping and finite restart hypotheses; stale recognizer epochs; privacy-safe echo-vs-real barge-in on physical headset and laptop speaker devices, without relabeling mock results as L3. Exact retry budget/noise observer setup still OPEN.
+- **ML-04 research boundaries:** reuse approved old Ollama Qwen2.5 0.5B engine minilab; instrument entire co-located ~3917 MiB/3 vCPU WSL footprint, CPU/RSS/swap/PCM backlog and safe admission under 1→2→3→4 **candidate exploratory load**. There is **no accepted supported concurrent-user cap**, no new measured capacity and no runtime/model re-selection.
+- **Owner approval scope:** ML-01/ML-02 spec handoff was explicitly reviewed. ML-03/ML-04 are **new drafts for owner review**, not presumed approved by “Tiếp tục”.
+- **Ownership and gates:** only documentation written here; external implementer executes separately when authorized; this workstream reviews evidence and PR. `ML03_SPEC_DRAFT__NOT_RUN`, `ML04_SPEC_DRAFT__NOT_RUN`; Gate T/R/P/Architecture pending, `GATE_E_NOT_AUTHORIZED`, L3/L4 NOT RUN.
