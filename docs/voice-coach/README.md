@@ -103,3 +103,14 @@ These documents are `SPEC_DRAFT_FOR_EXTERNAL_RUNNER__NOT_RUN`, not owner approva
 - [ML-01…ML-06 review/consistency index](minilabs/REVIEW-INDEX-ML01-ML06.md): 102 planned scenario rows in six docs; ML-01/02 owner-reviewed; ML-03…06 awaiting owner review; **all executions NOT RUN**. Independent QA/owner gate approvals remain outstanding.
 
 The planning/review workstream creates specs and audits external evidence only. External implementation team is separately responsible for experiments, code/tests and deployment when authorized. **Gate E NOT AUTHORIZED**.
+
+## CURRENT OWNER AUTHORIZATION — Option A (2026-11-08)
+
+**Latest owner decision supersedes stale status text in older historical sections above:** all **six** ML-01..ML-06 research specs are **owner-approved for handoff**. A separately assigned **external team is authorized to execute the six isolated nonproduction minilabs** subject to safe lab isolation, resource/privacy/vendor rules, complete attempted-case logs and independent evidence review. This ChatGPT workstream remains **planning/spec and review only**, not experiment or production-code executor.
+
+- [External isolated ML-01..06 execution handoff v1](minilabs/EXTERNAL-ISOLATED-MINILAB-HANDOFF-V1.md)
+- [Coordinated Gate T/R/Architecture/P readiness review batch](GATE-TRAP-READINESS-REVIEW-BATCH.V1.md)
+- [Six minilab specifications and review index](minilabs/REVIEW-INDEX-ML01-ML06.md)
+- [Append-only owner Decision Log](../documents/DECISIONS.md)
+
+The owner authorized **coordinated gate closure work**, **not automatic Gate T/R/ADR/P PASS**; independent research, method, privacy, security and QA blockers remain OPEN. **Gate E production implementation remains NOT AUTHORIZED** pending a separate owner Go/No-Go after review. No execution results have been reported here; physical Gate V remains NOT RUN.
