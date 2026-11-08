@@ -79,3 +79,12 @@ After the owner selected Option B for GT-01..GT-07, the [Q-01..Q-08 verification
 ## Owner role split — minilab/spec planning + external implementation review (2026-11-08)
 
 **Authoritative workflow update:** [Minilab → Spec → External Implementation → Review](MINILAB-TO-SPEC-REVIEW-HANDOFF.md). This workstream's remit is **reusing existing minilab evidence, planning/specification, acceptance definitions and independent review of externally delivered code/evidence**. A separate owner-assigned implementer writes/tests code and executes physical validation once independently authorized. This workstream **does not implement production changes, deploy, merge or self-PASS gates**. Existing minilab model choice need not be rerun. Gate T/R/P/Architecture/E/V status remains unchanged.
+
+## ML-01 / ML-02 isolated minilab specs — review handoff
+
+As part of the owner-directed minilab-to-spec planning/review-only workflow, two detailed **external-runner research specs** were authored:
+
+- [ML-01 — Browser STT, LiveKit text turn ACK/dedup and barge-in](minilabs/ML-01-BROWSER-STT-LIVEKIT-TURN-ACK-BARGEIN.SPEC.md).
+- [ML-02 — Edge TTS streaming decode/PCM/cancellation and 4 GiB capacity](minilabs/ML-02-EDGE-TTS-STREAM-CANCEL-PCM.SPEC.md).
+
+Both are **SPEC DRAFT / NOT RUN**. The external implementation party performs isolated minilab execution, tests and product code when authorized; this workstream reviews PRs and evidence only. None of the Gate T/R/P/Architecture/E/V approvals or acceptance status changes through documentation commits.
