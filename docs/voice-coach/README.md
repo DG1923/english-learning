@@ -118,3 +118,7 @@ The owner authorized **coordinated gate closure work**, **not automatic Gate T/R
 ## Start-ready agent runbook — ML-01 and ML-02
 
 [START HERE — external agent one-shot execution runbook](minilabs/START-HERE-EXTERNAL-AGENT.RUNBOOK.md) is the owner-requested no-repeat-questions entrypoint. External agent can be instructed to `START ML-01` or `START ML-02` on an isolated research branch and produce L1/L2 evidence, with clear `BLOCKED` if permissions/tooling/hardware/legal constraints are genuinely missing. It does **not** automatically run anything when this file is created and does **not** authorize Gate E production code.
+
+## ML-07 — terminal-driven hardware smoke
+
+Owner requested a runnable **STT→LLM→TTS terminal diagnostic** to check real hardware performance before production implementation. [ML-07 specification and one-shot external agent kickoff](minilabs/ML-07-TERMINAL-STT-LLM-TTS-HARDWARE-SMOKE.SPEC.md) specify Chrome SpeechRecognition via a small localhost browser page, terminal Python bridge, fixed Ollama Qwen2.5 0.5B, gated Edge TTS decoding/output, CPU/RAM/latency evidence and 16 negative/positive test cases. This is **SPEC CREATED / SCRIPT NOT YET IMPLEMENTED / NOT RUN**. External coding agent implements the lab-only script; this workstream plans/reviews only. Edge online provider terms remain BLOCKED pending authorization; no production code or Gate E.
