@@ -136,3 +136,13 @@ An external execution report for the [ML-07 terminal hardware smoke](minilabs/ML
 **Latest owner clarification (2026-11-08):** the owner reports having **already exercised a complete STT→LLM→TTS voice pipeline**. The outstanding need is detailed **feature behavior and acceptance criteria**, not another generic pipeline/model audition. See [Feature-first Spec & Acceptance Plan](FEATURE-FIRST-SPEC-REVIEW-PLAN.md) for 11 feature packs and example positive/negative oracles, with FC-01..FC-06 prioritized (onboarding/session, authoritative turns, barge-in/echo, coaching, retry, pause/timer/reconnect).
 
 This owner-reported smoke baseline **does not overwrite** the narrower externally reported ML-07 Edge-blocked test or establish independent physical Gate V. Reuse prior technical evidence where directly applicable; request targeted integration checks only when a feature contract is blocked. Current production target Edge TTS; research Pocket18 Alba selection does not imply provider swap. **Gate T/R/Architecture/P remain pending; Gate E not authorized.**
+
+## Full Functional Specification v2.1 — final candidate for owner approval
+
+The owner requested a complete feature-level spec and independent author self-reflection after clarifying that a basic full STT→LLM→TTS pipeline had already been tried. **The following review package was created; it is not yet owner-approved:**
+
+1. [Full Functional Spec v2.1 — FINAL candidate](../documents/voice-speaking-coach-production-spec-v2.1-final-candidate.md): consolidated product rules, FC-01..FC-11 contracts, authoritative state/events, scoring/progress, Gate T targets, privacy, open technical risks and separate Gate E boundary.
+2. [Feature acceptance cases v2.1](FEATURE-ACCEPTANCE-CASES-V2.1.FINAL-CANDIDATE.md): **73 feature scenarios + 6 cross-feature race scenarios**; every legacy AC-01..23 mapped. All are test definitions **NOT RUN**.
+3. [Self-reflection and audit v2.1](SELF-REVIEW-V2.1.FINAL-CANDIDATE.md): explicit conflict resolution, anti-bypass review, remaining sign-off dependencies and owner approval scope.
+
+**Authority:** prior [canonical spec v2.0.4](../documents/voice-speaking-coach-production-spec-v2.md) and append-only owner [Decision Log](../documents/DECISIONS.md) stay authoritative **until owner explicitly approves** promotion of this v2.1 candidate. Approval of functional content **does not** PASS T/R/Architecture/P or authorize Gate E; external implementation remains separately controlled.
