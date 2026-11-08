@@ -114,3 +114,7 @@ The planning/review workstream creates specs and audits external evidence only. 
 - [Append-only owner Decision Log](../documents/DECISIONS.md)
 
 The owner authorized **coordinated gate closure work**, **not automatic Gate T/R/ADR/P PASS**; independent research, method, privacy, security and QA blockers remain OPEN. **Gate E production implementation remains NOT AUTHORIZED** pending a separate owner Go/No-Go after review. No execution results have been reported here; physical Gate V remains NOT RUN.
+
+## Start-ready agent runbook — ML-01 and ML-02
+
+[START HERE — external agent one-shot execution runbook](minilabs/START-HERE-EXTERNAL-AGENT.RUNBOOK.md) is the owner-requested no-repeat-questions entrypoint. External agent can be instructed to `START ML-01` or `START ML-02` on an isolated research branch and produce L1/L2 evidence, with clear `BLOCKED` if permissions/tooling/hardware/legal constraints are genuinely missing. It does **not** automatically run anything when this file is created and does **not** authorize Gate E production code.
