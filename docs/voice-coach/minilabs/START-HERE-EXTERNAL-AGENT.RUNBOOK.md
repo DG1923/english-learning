@@ -126,3 +126,9 @@ ML-06 Session/Auth/5s Reconnect & Timer
 ```
 
 Use the [consolidated external handoff](EXTERNAL-ISOLATED-MINILAB-HANDOFF-V1.md) and [Gate T/R/ADR/P readiness review](../GATE-TRAP-READINESS-REVIEW-BATCH.V1.md). Do not self-approve gates or continue into production E tickets.
+
+## 7. START ML-07 — terminal hardware smoke (owner requested)
+
+The owner requested a terminal-driven **STT→LLM→TTS hardware diagnostic** before production implementation. The [ML-07 spec](ML-07-TERMINAL-STT-LLM-TTS-HARDWARE-SMOKE.SPEC.md) defines an executable output to be built by the external research agent. Paste the `START ML-07` kickoff from that spec to the coding agent. Unlike ML-01..ML-06, ML-07 is an **incremental isolated diagnostic** added by the owner's new request; execution remains external-owned, and the resulting terminal CLI/source must be separately implemented, run and reviewed.
+
+**Critical:** real Chrome Web Speech recognition is a browser API, so a tiny localhost Chrome mic page sends final transcripts to a Python terminal host; do not silently replace it with a different terminal STT provider. Use fixed local Ollama `qwen2.5:0.5b`, Edge TTS only after external-provider terms/privacy review, and non-content CPU/RAM/latency logs. Report `NO_LIVEKIT_DIAGNOSTIC` (the first hardware smoke deliberately excludes LiveKit) and `NOT_RUN` for any unavailable physical/4GiB tests. All previous gate constraints apply; Gate E remains NOT AUTHORIZED.
