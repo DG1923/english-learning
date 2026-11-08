@@ -111,3 +111,7 @@ exit: <evidence links; no fake PASS>
 ## Owner execution boundary — external implementer, this workstream reviewer only
 
 See [Minilab-to-spec and external implementation handoff](MINILAB-TO-SPEC-REVIEW-HANDOFF.md). Owner instructed that **this workstream prepares/reviews minilab evidence, specs, task plans and independent implementation reviews ONLY**. Tickets E-00..E-10 and their sub-tickets are **handoff specifications for an externally assigned implementer**, NOT executor tasks for this workstream. Implementation party owns RED/GREEN tests, CI/physical runs, code fixes, deployment and evidence collection after required gate authorization; this reviewer evaluates PR/diff/test evidence and requests corrections. No production code changes, release, or automatic Gate E PASS under this assignment. Do not rerun fixed Ollama model selection minilab.
+
+## Owner Option A — research authorization is not Gate E dispatch
+
+Effective 2026-11-08: the owner authorized **external isolated ML-01..ML-06 research execution** and **one coordinated Gate T/R/Architecture/P readiness review batch**. See [external minilab handoff](minilabs/EXTERNAL-ISOLATED-MINILAB-HANDOFF-V1.md) and [batch plan](GATE-TRAP-READINESS-REVIEW-BATCH.V1.md). This authorization permits **ephemeral isolated research harnesses**, not production E-00..E-10 dispatch; those tickets remain `BLOCKED` until independently reviewed gate prerequisites and **separate `GATE_E_AUTHORIZED` owner Go/No-Go**. Implementation is external-owned; this workstream remains independent reviewer only.
