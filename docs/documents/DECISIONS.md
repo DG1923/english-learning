@@ -396,3 +396,13 @@
 - **ML-02 scope:** Edge TTS online stream MP3 format (verify pinned version), stateful streaming decode to valid PCM, native LiveKit playout, response epoch cancellation, service errors, CPU/RSS/backpressure on ~4GiB server, terms/privacy review. **12 planned scenarios, NOT RUN**.
 - **Ownership:** this workstream authors specs and reviews external implementation/evidence, not product code. External minilab execution has not begun from this action; no developer authorization inferred. Fixed Ollama Qwen2.5 0.5B existing minilab reused, no runtime re-selection.
 - **Gate status:** `ML01_SPEC_DRAFT__NOT_RUN`, `ML02_SPEC_DRAFT__NOT_RUN`; `GATE_T_PENDING`, `GATE_R_PENDING`, `GATE_P_PENDING`, `ARCHITECTURE_NOT_APPROVED`, `GATE_E_NOT_AUTHORIZED`. No L3 physical, capacity, provider-terms or integration verification claimed.
+
+
+## 2026-11-08 — Owner approves ML-01 and ML-02 specification handoff
+
+- **Owner response:** “Duyệt”, directly after delivery of the two minilab specification documents and the review-only external implementation handoff.
+- **Approved exact scope:** `docs/voice-coach/minilabs/ML-01-BROWSER-STT-LIVEKIT-TURN-ACK-BARGEIN.SPEC.md` (14 planned cases) and `docs/voice-coach/minilabs/ML-02-EDGE-TTS-STREAM-CANCEL-PCM.SPEC.md` (12 planned cases) are **OWNER-REVIEWED / APPROVED AS MINILAB RESEARCH HANDOFF SPECS**, and can serve as scoped requirements for the separately assigned external minilab runner, subject to any necessary version-specific setup and existing authorization/gates.
+- **Not inferred:** individual integration alternatives are not technically selected merely by approval of comparison specs; no minilab has executed; no real microphone/barge-in or Edge/PCM capability has passed; no production code, deployment, merge or implementation authority is granted to this review workstream or an external party by this decision.
+- **Responsibility boundary preserved:** this workstream plans/writes specs and independently reviews external code/results; separate implementation team runs approved isolated experiments and later production implementation only with distinct Gate E authorization.
+- **Next planning backlog:** ML-03 Browser STT resilience/echo and ML-04 4-GiB capacity specs may be drafted in this review-only workstream; not yet executed.
+- **Gate state:** `ML01_SPEC_OWNER_REVIEWED`, `ML02_SPEC_OWNER_REVIEWED`; `ML01_RUN_NOT_RUN`, `ML02_RUN_NOT_RUN`; `GATE_T_PENDING`, `GATE_R_PENDING`, `GATE_E_NOT_AUTHORIZED`.
