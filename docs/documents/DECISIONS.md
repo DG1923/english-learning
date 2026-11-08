@@ -424,3 +424,13 @@
 - **Decisions preserved:** GT-01..GT-07 Option B owner-selected; no new arbitrary network tolerance, retry count, percentile estimator, concurrency cap, auth token TTL, first-audible handshake, back-up deletion SLA or live report semantics approved from these spec drafts.
 - **Source-observed blocker:** `apps/backend/src/english_learning_api/api/routers/v1/livekit_router.py` labels token route `DEV_ONLY` and accepts caller user_id/room without auth. This is a production-readiness security gap, **not** a change made or tested in this planning update.
 - **Role scope:** docs/spec/review only. Isolated minilab and production implementation are external-owned when authorized; no code/tests/physical verification, merge or deployment by this workstream. `GATE_T_PENDING`, `GATE_R_PENDING`, `GATE_P_PENDING`, `ARCHITECTURE_NOT_APPROVED`, `GATE_E_NOT_AUTHORIZED`.
+
+
+## 2026-11-08 — Owner approves ML-03 through ML-06 research specifications
+
+- **Owner response:** “approved”, directly in response to the request to approve the ML-03 through ML-06 minilab **spec documents** before handing them to the external execution team.
+- **Approved scope:** `docs/voice-coach/minilabs/ML-03-BROWSER-STT-RECOVERY-ECHO.SPEC.md` (18 designed cases), `ML-04-4GIB-RESOURCE-LOAD-CAPACITY.SPEC.md` (18 designed cases), `ML-05-NETWORK-LATENCY-MEASUREMENT.SPEC.md` (18 designed cases), `ML-06-SESSION-SECURITY-RECONNECT-RACES.SPEC.md` (22 designed cases) approved **as research/minilab handoff specifications**. ML-01/02 were already approved. Total six spec docs and 102 proposed case rows.
+- **Remaining OPEN:** implementation-specific candidate choices (recognizer retry budget, resource/concurrency limits, network shaping calibration/RTT method, percentile estimator and physical observer instrumentation, auth token TTL and 5-second boundary races), independent QA and security/vendor terms, exact lab execution evidence; no numeric capacity or compatibility PASS is inferred.
+- **Not approved:** external experiments as already run, code changes, production Gate E, merging, deployment, physical Gate V, Gate T/R/P/Architecture final PASS. External runner must have independent operational authorization for scoped isolation and preserve all selected owner Gate T B thresholds.
+- **Role contract:** this ChatGPT workstream writes planning/spec and reviews independent evidence; implementation and execution are owned by another workstream. Next docs-only task is consolidated minilab handoff/reviewer checklist.
+- **Current state:** `ML01_ML06_SPECS_OWNER_APPROVED_FOR_HANDOFF`, `ALL_MINILAB_RUNS_NOT_RUN`, `GATE_T_PENDING`, `GATE_R_PENDING`, `GATE_E_NOT_AUTHORIZED`.
