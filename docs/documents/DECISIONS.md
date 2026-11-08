@@ -415,3 +415,12 @@
 - **ML-04 research boundaries:** reuse approved old Ollama Qwen2.5 0.5B engine minilab; instrument entire co-located ~3917 MiB/3 vCPU WSL footprint, CPU/RSS/swap/PCM backlog and safe admission under 1→2→3→4 **candidate exploratory load**. There is **no accepted supported concurrent-user cap**, no new measured capacity and no runtime/model re-selection.
 - **Owner approval scope:** ML-01/ML-02 spec handoff was explicitly reviewed. ML-03/ML-04 are **new drafts for owner review**, not presumed approved by “Tiếp tục”.
 - **Ownership and gates:** only documentation written here; external implementer executes separately when authorized; this workstream reviews evidence and PR. `ML03_SPEC_DRAFT__NOT_RUN`, `ML04_SPEC_DRAFT__NOT_RUN`; Gate T/R/P/Architecture pending, `GATE_E_NOT_AUTHORIZED`, L3/L4 NOT RUN.
+
+## 2026-11-08 — Continued spec planning ML-05/ML-06 and six-minilab audit
+
+- **Owner request:** “tiêp tục”, after creation of ML-03 Browser STT Recovery/Echo and ML-04 4GiB Resource/Load drafts, with announced next plan to draft ML-05 Network/Latency and ML-06 Session Security/Reconnect, then audit six-spec consistency.
+- **New files:** `docs/voice-coach/minilabs/ML-05-NETWORK-LATENCY-MEASUREMENT.SPEC.md` (18 planned scenarios); `docs/voice-coach/minilabs/ML-06-SESSION-SECURITY-RECONNECT-RACES.SPEC.md` (22 planned scenarios); `docs/voice-coach/minilabs/REVIEW-INDEX-ML01-ML06.md` (six-spec dependency and blocker matrix).
+- **Planning completion:** 6 specs, **102 designed test-case rows**, not executions nor 102 physical turns. ML-01/02 owner-approved as research specs; ML-03/04/05/06 are **DRAFT AWAITING OWNER REVIEW**; all six `NOT_RUN`.
+- **Decisions preserved:** GT-01..GT-07 Option B owner-selected; no new arbitrary network tolerance, retry count, percentile estimator, concurrency cap, auth token TTL, first-audible handshake, back-up deletion SLA or live report semantics approved from these spec drafts.
+- **Source-observed blocker:** `apps/backend/src/english_learning_api/api/routers/v1/livekit_router.py` labels token route `DEV_ONLY` and accepts caller user_id/room without auth. This is a production-readiness security gap, **not** a change made or tested in this planning update.
+- **Role scope:** docs/spec/review only. Isolated minilab and production implementation are external-owned when authorized; no code/tests/physical verification, merge or deployment by this workstream. `GATE_T_PENDING`, `GATE_R_PENDING`, `GATE_P_PENDING`, `ARCHITECTURE_NOT_APPROVED`, `GATE_E_NOT_AUTHORIZED`.
