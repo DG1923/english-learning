@@ -117,3 +117,9 @@ For each minilab spec define an isolated environment, branch SHA, versions, comm
 - Every minilab is scoped as `REUSED_HISTORICAL`, `SPEC_READY`, `RUN_BY_EXTERNAL`, `EVIDENCE_REVIEWED`, or `BLOCKED` — never automatic `PASS`.
 - The owner may send PR numbers, GitHub links, test logs or evidence later; this workstream reviews against exact current SHA and records findings in a docs-only review report. No claim of ongoing autonomous monitoring.
 - **Reviewer can reject a release candidate or report blockers**, but cannot substitute the owner's final Gate E or release decision.
+
+## 8. Detailed handoff-ready minilab specifications — 2026-11-08
+
+- **ML-01 specification:** [Browser STT → LiveKit turn ACK, deduplication, barge-in](minilabs/ML-01-BROWSER-STT-LIVEKIT-TURN-ACK-BARGEIN.SPEC.md). 14 positive/negative cases, app acceptance ACK vs transport completion, three supported-interface candidate routes to evaluate, browser STT/LiveKit source baseline, future STT plugability, real-mic echo/barge-in criteria, evidence manifest. **SPEC DRAFT; NOT RUN.**
+- **ML-02 specification:** [Edge TTS streamed MP3 → PCM → LiveKit playback and cancellation](minilabs/ML-02-EDGE-TTS-STREAM-CANCEL-PCM.SPEC.md). 12 controlled cases, source format/decoder contract, response epoch cancellation, 4 GiB RAM/CPU instrumentation, network/service error handling and provider terms review. **SPEC DRAFT; NOT RUN.**
+- **External execution owner:** separately assigned implementer/minilab runner when authorized. **This workstream authors/reviews documentation and external evidence, never implements product code.** Existing fixed Ollama model-selection minilab remains historical evidence and must not be repeated merely to justify the current stack.
