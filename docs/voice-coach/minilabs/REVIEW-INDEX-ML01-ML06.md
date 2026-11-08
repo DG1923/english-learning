@@ -67,3 +67,12 @@ required:
 ```
 
 **Current disposition:** ML-01 and ML-02 already owner-reviewed **as research specs**. ML-03..ML-06 need owner approval of handoff scope; all minilabs still `NOT_RUN`; production implementation is owned elsewhere and **Gate E NOT AUTHORIZED**.
+
+## Owner authorization amendment — all six specs approved, external isolated execution allowed
+
+**Effective owner decision 2026-11-08 supersedes earlier table owner-status columns:** ML-01..ML-06 are **ALL owner-approved as isolated research execution specifications** (14+12+18+18+18+22 = 102 planned scenario rows). **External isolated minilab execution is now authorized**, conditional on nonproduction isolation, runner/equipment manifest, safe resource limits, privacy/vendor/terms review and full case evidence. This ChatGPT workstream remains **planner and independent reviewer only**.
+
+- [External isolated execution handoff](EXTERNAL-ISOLATED-MINILAB-HANDOFF-V1.md) provides per-run owner/environment manifests and review contract.
+- [Gate T/R/ADR/P readiness batch](../GATE-TRAP-READINESS-REVIEW-BATCH.V1.md) preserves independent review and explicit gate PASS prerequisites.
+
+As of this docs amendment, **no external run evidence is in the repository conversation, so all 102 cases are NOT RUN / NOT VERIFIED here**. Do not infer that an executor was assigned or a lab started. **Gate E remains NOT AUTHORIZED.**
