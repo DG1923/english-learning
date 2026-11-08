@@ -75,3 +75,7 @@ All four are **REVIEW DRAFTS**. Existing older docs are retained as history; new
 ## Gate T v0.3 verification workpack (Q-01..Q-08)
 
 After the owner selected Option B for GT-01..GT-07, the [Q-01..Q-08 verification protocol and evidence register](GATE-T-Q01-Q08-VERIFICATION-PROTOCOL.DRAFT.md) was drafted. It includes network path/calibration checks, complete attempted-turn/failure ledger and audio latency oracles, separate physical barge-in/echo cohorts, 5s reconnect and timer race tests, independent scoring calibration, consent/backup deletion, and external Blueprint traceability. This is a **research/test-method artifact only**; Q-01..Q-08 execution **NOT RUN**, independent QA pending, Gate T **PENDING**, Gate E **NOT AUTHORIZED**.
+
+## Owner role split — minilab/spec planning + external implementation review (2026-11-08)
+
+**Authoritative workflow update:** [Minilab → Spec → External Implementation → Review](MINILAB-TO-SPEC-REVIEW-HANDOFF.md). This workstream's remit is **reusing existing minilab evidence, planning/specification, acceptance definitions and independent review of externally delivered code/evidence**. A separate owner-assigned implementer writes/tests code and executes physical validation once independently authorized. This workstream **does not implement production changes, deploy, merge or self-PASS gates**. Existing minilab model choice need not be rerun. Gate T/R/P/Architecture/E/V status remains unchanged.
