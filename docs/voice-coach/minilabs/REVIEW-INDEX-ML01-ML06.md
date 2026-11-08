@@ -80,3 +80,7 @@ As of this docs amendment, **no external run evidence is in the repository conve
 ## Evidence intake — ML02-20261108-R1/R2 independent review
 
 An external runner submitted two identical Markdown copies of `ML02-20261108-R1` containing a corrected ML02-08 addendum. [Independent review](reviews/ML02-20261108-R1-INDEPENDENT-REVIEW.md) records `BLOCKED_MISSING_EVIDENCE` for broad ML-02 readiness: latest self-reported 4 PASS + 2 PASS-SYNTHETIC +3 BLOCKED_PROVIDER_TERMS +3 NOT_RUN, but test source/logs remain uncommitted/unuploaded and no independent reproduction occurred. Real Edge TTS, MP3 decoder/LiveKit emitter, physical audio and ~4GiB load were **not** verified. **No Gate R/T/E status changed.**
+
+## Separate ML-07 hardware diagnostic — reported run review
+
+ML-07 was **added later** as an isolated terminal smoke experiment and is not counted in the six approved ML-01..ML-06 cases (102 rows). [ML-07 independent review](reviews/ML07-20261108-EXECUTION-REPORT-INDEPENDENT-REVIEW.md): external report claims browser-final→local Qwen response, cold/warm Ollama timings and eight deterministic tests; case ledger **7 narrow PASS, 3 PARTIAL, 5 NOT_RUN, 1 BLOCKED_PROVIDER_TERMS** (16). No test source, raw logs, redacted metrics JSON or immutable research HEAD supplied for independent reproduction; no Edge TTS call/audio, no 4GiB test, no LiveKit. **Report reviewed, not full ML-07/ML-02/ML-04 PASS; gates unchanged.**
