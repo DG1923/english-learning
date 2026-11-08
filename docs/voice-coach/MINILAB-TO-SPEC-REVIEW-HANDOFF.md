@@ -136,3 +136,9 @@ For each minilab spec define an isolated environment, branch SHA, versions, comm
 - [ML-06 auth/room identity, five-second reconnect and timer races](minilabs/ML-06-SESSION-SECURITY-RECONNECT-RACES.SPEC.md) — 22 designed scenarios, source-observed dev token security blocker, atomic session semantics and no-report terminal state.
 - [Six-spec consistency audit and review status](minilabs/REVIEW-INDEX-ML01-ML06.md) — 102 total **designed** scenario rows, no physical test results. ML-01/02 already owner-reviewed; ML-03..06 still draft and require review.
 - **No implementation delegation or Gate E authorization implied**. This workstream maintains spec+review and not product code; external runner executes approved experiments and supplies immutable logs.
+
+## 11. New owner authorization — isolated research only, six specs
+
+**Owner explicitly approved Option A on 2026-11-08**: coordinate Gate T/R/Architecture/P closure in one review batch and authorize an **external team** to execute **isolated non-production ML-01..ML-06 experiments** using all six approved specs. This supersedes older “spec pending” / “no execution authorization” descriptions **only for scoped isolated research**, not for production.
+
+The [external minilab handoff](minilabs/EXTERNAL-ISOLATED-MINILAB-HANDOFF-V1.md) sets the lab/safety/privacy/evidence contract. The [readiness review batch](GATE-TRAP-READINESS-REVIEW-BATCH.V1.md) sets the separate T/R/ADR/P review steps. This planning/reviewer workstream will not run any experiment or write product code. **No gate is self-PASSED; Gate E implementation requires separate owner Go/No-Go**. External runner identity and actual experiment logs are still absent.
