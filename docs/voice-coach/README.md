@@ -88,3 +88,10 @@ As part of the owner-directed minilab-to-spec planning/review-only workflow, two
 - [ML-02 — Edge TTS streaming decode/PCM/cancellation and 4 GiB capacity](minilabs/ML-02-EDGE-TTS-STREAM-CANCEL-PCM.SPEC.md).
 
 Both are **SPEC DRAFT / NOT RUN**. The external implementation party performs isolated minilab execution, tests and product code when authorized; this workstream reviews PRs and evidence only. None of the Gate T/R/P/Architecture/E/V approvals or acceptance status changes through documentation commits.
+
+## ML-03 / ML-04 minilab specification drafts (research review only)
+
+- [ML-03 — Browser STT recovery, lifecycle races, true barge-in and echo](minilabs/ML-03-BROWSER-STT-RECOVERY-ECHO.SPEC.md): 18 cases, provider errors, bounded restart candidates, negative echo and physical learner interruption observations.
+- [ML-04 — ~4 GiB resource/load and admission/backpressure](minilabs/ML-04-4GIB-RESOURCE-LOAD-CAPACITY.SPEC.md): 18 cases, reuse historical Ollama/Qwen minilab, process/container memory attribution, controlled concurrency and overload evidence; no concurrency number preapproved.
+
+These documents are `SPEC_DRAFT_FOR_EXTERNAL_RUNNER__NOT_RUN`, not owner approval or successful tests. External implementation/minilab runner owns execution; this workstream only plans/specifies and reviews. Gate T/R/P/Architecture/E/V statuses unchanged.
