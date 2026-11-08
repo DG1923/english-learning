@@ -130,3 +130,9 @@ An external execution report for the [ML-07 terminal hardware smoke](minilabs/ML
 ## Pocket 18M CPU TTS audition — Alba research preset
 
 [Independent report review of the 2026-11-08 three-voice audition](minilabs/reviews/POCKET18-20261108-ALBA-AUDITION-INDEPENDENT-REVIEW.md) records the owner's **Alba** selection and closure of the **voice audition research task only**. Reported Pocket TTS 18M WSL/ffplay first chunk 55ms, stream-feed RTF 0.547 (including playback backpressure). Actual benchmark code implementing `--voice` / `--realtime-demo` and the WAV/JSON test outputs were not available for independent execution on the current branch; no physical audibility, pronunciation expert scoring, 4GiB Ollama co-location or barge-in p95 was proven. **Production Edge TTS direction remains unchanged; Gate R/T/P/Architecture and Gate E remain unapproved.**
+
+## Current priority — feature behavior specification, not repeat pipeline smoke
+
+**Latest owner clarification (2026-11-08):** the owner reports having **already exercised a complete STT→LLM→TTS voice pipeline**. The outstanding need is detailed **feature behavior and acceptance criteria**, not another generic pipeline/model audition. See [Feature-first Spec & Acceptance Plan](FEATURE-FIRST-SPEC-REVIEW-PLAN.md) for 11 feature packs and example positive/negative oracles, with FC-01..FC-06 prioritized (onboarding/session, authoritative turns, barge-in/echo, coaching, retry, pause/timer/reconnect).
+
+This owner-reported smoke baseline **does not overwrite** the narrower externally reported ML-07 Edge-blocked test or establish independent physical Gate V. Reuse prior technical evidence where directly applicable; request targeted integration checks only when a feature contract is blocked. Current production target Edge TTS; research Pocket18 Alba selection does not imply provider swap. **Gate T/R/Architecture/P remain pending; Gate E not authorized.**
