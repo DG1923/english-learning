@@ -115,3 +115,9 @@ See [Minilab-to-spec and external implementation handoff](MINILAB-TO-SPEC-REVIEW
 ## Owner Option A — research authorization is not Gate E dispatch
 
 Effective 2026-11-08: the owner authorized **external isolated ML-01..ML-06 research execution** and **one coordinated Gate T/R/Architecture/P readiness review batch**. See [external minilab handoff](minilabs/EXTERNAL-ISOLATED-MINILAB-HANDOFF-V1.md) and [batch plan](GATE-TRAP-READINESS-REVIEW-BATCH.V1.md). This authorization permits **ephemeral isolated research harnesses**, not production E-00..E-10 dispatch; those tickets remain `BLOCKED` until independently reviewed gate prerequisites and **separate `GATE_E_AUTHORIZED` owner Go/No-Go**. Implementation is external-owned; this workstream remains independent reviewer only.
+
+## v2.1 canonical owner approval — planning DAG still blocked until Gate E
+
+The owner approved [canonical functional v2.1](../documents/voice-speaking-coach-production-spec-v2.md) and [79 scenario definitions](FEATURE-ACCEPTANCE-CASES-V2.1.md) on 2026-11-08; this supersedes prior v2.0.4 **product-content** status, not the E-00..10 implementation authorization policy. Before dispatch, each ticket must map to the relevant new FC/BDD scenario IDs and existing AC/SC, freeze an exact current source SHA, name external executor and independent reviewer, and specify reproducible RED/GREEN commands and safe rollback.
+
+See [Gate E Readiness Pack v1](GATE-E-READINESS-PACK.V1.md) for the **pre-E** QA/research/ADR/P deliverables versus later **post-E** production acceptance and Gate V physical results. **Current verdict: NO-GO, Gate E NOT AUTHORIZED.** No ticket in this file was started/approved by the functional baseline promotion.
