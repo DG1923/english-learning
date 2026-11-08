@@ -44,3 +44,7 @@ The owner has **approved tech selection and proceeding to architecture planning 
 - Gate R: existing minilab reuse evidence reconciled; compatibility and security/terms validation OPEN.
 - Gate P/Architecture: draft may progress for owner review, **no automatic PASS**.
 - Production implementation/deploy: **NOT AUTHORIZED**.
+
+## Minilab review-only process (owner direction 2026-11-08)
+
+The owner's latest instruction delegates **all implementation and execution of new technical spikes to a separate workstream**; this reviewer **only scopes new minilab contracts, reuses existing experiments, evaluates reported evidence, updates plan/spec and reviews external PRs**. Existing model-selection benchmark is not rerun. Future targeted integration minilabs ML-01..ML-06 are **SPEC NEEDED / NOT RUN** and defined in [Minilab → Spec → External Implementation → Review](MINILAB-TO-SPEC-REVIEW-HANDOFF.md). Gate R integration proof remains OPEN; no production code modification here.
