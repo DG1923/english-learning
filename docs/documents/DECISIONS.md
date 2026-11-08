@@ -378,3 +378,12 @@
 - **Specific research findings from official documentation:** Chrome SpeechRecognition may use remote server-based processing and its browser-driven output is not a guaranteed offline service; LiveKit `lk.chat` can interrupt and start a response, but text-send transport success is not a verified application-level turn ACK; network impairment must show which paths, including Chrome recognition, are actually shaped.
 - **Prohibited claims:** these are **protocol designs**, not calibrated physical network results, E2E testing, performance PASS, provider legal compliance sign-off, expert scoring validation or security fixes. No production code modification, deployment, Gate T PASS, Architecture PASS or Gate E authorization.
 - **Status:** `Q01_Q08_PROTOCOL_DRAFT__EVIDENCE_NOT_RUN__INDEPENDENT_QA_PENDING`; `GATE_T_PENDING`; `GATE_E_NOT_AUTHORIZED`. Technical methods and external Blueprint traceability still require review and remaining OPEN resolutions.
+
+## 2026-11-08 — Owner directs minilab/spec planning and independent review only
+
+- **Exact owner direction:** “Cứ update để process minilab hiện tại tập chung lên plan tạo spec còn bước implementaion thì để bên khác process bạn chỉ việc review thôi.”
+- **Scope interpreted and applied:** this workstream **reuses and reviews the current minilab, focuses on plan/spec/acceptance/test contracts, and independently reviews code/evidence furnished by an external implementation party**. It does **not** implement/refactor application code, run production Coding Agent, merge, deploy or self-report production acceptance.
+- **Handoff artifact:** `docs/voice-coach/MINILAB-TO-SPEC-REVIEW-HANDOFF.md`, with role RACI, PR/evidence/review contract, minilab integration spike spec backlog ML-01..ML-06 and anti-bypass rules.
+- **Implementation ownership:** separate team/agent/process to be designated by owner; no claim they have started. Their execution still requires formal prerequisites and distinct Gate E authorization.
+- **Existing owner choices unchanged:** Chrome Browser STT default (pluggable), LiveKit, Ollama fixed Qwen2.5 0.5B, Edge TTS; Gate T Option B selections GT-01..GT-07 remain approved values, not measured results.
+- **Gate state:** `PLANNING_AND_REVIEW_ONLY`; Gate T/R/P/Architecture still pending; Gate E **NOT AUTHORIZED**, G50 physical **NOT RUN**. No code was changed under this direction.
