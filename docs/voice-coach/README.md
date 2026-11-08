@@ -95,3 +95,11 @@ Both are **SPEC DRAFT / NOT RUN**. The external implementation party performs is
 - [ML-04 — ~4 GiB resource/load and admission/backpressure](minilabs/ML-04-4GIB-RESOURCE-LOAD-CAPACITY.SPEC.md): 18 cases, reuse historical Ollama/Qwen minilab, process/container memory attribution, controlled concurrency and overload evidence; no concurrency number preapproved.
 
 These documents are `SPEC_DRAFT_FOR_EXTERNAL_RUNNER__NOT_RUN`, not owner approval or successful tests. External implementation/minilab runner owns execution; this workstream only plans/specifies and reviews. Gate T/R/P/Architecture/E/V statuses unchanged.
+
+## ML-05 / ML-06 and six-minilab consistency index
+
+- [ML-05 — network paths, calibration and first-audible latency](minilabs/ML-05-NETWORK-LATENCY-MEASUREMENT.SPEC.md): 18 designed cases, GT-01=B/GT-02=B 25+25×4 real-attempt plan and failure p95 oracle. **SPEC DRAFT / NOT RUN**.
+- [ML-06 — session auth, token ownership, 5s reconnect and timer races](minilabs/ML-06-SESSION-SECURITY-RECONNECT-RACES.SPEC.md): 22 designed cases, production-blocking dev-only unauthenticated token route documented for external remediation. **SPEC DRAFT / NOT RUN**.
+- [ML-01…ML-06 review/consistency index](minilabs/REVIEW-INDEX-ML01-ML06.md): 102 planned scenario rows in six docs; ML-01/02 owner-reviewed; ML-03…06 awaiting owner review; **all executions NOT RUN**. Independent QA/owner gate approvals remain outstanding.
+
+The planning/review workstream creates specs and audits external evidence only. External implementation team is separately responsible for experiments, code/tests and deployment when authorized. **Gate E NOT AUTHORIZED**.
