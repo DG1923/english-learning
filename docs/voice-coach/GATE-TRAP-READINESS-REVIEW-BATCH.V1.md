@@ -60,3 +60,9 @@
 - [ ] **Separate** owner Gate E Go/No-Go decision recorded; otherwise E stays NOT AUTHORIZED.
 
 **This document is a readiness work plan and checklist, not an implementation authorization or claim of tested acceptance.**
+
+## Owner-approved functional v2.1 baseline and Gate E packet dependency
+
+As of 2026-11-08, the owner **approved** [canonical Full Functional Spec v2.1](../documents/voice-speaking-coach-production-spec-v2.md) and [79 BDD acceptance definitions](FEATURE-ACCEPTANCE-CASES-V2.1.md). This completes **product-content baseline approval only**. All 79 scenarios remain **NOT RUN** and independent QA methods/technical compatibility remain OPEN.
+
+The [Gate E Readiness Pack v1](GATE-E-READINESS-PACK.V1.md) consolidates one-batch T/R/Architecture/P sign-offs, evidence, responsibilities and an **explicit pre-E vs post-E split**. Current readiness is **NO-GO**; the owner retains a separate Gate E Go/No-Go after proof. Do not require the 200 real G50 turns or full post-implementation Gate V as a circular **pre-E** prerequisite.
