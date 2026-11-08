@@ -129,3 +129,10 @@ For each minilab spec define an isolated environment, branch SHA, versions, comm
 - [ML-03 — Browser STT error recovery, stale callbacks, real acoustic echo/barge-in](minilabs/ML-03-BROWSER-STT-RECOVERY-ECHO.SPEC.md): 18 positive and negative research test scenarios; compares classified/finite retry policies without silently selecting new retry values; ties real L3 cohorts to the owner-selected GT-03.
 - [ML-04 — constrained ~4 GiB resource and concurrent voice capacity](minilabs/ML-04-4GIB-RESOURCE-LOAD-CAPACITY.SPEC.md): 18 resource and overload scenarios; reuses historical fixed Qwen minilab without repeating model selection, specifies memory/CPU/queue, cancellation and explicit capacity-unknown behavior pending measurements.
 - Both are **SPEC DRAFT / NOT RUN**, pending owner review and external runner execution. This workstream retains documentation/spec/PR evidence review responsibility only. No production code, gate PASS or automatic release.
+
+## 10. ML-05/ML-06 and full six-spec review index
+
+- [ML-05 network and real-audible latency protocol](minilabs/ML-05-NETWORK-LATENCY-MEASUREMENT.SPEC.md) — 18 designed scenarios, owner-selected 25 baseline+25 constrained attempts in each G50 row, separate success/failure/timeout accounting and timebase/path calibration.
+- [ML-06 auth/room identity, five-second reconnect and timer races](minilabs/ML-06-SESSION-SECURITY-RECONNECT-RACES.SPEC.md) — 22 designed scenarios, source-observed dev token security blocker, atomic session semantics and no-report terminal state.
+- [Six-spec consistency audit and review status](minilabs/REVIEW-INDEX-ML01-ML06.md) — 102 total **designed** scenario rows, no physical test results. ML-01/02 already owner-reviewed; ML-03..06 still draft and require review.
+- **No implementation delegation or Gate E authorization implied**. This workstream maintains spec+review and not product code; external runner executes approved experiments and supplies immutable logs.
