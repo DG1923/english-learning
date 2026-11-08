@@ -443,3 +443,10 @@
 - **NOT APPROVED/PASSED:** Gate T final signed contract; Gate R integration compatibility PASS; final Architecture ADR; Gate P executable-ticket PASS; **Gate E production implementation**, merges, deployment, Gate V, release. **All 102 minilab cases remain NOT RUN here.** The approval does not resolve any OPEN technical definitions, vendor legal/terms, scoring, network clock/observer, token security or QA findings.
 - **Handoff:** `docs/voice-coach/minilabs/EXTERNAL-ISOLATED-MINILAB-HANDOFF-V1.md` (six-spec catalog, mandatory runner manifest, safe execution and independent review checklist); `docs/voice-coach/GATE-TRAP-READINESS-REVIEW-BATCH.V1.md` (T/R/ADR/P workplan, open blockers and owner Go/No-Go preflight).
 - **Owner-reviewed spec status:** ML-01..ML-06 **APPROVED_FOR_ISOLATED_RESEARCH_HANDOFF**; execution outcome is **NOT RUN until external evidence arrives**. Gate states remain `GATE_T_PENDING`, `GATE_R_PENDING`, `ARCHITECTURE_NOT_APPROVED`, `GATE_P_PENDING`, `GATE_E_NOT_AUTHORIZED`.
+
+## 2026-11-08 — One-shot minilab start runbook requested
+
+- **Owner request:** “đã tạo plan trong minilab chưa ? để tôi có thể chỉ cần start đucowj luôn thay vì agent lại hỏi”.
+- **Scope:** prepare a **start-ready external executor runbook**, not run product code here. Created `docs/voice-coach/minilabs/START-HERE-EXTERNAL-AGENT.RUNBOOK.md` with copy-paste `START ML-01` / `START ML-02` instructions, fixed owner-selected technology, isolated branch/worktree requirement, ordered fail-first tasks, safe defaults, evidence manifests, L1/L2 vs L3 separation, and hard STOP/BLOCKED conditions.
+- **Decision preserved:** six isolated minilabs were already authorized under Option A; no new owner choice or agent self-approval. External agent should not ask for previously specified selections, but must honestly report missing necessary permissions/hardware/provider legality. No production implementation, merge/deploy, Gate T/R/P/Architecture PASS or Gate E authorization is inferred.
+- **Status:** `START_RUNBOOK_READY_FOR_EXTERNAL_AGENT`, `ML01_ML06_EXECUTION_NOT_VERIFIED`, `GATE_E_NOT_AUTHORIZED`. Only documentation was changed in this workstream.
