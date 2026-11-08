@@ -107,3 +107,7 @@ exit: <evidence links; no fake PASS>
 - E-09's G50 test suite is not the same as a fixed 200-turn LLM benchmark; Chrome hardware, actual audio, observer timing and all failures matter.
 - Refusing to enable speech features is allowed under unsafe overload, but counting silence as a pass is not.
 - If any Gate prerequisite remains OPEN, retain task `BLOCKED`, update the owner decision record and do not dispatch.
+
+## Owner execution boundary — external implementer, this workstream reviewer only
+
+See [Minilab-to-spec and external implementation handoff](MINILAB-TO-SPEC-REVIEW-HANDOFF.md). Owner instructed that **this workstream prepares/reviews minilab evidence, specs, task plans and independent implementation reviews ONLY**. Tickets E-00..E-10 and their sub-tickets are **handoff specifications for an externally assigned implementer**, NOT executor tasks for this workstream. Implementation party owns RED/GREEN tests, CI/physical runs, code fixes, deployment and evidence collection after required gate authorization; this reviewer evaluates PR/diff/test evidence and requests corrections. No production code changes, release, or automatic Gate E PASS under this assignment. Do not rerun fixed Ollama model selection minilab.
