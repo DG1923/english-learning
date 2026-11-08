@@ -1,7 +1,7 @@
 # Voice Coach — authoritative blueprint entrypoint
 
-**Status:** Owner direction confirmed; Acceptance/Architecture/Implementation/Release gates NOT APPROVED.
-**Updated:** 2026-11-07. **Branch:** `feature/livekit-web-integration`.
+**Status:** Functional Spec v2.1 and 79 acceptance designs OWNER APPROVED; Gate T/R/Architecture/P pending; Gate E NOT AUTHORIZED.
+**Updated:** 2026-11-08. **Branch:** `feature/livekit-web-integration`.
 
 ## Precedence (mandatory)
 1. Latest owner-approved Voice Coach Blueprint and its append-only DECISIONS log (external artifact, owner-controlled). No older GitHub document may override it.
@@ -146,3 +146,16 @@ The owner requested a complete feature-level spec and independent author self-re
 3. [Self-reflection and audit v2.1](SELF-REVIEW-V2.1.FINAL-CANDIDATE.md): explicit conflict resolution, anti-bypass review, remaining sign-off dependencies and owner approval scope.
 
 **Authority:** prior [canonical spec v2.0.4](../documents/voice-speaking-coach-production-spec-v2.md) and append-only owner [Decision Log](../documents/DECISIONS.md) stay authoritative **until owner explicitly approves** promotion of this v2.1 candidate. Approval of functional content **does not** PASS T/R/Architecture/P or authorize Gate E; external implementation remains separately controlled.
+
+## Owner-approved canonical v2.1 + Gate E readiness (2026-11-08)
+
+**This is the current entrypoint, superseding older draft-status paragraphs above where they conflict.** The owner explicitly approved the Full Functional Specification **v2.1** and all **79 acceptance scenario definitions** as the official product baseline; this approval does **not** test those cases, PASS Gate T/R/Architecture/P or authorize production implementation.
+
+- **Canonical current specification:** [Voice Coach Full Functional Spec v2.1](../documents/voice-speaking-coach-production-spec-v2.md)
+- **Canonical approved scenarios:** [FC-01..11, 73 feature + 6 cross-feature scenarios](FEATURE-ACCEPTANCE-CASES-V2.1.md) — **ALL NOT RUN**
+- **Archived prior canonical:** [v2.0.4 historical version](../documents/voice-speaking-coach-production-spec-v2.0.4-archive.md)
+- **Approval audit:** [owner Decision Log](../documents/DECISIONS.md); v2.1 pre-approval candidate and [author self-review](SELF-REVIEW-V2.1.FINAL-CANDIDATE.md) remain available
+- **Independent Gate E readiness pack:** [Gate E Readiness Pack v1](GATE-E-READINESS-PACK.V1.md) — current disposition **NO-GO: T/R/Architecture/P missing independent review/sign-offs**
+- **Implementation planning:** [E-00..E-10 DAG](IMPLEMENTATION-DAG-V2.REVIEW.md) remains draft and **blocked** until a separate owner Gate E Go/No-Go.
+
+**Authorized work now:** documentation/spec and independent review in this workstream; external scoped isolated minilab experiments as previously approved Option A. **Not authorized:** production code execution, automatic Gate E PASS, merge/deploy, physical Gate V or release. The owner-reported complete voice pipeline is not a substitute for feature-level physical and human evaluation.
