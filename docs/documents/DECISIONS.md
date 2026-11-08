@@ -387,3 +387,12 @@
 - **Implementation ownership:** separate team/agent/process to be designated by owner; no claim they have started. Their execution still requires formal prerequisites and distinct Gate E authorization.
 - **Existing owner choices unchanged:** Chrome Browser STT default (pluggable), LiveKit, Ollama fixed Qwen2.5 0.5B, Edge TTS; Gate T Option B selections GT-01..GT-07 remain approved values, not measured results.
 - **Gate state:** `PLANNING_AND_REVIEW_ONLY`; Gate T/R/P/Architecture still pending; Gate E **NOT AUTHORIZED**, G50 physical **NOT RUN**. No code was changed under this direction.
+
+## 2026-11-08 — ML-01/ML-02 detailed minilab specification handoff (NOT EXECUTED)
+
+- **Owner continuation:** “Tiếp tục”, after defining the review-only workstream and next planning priority ML-01 Browser STT→LiveKit and ML-02 Edge TTS→LiveKit.
+- **Documents created:** `docs/voice-coach/minilabs/ML-01-BROWSER-STT-LIVEKIT-TURN-ACK-BARGEIN.SPEC.md` and `docs/voice-coach/minilabs/ML-02-EDGE-TTS-STREAM-CANCEL-PCM.SPEC.md`.
+- **ML-01 scope:** distinguish LiveKit transport send from application ACK, verify documented text-input handling, dedupe/epochs/turn ownership, browser recognizer errors, real acoustic barge-in and echo negative controls. **14 planned scenarios, NOT RUN**.
+- **ML-02 scope:** Edge TTS online stream MP3 format (verify pinned version), stateful streaming decode to valid PCM, native LiveKit playout, response epoch cancellation, service errors, CPU/RSS/backpressure on ~4GiB server, terms/privacy review. **12 planned scenarios, NOT RUN**.
+- **Ownership:** this workstream authors specs and reviews external implementation/evidence, not product code. External minilab execution has not begun from this action; no developer authorization inferred. Fixed Ollama Qwen2.5 0.5B existing minilab reused, no runtime re-selection.
+- **Gate status:** `ML01_SPEC_DRAFT__NOT_RUN`, `ML02_SPEC_DRAFT__NOT_RUN`; `GATE_T_PENDING`, `GATE_R_PENDING`, `GATE_P_PENDING`, `ARCHITECTURE_NOT_APPROVED`, `GATE_E_NOT_AUTHORIZED`. No L3 physical, capacity, provider-terms or integration verification claimed.
