@@ -152,3 +152,7 @@ Gate consequences: T/R/ADR/P remain PENDING until separate sign-off; Gate E NOT 
 ## 9. Explicit scope and current state
 
 **Owner selected Option A** for one coordinated T/R/Architecture/P closing effort and **approved external execution of ML-01…ML-06 in isolated environments**. This is not proof that an external executor has actually started, and no experiment has run from this planning conversation. All 102 case rows remain `NOT_RUN` unless an external runner later supplies verifiable evidence. This workstream remains **documentation/spec and independent review only**. **Gate E NOT AUTHORIZED**. Read [Decision Log](../../documents/DECISIONS.md) for approval and [Review Index](REVIEW-INDEX-ML01-ML06.md) for linked specs.
+
+## 10. One-shot START runbook for external agent
+
+**Start here:** [One-shot external agent runbook](START-HERE-EXTERNAL-AGENT.RUNBOOK.md). The owner requested a launch-ready plan so an external coding agent can receive **`START ML-01`** or **`START ML-02`** without asking to reselect previously owner-approved model/TTS/STT/branch or reauthorize isolated execution. It specifies preflight, safe worktree, baseline commands, phase-by-phase experiment, fail-first cases, immutable evidence and block-with-reason behavior. **Documentation is ready; actual execution has not occurred.** Gate E remains unapproved.
