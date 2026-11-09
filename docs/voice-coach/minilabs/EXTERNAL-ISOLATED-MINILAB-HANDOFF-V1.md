@@ -156,3 +156,9 @@ Gate consequences: T/R/ADR/P remain PENDING until separate sign-off; Gate E NOT 
 ## 10. One-shot START runbook for external agent
 
 **Start here:** [One-shot external agent runbook](START-HERE-EXTERNAL-AGENT.RUNBOOK.md). The owner requested a launch-ready plan so an external coding agent can receive **`START ML-01`** or **`START ML-02`** without asking to reselect previously owner-approved model/TTS/STT/branch or reauthorize isolated execution. It specifies preflight, safe worktree, baseline commands, phase-by-phase experiment, fail-first cases, immutable evidence and block-with-reason behavior. **Documentation is ready; actual execution has not occurred.** Gate E remains unapproved.
+
+## 2026-11-09 — External handoff for approved Gate T/R closure
+
+The owner explicitly approved continuing **Gate T/R closure work** on 2026-11-09: isolated ML-01..ML-06 experiments only where evidence is missing, independent QA/protocol review, privacy/security review and immutable artifact handoff. All earlier chosen product behaviors/technology remain frozen. **No production work, T/R self-PASS, Gate E, merge or deployment is authorized.**
+
+**Primary contract:** [Gate T/R Sign-off Pack v1 — evidence-intake edition](../GATE-TR-FINAL-SIGNOFF-PACK.V1.REVIEW.md), including the copy-paste `START GATE-TR CLOSURE` external-executor prompt, T-01..08/R-01..08 rows, 9 blockers and manifest schema. External runner should use this in addition to per-lab specs and the [one-shot START runbook](START-HERE-EXTERNAL-AGENT.RUNBOOK.md), not ask the owner to reapprove the frozen stack or repeat generic pipeline testing. Mark provider permissions, physical rigs or missing artifacts **BLOCKED/NOT_RUN**, not fabricated PASS; Edge online use requires reviewed vendor terms/privacy.
