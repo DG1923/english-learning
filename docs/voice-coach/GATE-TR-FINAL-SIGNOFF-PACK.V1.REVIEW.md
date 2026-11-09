@@ -145,3 +145,12 @@ Submit source/harness/reproducible logs/manifests and independent reviewer hando
 `OWNER_APPROVED_T_R_CLOSURE_PLAN_2026-11-09`; `EXTERNAL_ISOLATED_RESEARCH_CONTINUATION_AUTHORIZED`; `OWNER_APPROVED_FUNCTIONAL_V2_1_AND_79_ACCEPTANCE_DESIGNS`; `GATE_T_PENDING`; `GATE_R_PENDING`; `ARCHITECTURE_PENDING`; `GATE_P_PENDING`; **`GATE_E_NOT_AUTHORIZED`**.
 
 **This is a ready-to-fill owner review package. It is not a final evidence-backed T/R PASS request.**
+
+## 9. 2026-11-09 owner acknowledgement — working handoff approved, sign-off pending
+
+The owner replied **“approved”** after receiving the Gate T/R closure handoff, in addition to the previous explicit approval of completing T/R research/protocol work. **This approves the v1 evidence-intake pack as the external research and reviewer working handoff, not Gate T/R results.**
+
+- External agent may use the `START GATE-TR CLOSURE` instruction in §7 to run already scoped isolated minilabs, submit manifests/logs, and seek independent reviewer input.
+- No actual Gate T/R result, signed QA evidence, provider-term clearance, 4GiB validation or physical acoustic measurement was supplied in this acknowledgement; the open rows in §§2–3 remain unchanged.
+- Status remains `GATE_T_PENDING`, `GATE_R_PENDING`, `ARCHITECTURE_PENDING`, `GATE_P_PENDING`, **`GATE_E_NOT_AUTHORIZED`**.
+- Prepare a separate evidence-backed **v2 final decision edition** for an explicit owner gate sign-off only after reviewers sign the real evidence. Do not rewrite this approval as `GATE_T_APPROVED` or `GATE_R_PASS`.
