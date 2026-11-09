@@ -159,3 +159,11 @@ The owner requested a complete feature-level spec and independent author self-re
 - **Implementation planning:** [E-00..E-10 DAG](IMPLEMENTATION-DAG-V2.REVIEW.md) remains draft and **blocked** until a separate owner Gate E Go/No-Go.
 
 **Authorized work now:** documentation/spec and independent review in this workstream; external scoped isolated minilab experiments as previously approved Option A. **Not authorized:** production code execution, automatic Gate E PASS, merge/deploy, physical Gate V or release. The owner-reported complete voice pipeline is not a substitute for feature-level physical and human evaluation.
+
+## 2026-11-09 — Gate T/R closure plan authorized; independent sign-off remains pending
+
+The owner explicitly authorized completing **Gate T acceptance methods** and **Gate R targeted isolated minilabs**, evidence intake and independent QA/architecture/security/privacy review under already approved Functional Spec v2.1 and its 79 scenarios. No product stack re-selection or generic repeat of the owner-reported full STT→LLM→TTS smoke is required for planning.
+
+**[Gate T/R Final Sign-off Pack v1 — evidence-intake review edition](GATE-TR-FINAL-SIGNOFF-PACK.V1.REVIEW.md)** is the one-stop source for T-01..08 method sign-off, R-01..08 research evidence review, blockers, versioned manifest and `START GATE-TR CLOSURE` external-agent kickoff. The final evidence-backed owner decision edition can only follow independent review of real artifacts; **this v1 is not a Gate T/R PASS**.
+
+**Status:** `GATE_TR_CLOSURE_PLAN_OWNER_APPROVED` · `EXTERNAL_ISOLATED_RESEARCH_CONTINUATION_AUTHORIZED` · `GATE_T_PENDING` · `GATE_R_PENDING` · `ARCHITECTURE_PENDING` · `GATE_P_PENDING` · **`GATE_E_NOT_AUTHORIZED`**.
