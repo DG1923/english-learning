@@ -111,3 +111,9 @@ I reviewed Gate E Readiness Pack [version/SHA] and the independent signed Gate T
 - **Immediate work not authorized:** product code, Gate E, merging/deploy/release, fabricated L3/L4 outcomes.
 
 **Consolidated readiness verdict:** `FUNCTIONAL_BASELINE_APPROVED__PRE_E_GATE_WORK_PENDING__GATE_E_NO_GO_NOW`.
+
+## Gate T/R closure authorization update — 2026-11-09
+
+The owner approved **work to close** Gate T/R with existing Functional Spec v2.1 and 79 case definitions, including external isolated research, acceptance-protocol refinement and independent evidence review. This does **not** constitute `GATE_T_APPROVED`, `GATE_R_PASS`, Architecture/P approval or Gate E GO.
+
+Use [Gate T/R Final Sign-off Pack v1 (evidence intake)](GATE-TR-FINAL-SIGNOFF-PACK.V1.REVIEW.md) for the specific methodology/research ledger, immutable evidence manifest, reviewer sign-offs and no-repeat product decisions. Current **Gate E readiness verdict remains `NO_GO_MISSING_PRE_E_EVIDENCE`**. Owner will review the final T/R sign-off edition after actual independent evidence review; E requires further Architecture and P sign-off and separate explicit owner authorization.
