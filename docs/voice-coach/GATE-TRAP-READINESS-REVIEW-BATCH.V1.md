@@ -66,3 +66,7 @@
 As of 2026-11-08, the owner **approved** [canonical Full Functional Spec v2.1](../documents/voice-speaking-coach-production-spec-v2.md) and [79 BDD acceptance definitions](FEATURE-ACCEPTANCE-CASES-V2.1.md). This completes **product-content baseline approval only**. All 79 scenarios remain **NOT RUN** and independent QA methods/technical compatibility remain OPEN.
 
 The [Gate E Readiness Pack v1](GATE-E-READINESS-PACK.V1.md) consolidates one-batch T/R/Architecture/P sign-offs, evidence, responsibilities and an **explicit pre-E vs post-E split**. Current readiness is **NO-GO**; the owner retains a separate Gate E Go/No-Go after proof. Do not require the 200 real G50 turns or full post-implementation Gate V as a circular **pre-E** prerequisite.
+
+## 2026-11-09 — Approved T/R closure continuation (not gate PASS)
+
+Owner explicitly approved continuing the Gate T/R research+protocol/evidence workplan. [Current Gate T/R Sign-off Pack v1](GATE-TR-FINAL-SIGNOFF-PACK.V1.REVIEW.md) is the consolidated, reviewer-fillable T-01..08/R-01..08 matrix with independent evidence and blocker register. This is an **authorization of work**, not sign-off of results; `GATE_T_PENDING`, `GATE_R_PENDING`, Architecture/P PENDING and **Gate E NOT AUTHORIZED**. A final owner sign-off request is appropriate only after independent review is completed, without inventing missing vendor/legal, hardware or QA evidence.
