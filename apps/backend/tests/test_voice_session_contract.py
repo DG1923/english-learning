@@ -195,3 +195,14 @@ def test_disconnect_invalidates_pending_response_and_blocks_stale_output():
     assert not s.complete_turn("old", old.response_epoch, 30)
     assert s.recover_network(100, authenticated=True)
     assert s.propose_final(transcript(s, "new"), 120).result == TurnResult.ACCEPTED
+
+
+def test_expiry_without_current_turn_clears_output_state_and_allows_visual_review():
+    s = make_session()
+    s.first_audible(0, verified=True)
+    old_epoch = s.response_epoch
+    assert s.advance(300_000) == Phase.EXPIRED
+    assert s.review_allowed
+    assert s.response_epoch > old_epoch
+    assert s.pending_turn_id is None
+    assert s.propose_final(transcript(s), 300_001).result == TurnResult.UNAVAILABLE
