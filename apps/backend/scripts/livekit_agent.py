@@ -35,6 +35,10 @@ from english_learning_api.domain.voice.audio_pipeline import (
     TUTOR_MODEL_ID,
     TUTOR_SYSTEM_PROMPT,
 )
+from english_learning_api.domain.voice.explicit_interrupt import (
+    INTERRUPT_TOPIC, INTERRUPT_ACK_TOPIC,
+    ExplicitInterruptGate, InterruptDecision,
+)
 from english_learning_api.domain.voice.livekit_turn_gate import (
     ACK_TOPIC, TURN_TOPIC, LiveKitTurnGate, TurnDecision,
     trusted_owner_from_job,
@@ -139,6 +143,12 @@ async def voice_tutor(ctx: agents.JobContext) -> None:
     )
     if gate is None:
         print("VOICE_TURN_INGRESS_DISABLED missing trusted room owner", flush=True)
+    interrupt_gate = (
+        ExplicitInterruptGate(session_id=ctx.room.name, owner_identity=owner_identity)
+        if owner_identity else None
+    )
+    # This is a local SpeechHandle reference, not a physical audio observer.
+    speech_state: dict[str, object | None] = {"handle": None}
     session_started = False
 
     async def publish_to_owner(identity: str, event: dict) -> None:
@@ -163,19 +173,26 @@ async def voice_tutor(ctx: agents.JobContext) -> None:
             return
 
         status = "turn_complete"
+        handle = None
         try:
             handle = session.generate_reply(user_input=decision.text)
+            speech_state["handle"] = handle
             await handle
             if handle.exception() is not None:
                 status = "turn_failed"
         except Exception:
             status = "turn_failed"
         finally:
-            gate.complete(
-                stt_epoch=decision.stt_epoch,
-                turn_id=decision.turn_id,
-                response_epoch=decision.response_epoch,
-            )
+            if speech_state["handle"] is handle:
+                speech_state["handle"] = None
+        # A manual interrupt fences this pending turn. A late agent result,
+        # including old transcript/PCM completion, must not be committed.
+        if not gate.complete(
+            stt_epoch=decision.stt_epoch,
+            turn_id=decision.turn_id,
+            response_epoch=decision.response_epoch,
+        ):
+            return
         try:
             await publish_to_owner(identity, {
                 "type": status,
@@ -187,12 +204,54 @@ async def voice_tutor(ctx: agents.JobContext) -> None:
         except Exception:
             print("VOICE_TURN_RESULT_DELIVERY_FAILED", flush=True)
 
+    async def process_explicit_interrupt(decision: InterruptDecision, identity: str) -> None:
+        if interrupt_gate is None:
+            return
+        status = "no_active_speech"
+        try:
+            handle = speech_state["handle"]
+            # Audio could still be playout-queued after this call; the SDK
+            # Future confirms cancellation processing, not physical silence.
+            if handle is not None and not handle.done():
+                await session.interrupt(force=True)
+                if gate is not None:
+                    gate.cancel_current()
+                status = "processed"
+        except Exception:
+            status = "failed"
+        result = interrupt_gate.complete(decision.interrupt_id, outcome=status)
+        try:
+            await ctx.room.local_participant.publish_data(
+                json.dumps(result.ack()),
+                reliable=True, topic=INTERRUPT_ACK_TOPIC,
+                destination_identities=[identity],
+            )
+        except Exception:
+            print("VOICE_EXPLICIT_INTERRUPT_ACK_FAILED", flush=True)
+
     @ctx.room.on("data_received")
     def on_data(packet: rtc.DataPacket) -> None:
         if (packet.participant is None or
                 packet.participant.identity == ctx.room.local_participant.identity):
             return
         identity = packet.participant.identity
+        if packet.topic == INTERRUPT_TOPIC:
+            if not session_started or interrupt_gate is None:
+                return
+            decision = interrupt_gate.admit(
+                bytes(packet.data), sender_identity=identity,
+            )
+            if decision.status == "rejected_owner":
+                return
+            if decision.accepted:
+                asyncio.create_task(process_explicit_interrupt(decision, identity))
+            else:
+                asyncio.create_task(ctx.room.local_participant.publish_data(
+                    json.dumps(decision.ack()),
+                    reliable=True, topic=INTERRUPT_ACK_TOPIC,
+                    destination_identities=[identity],
+                ))
+            return
         if packet.topic == TURN_TOPIC:
             if not session_started or gate is None:
                 return
@@ -240,7 +299,7 @@ async def voice_tutor(ctx: agents.JobContext) -> None:
         room_options=RoomOptions(audio_input=False, text_input=False),
     )
     session_started = True
-    session.generate_reply(
+    speech_state["handle"] = session.generate_reply(
         instructions="Welcome the learner and ask which London travel situation they want to practice first."
     )
 
