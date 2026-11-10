@@ -17,11 +17,14 @@
 A separate **locally reconstructed TypeScript mirror** of the provider was checked on this environment (repository clone unavailable due to GitHub DNS):
 
 ```sh
-tsc sttProvider.ts --noEmit --strict --skipLibCheck --target es2023 --lib es2023,dom --module esnext
+tsc sttProvider.ts --noEmit --strict --skipLibCheck --target es2023 --lib es2023,dom --module esnext --erasableSyntaxOnly true
 node --experimental-transform-types --test sttProvider.node.test.mjs
 # typecheck passed
 # 10/10 node:test passed
 ```
+
+
+**Additional static check:** initial mirror review uncovered a class constructor parameter property incompatible with the repo's `erasableSyntaxOnly` compiler setting; the branch source was corrected and the mirror rechecked with `--erasableSyntaxOnly true`. The mirror typecheck and all 10 Node tests passed after that fix. This does **not** constitute a repo-wide TypeScript build.
 
 This is a **module-logic L1 mirror check**. The actual repo Vitest file, React `VoicePage` compilation, full `pnpm` check, `make check`, CI, real Chrome microphone and LiveKit/Edge end-to-end paths remain **NOT RUN**. Do not report this as `GATE_T_PASS`, `GATE_R_PASS` or physical audio evidence.
 
