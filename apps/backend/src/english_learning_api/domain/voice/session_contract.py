@@ -114,7 +114,10 @@ class VoiceSessionContract:
                 self._finish(Phase.ENDED_DISCONNECTED)
                 return self.phase
         if self.phase in (Phase.ACTIVE, Phase.RECOVERING) and self.remaining_ms == 0:
-            self.phase = Phase.EXPIRING if self.pending_turn_id is not None else Phase.EXPIRED
+            if self.pending_turn_id is not None:
+                self.phase = Phase.EXPIRING
+            else:
+                self._finish(Phase.EXPIRED)  # invalidate queued audio on expiry
         return self.phase
 
     def first_audible(self, now_ms: int, *, verified: bool) -> bool:
