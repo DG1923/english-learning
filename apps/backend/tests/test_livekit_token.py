@@ -17,6 +17,9 @@ def _payload(token: str) -> dict:
 
 
 def test_token_endpoint_returns_joinable_jwt(monkeypatch) -> None:
+    monkeypatch.setenv("VOICE_DEPLOYMENT_MODE", "local")
+    monkeypatch.setenv("VOICE_ENABLE_INSECURE_LIVEKIT_DEV_TOKEN", "I_ACKNOWLEDGE_UNAUTHENTICATED_LOCAL_ONLY")
+    monkeypatch.delenv("ENVIRONMENT", raising=False)
     monkeypatch.setenv("LIVEKIT_API_KEY", "test-key")
     monkeypatch.setenv("LIVEKIT_API_SECRET", "test-secret-" + "x" * 32)
     monkeypatch.setenv("LIVEKIT_URL", "wss://test.livekit.cloud")
@@ -52,3 +55,36 @@ def test_mint_livekit_token_requires_env(monkeypatch) -> None:
         assert "LIVEKIT_API" in str(exc)
     else:
         raise AssertionError("expected ValueError without env")
+
+
+def test_unauthenticated_dev_token_route_fails_closed_by_default(monkeypatch) -> None:
+    monkeypatch.delenv("VOICE_ENABLE_INSECURE_LIVEKIT_DEV_TOKEN", raising=False)
+    monkeypatch.delenv("VOICE_DEPLOYMENT_MODE", raising=False)
+    monkeypatch.setenv("LIVEKIT_API_KEY", "test-key")
+    monkeypatch.setenv("LIVEKIT_API_SECRET", "test-secret-" + "x" * 32)
+    client = TestClient(create_app())
+    response = client.post("/livekit/token", json={"user_id": "attacker", "room": "foreign-room"})
+    assert response.status_code == 403
+    assert "disabled" in response.json()["detail"]
+    assert "token" not in response.json()
+
+
+def test_dev_token_route_requires_both_explicit_local_knobs(monkeypatch) -> None:
+    monkeypatch.setenv("LIVEKIT_API_KEY", "test-key")
+    monkeypatch.setenv("LIVEKIT_API_SECRET", "test-secret-" + "x" * 32)
+    monkeypatch.setenv("VOICE_DEPLOYMENT_MODE", "local")
+    monkeypatch.setenv("VOICE_ENABLE_INSECURE_LIVEKIT_DEV_TOKEN", "true")
+    client = TestClient(create_app())
+    response = client.post("/livekit/token", json={"user_id": "u1", "room": "room-one"})
+    assert response.status_code == 403
+
+
+def test_dev_token_route_forbidden_in_production_even_with_opt_in(monkeypatch) -> None:
+    monkeypatch.setenv("LIVEKIT_API_KEY", "test-key")
+    monkeypatch.setenv("LIVEKIT_API_SECRET", "test-secret-" + "x" * 32)
+    monkeypatch.setenv("VOICE_DEPLOYMENT_MODE", "local")
+    monkeypatch.setenv("VOICE_ENABLE_INSECURE_LIVEKIT_DEV_TOKEN", "I_ACKNOWLEDGE_UNAUTHENTICATED_LOCAL_ONLY")
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    client = TestClient(create_app())
+    response = client.post("/livekit/token", json={"user_id": "attacker", "room": "foreign-room"})
+    assert response.status_code == 403
