@@ -91,7 +91,7 @@ def test_manual_pause_freezes_timer_and_fences_stale_stt():
     assert s.pause(60_000)
     assert s.advance(160_000) == Phase.PAUSED
     assert s.remaining_ms == 240_000
-    assert s.propose_final(old, 170_000).result == TurnResult.UNAVAILABLE
+    assert s.propose_final(old, 170_000).result == TurnResult.STALE_EPOCH
     assert s.resume(180_000)
     assert s.propose_final(old, 180_001).result == TurnResult.STALE_EPOCH
     assert s.advance(200_000) == Phase.ACTIVE
@@ -154,3 +154,44 @@ def test_clock_regression_fails_closed():
     s.first_audible(2000, verified=True)
     with pytest.raises(ValueError):
         s.advance(1999)
+
+
+def test_confirmed_interrupt_supersedes_pending_old_epoch():
+    s = make_session()
+    s.first_audible(0, verified=True)
+    old = s.propose_final(transcript(s, "original"), 10)
+    assert old.result == TurnResult.ACCEPTED
+    assert s.propose_final(
+        transcript(s, "barge", overlaps_tutor=True, human_intent_confirmed=False), 20
+    ).result == TurnResult.NEEDS_INTENT_CONFIRMATION
+    new = s.propose_final(
+        transcript(s, "barge", overlaps_tutor=True, human_intent_confirmed=True), 30
+    )
+    assert new.result == TurnResult.ACCEPTED
+    assert new.response_epoch > old.response_epoch
+    assert not s.complete_turn("original", old.response_epoch, 40)
+    assert s.complete_turn("barge", new.response_epoch, 50)
+
+
+def test_pause_invalidates_pending_turn_and_output_epoch():
+    s = make_session()
+    s.first_audible(0, verified=True)
+    old = s.propose_final(transcript(s, "old"), 10)
+    assert old.result == TurnResult.ACCEPTED
+    assert s.pause(20)
+    assert not s.complete_turn("old", old.response_epoch, 30)
+    assert s.pending_turn_id is None
+    assert s.response_epoch > old.response_epoch
+    assert s.resume(40)
+    assert s.propose_final(transcript(s, "new"), 50).result == TurnResult.ACCEPTED
+
+
+def test_disconnect_invalidates_pending_response_and_blocks_stale_output():
+    s = make_session()
+    s.first_audible(0, verified=True)
+    old = s.propose_final(transcript(s, "old"), 10)
+    assert s.lose_network(20)
+    assert s.pending_turn_id is None
+    assert not s.complete_turn("old", old.response_epoch, 30)
+    assert s.recover_network(100, authenticated=True)
+    assert s.propose_final(transcript(s, "new"), 120).result == TurnResult.ACCEPTED
