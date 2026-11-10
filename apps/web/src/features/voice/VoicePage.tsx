@@ -534,6 +534,9 @@ export function VoicePage(props: any = {}) {
         })
         room.on("activeSpeakersChanged", (speakers: any[]) => {
           if (roomRef.current !== room) return
+          // Once the learner explicitly silences the tutor, stale agent
+          // speaker indications cannot re-suppress microphone capture.
+          if (coachAudioLocallyMutedRef.current) return
           const agentIsSpeaking = speakers.some((speaker) =>
             !speaker?.isLocal && speaker?.identity !== room.localParticipant.identity,
           )
