@@ -42,7 +42,9 @@ def test_duplicates_do_not_invoke_second_reply():
     assert first.accepted
     assert gate.admit(packet(), sender_identity="user-1").status == "ack_pending"
     assert gate.mark_ack_published(first)
-    assert gate.admit(packet(), sender_identity="user-1").status == "duplicate"
+    duplicate = gate.admit(packet(), sender_identity="user-1")
+    assert duplicate.status == "duplicate"
+    assert duplicate.response_epoch == first.response_epoch
     assert gate.complete(stt_epoch=1, turn_id="chrome:1:0", response_epoch=1)
     assert gate.admit(packet(), sender_identity="user-1").status == "duplicate"
     assert not gate.complete(stt_epoch=1, turn_id="chrome:1:0", response_epoch=1)
