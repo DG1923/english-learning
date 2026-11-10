@@ -5,6 +5,8 @@ import {
   shouldDropFinalTranscript,
 } from "@/lib/speech/webSpeech"
 import { createChromeSttProvider, type SttProvider, type SttTranscriptEvent } from "@/lib/speech/sttProvider"
+import { EXPLICIT_INTERRUPT_TOPIC, EXPLICIT_INTERRUPT_ACK_TOPIC,
+  buildExplicitInterrupt, parseExplicitInterruptAck } from "@/lib/speech/explicitInterrupt"
 import {
   buildTurnProposal, matchesPendingTurn, readTurnWireEvent,
   VOICE_ACK_TOPIC, VOICE_TURN_TOPIC, type TurnPending,
@@ -88,11 +90,17 @@ export function VoicePage(props: any = {}) {
   const [model, setModel] = useState("qwen2.5:0.5b")
   const [confirmedModel, setConfirmedModel] = useState<string | null>(null)
   const [turnPending, setTurnPending] = useState(false)
+  const [interruptStatus, setInterruptStatus] = useState<
+    "idle" | "requesting" | "processed" | "unconfirmed"
+  >("idle")
 
   const socketRef = useRef<any>(null)
   const sendViaWsRef = useRef<(text: string) => void>(() => {})
   const turnPendingRef = useRef(false)
   const pendingAckRef = useRef<TurnPending | null>(null)
+  const interruptRequestRef = useRef<{ id: string; room: any } | null>(null)
+  const interruptTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const coachAudioLocallyMutedRef = useRef(false)
   const modelRef = useRef(model)
   const roomRef = useRef<any>(null)
   // Persistent provider instance means STT epochs survive browser restarts.
@@ -129,6 +137,30 @@ export function VoicePage(props: any = {}) {
       clearTimeout(turnTimeoutRef.current)
       turnTimeoutRef.current = null
     }
+  }, [])
+
+  const clearInterruptTimeout = useCallback(() => {
+    if (interruptTimeoutRef.current !== null) {
+      clearTimeout(interruptTimeoutRef.current)
+      interruptTimeoutRef.current = null
+    }
+  }, [])
+
+  const muteCoachAudioLocally = useCallback(() => {
+    coachAudioLocallyMutedRef.current = true
+    document.getElementById("livekit-agent-audio")?.querySelectorAll("audio").forEach((el) => {
+      el.muted = true
+      el.pause()
+    })
+  }, [])
+
+  const resumeCoachAudioForNewReply = useCallback(() => {
+    if (!coachAudioLocallyMutedRef.current) return
+    coachAudioLocallyMutedRef.current = false
+    document.getElementById("livekit-agent-audio")?.querySelectorAll("audio").forEach((el) => {
+      el.muted = false
+      void el.play().catch(() => setError("Could not resume tutor audio."))
+    })
   }, [])
 
   const suspendRecognition = useCallback(() => {
@@ -246,6 +278,38 @@ export function VoicePage(props: any = {}) {
     }
   }, [clearLivekitTurnTimeout, scheduleRecognitionRestart, suspendRecognition])
 
+  const stopCoachAndSpeak = useCallback(() => {
+    const room = roomRef.current
+    const sessionId = sessionIdRef.current
+    if (!isLivekitTransport() || !room || !sessionId ||
+        !agentSpeakingRef.current || interruptRequestRef.current) return
+    // A real button gesture is explicit intent; not proof of voice barge-in.
+    const interruptId = "manual_" + crypto.randomUUID().replaceAll("-", "")
+    const packet = buildExplicitInterrupt(sessionId, interruptId)
+    if (!packet) return
+    interruptRequestRef.current = { id: interruptId, room }
+    setInterruptStatus("requesting")
+    setError(null)
+    muteCoachAudioLocally()
+    suspendRecognition()
+    clearInterruptTimeout()
+    interruptTimeoutRef.current = setTimeout(() => {
+      if (interruptRequestRef.current?.id !== interruptId) return
+      interruptRequestRef.current = null
+      setInterruptStatus("unconfirmed")
+      setError("Coach audio was muted locally, but server interruption was not confirmed.")
+    }, LIVEKIT_ACK_TIMEOUT_MS)
+    void room.localParticipant.publishData(packet, {
+      reliable: true, topic: EXPLICIT_INTERRUPT_TOPIC,
+    }).catch(() => {
+      if (interruptRequestRef.current?.id !== interruptId) return
+      clearInterruptTimeout()
+      interruptRequestRef.current = null
+      setInterruptStatus("unconfirmed")
+      setError("Could not request tutor interruption. Audio remains muted locally.")
+    })
+  }, [clearInterruptTimeout, muteCoachAudioLocally, suspendRecognition])
+
   const startLivekitRecognition = useCallback(() => {
     if (
       !recognitionEnabledRef.current || recognitionRef.current ||
@@ -331,6 +395,38 @@ export function VoicePage(props: any = {}) {
         room.on("participantConnected", publishSelectedModel)
         room.on("dataReceived", (payload: Uint8Array, participant: any, _kind: any, topic?: string) => {
           if (roomRef.current !== room || !participant) return
+          if (topic === EXPLICIT_INTERRUPT_ACK_TOPIC) {
+            const request = interruptRequestRef.current
+            if (!request || request.room !== room) return
+            const ack = parseExplicitInterruptAck(
+              payload, participant.isAgent === true, sessionIdRef.current, request.id,
+            )
+            if (!ack) return
+            if (ack.status === "accepted" || ack.status === "processing") return
+            clearInterruptTimeout()
+            interruptRequestRef.current = null
+            if (ack.status === "processed" || ack.status === "no_active_speech") {
+              // Agent processed the cancel, not a physical-audio measurement.
+              ++turnIdRef.current
+              clearLivekitTurnTimeout()
+              pendingAckRef.current = null
+              turnPendingRef.current = false
+              setTurnPending(false)
+              agentSpeakingRef.current = false
+              agentSpeakingUntilRef.current = 0
+              if (agentSpeechEndTimerRef.current !== null) {
+                clearTimeout(agentSpeechEndTimerRef.current)
+                agentSpeechEndTimerRef.current = null
+              }
+              setAgentSpeaking(false)
+              setInterruptStatus("processed")
+              if (recognitionEnabledRef.current) scheduleRecognitionRestart(0)
+            } else {
+              setInterruptStatus("unconfirmed")
+              setError("Tutor interruption was not confirmed: " + ack.status)
+            }
+            return
+          }
           if (topic === VOICE_ACK_TOPIC) {
             const event = readTurnWireEvent(payload, participant.isAgent === true, sessionIdRef.current)
             const pending = pendingAckRef.current
@@ -341,6 +437,9 @@ export function VoicePage(props: any = {}) {
                 if (!pending.accepted) {
                   pending.accepted = true
                   pending.responseEpoch = event.response_epoch
+                  // This unmute belongs to the new admitted reply, not the old.
+                  // PCM drain still requires independent physical verification.
+                  resumeCoachAudioForNewReply()
                   clearLivekitTurnTimeout()
                   // ACK is prompt; a complete spoken response can take longer.
                   turnTimeoutRef.current = setTimeout(() => {
@@ -399,6 +498,9 @@ export function VoicePage(props: any = {}) {
             const text = (await reader.readAll()).trim()
             if (reader.info?.attributes?.["lk.transcription_final"] === "false") return
             if (!text) return
+            // A canceled old tutor stream must not create stale captions.
+            // Correlation to an actual response epoch remains future L2 work.
+            if (coachAudioLocallyMutedRef.current) return
             // Learner text is added only after a server TurnAccepted ACK.
             // Untrusted/self text streams cannot create another learner turn.
             if (!sender?.isAgent) return
@@ -418,6 +520,10 @@ export function VoicePage(props: any = {}) {
           try {
             const el = track.attach()
             el.autoplay = true
+            if (coachAudioLocallyMutedRef.current) {
+              el.muted = true
+              el.pause()
+            }
             // MediaElement "playing" also fires for a silent remote stream;
             // LiveKit active-speaker events are the actual speech signal.
             el.onended = () => markAgentSpeaking(false)
@@ -431,6 +537,9 @@ export function VoicePage(props: any = {}) {
         })
         room.on("activeSpeakersChanged", (speakers: any[]) => {
           if (roomRef.current !== room) return
+          // Once the learner explicitly silences the tutor, stale agent
+          // speaker indications cannot re-suppress microphone capture.
+          if (coachAudioLocallyMutedRef.current) return
           const agentIsSpeaking = speakers.some((speaker) =>
             !speaker?.isLocal && speaker?.identity !== room.localParticipant.identity,
           )
@@ -440,6 +549,10 @@ export function VoicePage(props: any = {}) {
           if (roomRef.current !== room) return
           roomRef.current = null
           suspendRecognition()
+          clearInterruptTimeout()
+          interruptRequestRef.current = null
+          setInterruptStatus("idle")
+          coachAudioLocallyMutedRef.current = false
           pendingAckRef.current = null
           clearLivekitTurnTimeout()
           turnPendingRef.current = false
@@ -482,7 +595,8 @@ export function VoicePage(props: any = {}) {
         setLivekitStatus(`error: ${msg}`)
       }
     },
-    [userId, markAgentSpeaking, scheduleRecognitionRestart, suspendRecognition],
+    [userId, markAgentSpeaking, scheduleRecognitionRestart, suspendRecognition,
+      clearInterruptTimeout, clearLivekitTurnTimeout, resumeCoachAudioForNewReply],
   )
 
   const toggleMicrophone = useCallback(() => {
@@ -642,6 +756,10 @@ export function VoicePage(props: any = {}) {
     recognitionEnabledRef.current = false
     suspendRecognition()
     cancelRecognitionRestart()
+    clearInterruptTimeout()
+    interruptRequestRef.current = null
+    setInterruptStatus("idle")
+    coachAudioLocallyMutedRef.current = false
     if (agentSpeechEndTimerRef.current !== null) {
       clearTimeout(agentSpeechEndTimerRef.current)
       agentSpeechEndTimerRef.current = null
@@ -685,7 +803,7 @@ export function VoicePage(props: any = {}) {
       setError(e instanceof Error ? e.message : "Failed to end session")
       setStatus("error")
     }
-  }, [session, suspendRecognition, cancelRecognitionRestart])
+  }, [session, suspendRecognition, cancelRecognitionRestart, clearInterruptTimeout])
 
   const replayAudio = useCallback((blob: Blob | null) => {
     if (!blob) return
@@ -718,6 +836,7 @@ export function VoicePage(props: any = {}) {
       recognitionRef.current = null
       if (recognitionRestartRef.current !== null) clearTimeout(recognitionRestartRef.current)
       if (agentSpeechEndTimerRef.current !== null) clearTimeout(agentSpeechEndTimerRef.current)
+      if (interruptTimeoutRef.current !== null) clearTimeout(interruptTimeoutRef.current)
       if (socketRef.current) try { socketRef.current.close() } catch {}
       if (roomRef.current) try { void roomRef.current.disconnect() } catch {}
       if (audioUrl) try { URL.revokeObjectURL(audioUrl) } catch {}
@@ -730,8 +849,12 @@ export function VoicePage(props: any = {}) {
   // Runtime backend (llama.cpp) is declared in the server pipeline contract,
   // not probed from the browser — this label claims nothing about liveness.
   const modelName = "Qwen 2.5 · 0.5B"
-  const voiceStatus = agentSpeaking
-    ? "Tutor is speaking · interruption support is under validation"
+  const voiceStatus = interruptStatus === "requesting"
+    ? "Stopping tutor speech · awaiting server acknowledgment"
+    : interruptStatus === "unconfirmed"
+      ? "Tutor audio muted locally · server cancellation unconfirmed"
+      : agentSpeaking
+        ? "Tutor is speaking · use Stop coach & speak to interrupt"
       : turnPending
         ? "Coach is preparing a reply…"
         : listening
@@ -836,6 +959,13 @@ export function VoicePage(props: any = {}) {
                   <Button variant="outline" className="min-h-11" onClick={toggleMicrophone} disabled={!supported}>
                     {micMuted ? "Unmute microphone" : "Mute microphone"}
                   </Button>
+                  {isLivekitTransport() && livekitConnected ? (
+                    <Button variant="outline" className="min-h-11" data-testid="interrupt-coach-button"
+                      onClick={stopCoachAndSpeak}
+                      disabled={!agentSpeaking || interruptStatus === "requesting" || !supported}>
+                      Stop coach &amp; speak
+                    </Button>
+                  ) : null}
                   <p className="text-xs leading-relaxed text-muted-foreground">
                     {listening ? "Speak naturally; the tutor responds when you finish." : "Speech input is paused."}
                   </p>

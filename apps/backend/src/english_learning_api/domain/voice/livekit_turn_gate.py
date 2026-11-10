@@ -126,6 +126,15 @@ class LiveKitTurnGate:
         self._ack_published.add(key)
         return True
 
+    def cancel_current(self) -> tuple[int, str, int] | None:
+        """Fence an interrupted response so its late completion cannot commit."""
+        old = self._pending
+        if old is None:
+            return None
+        self._pending = None
+        self._response_epoch += 1
+        return old
+
     def complete(self, *, stt_epoch: int, turn_id: str, response_epoch: int) -> bool:
         if self._pending != (stt_epoch, turn_id, response_epoch):
             return False
