@@ -92,8 +92,11 @@ export class ChromeWebSpeechProvider implements SttProvider {
   readonly source = CHROME_WEB_SPEECH
   private generation = 0
   private current: BrowserRecognizer | null = null
+  private readonly makeRecognizer?: () => BrowserRecognizer
 
-  constructor(private readonly makeRecognizer?: () => BrowserRecognizer) {}
+  constructor(makeRecognizer?: () => BrowserRecognizer) {
+    this.makeRecognizer = makeRecognizer
+  }
 
   get epoch(): number {
     return this.generation
