@@ -3,8 +3,8 @@ import { Button } from "@/components/ui/button"
 import {
   isSpeechRecognitionSupported,
   shouldDropFinalTranscript,
-  startRecognition,
 } from "@/lib/speech/webSpeech"
+import { createChromeSttProvider, type SttProvider } from "@/lib/speech/sttProvider"
 import { startVoiceSession, endVoiceSession, beaconEndVoiceSession, fetchScorecard, fetchLivekitToken } from "./api"
 import { MissionBriefing } from "./MissionBriefing"
 import { XRayScorecard } from "./XRayScorecard"
@@ -77,6 +77,7 @@ export function VoicePage(props: any = {}) {
   const [audioUrl, setAudioUrl] = useState<string | null>(null)
   const [livekitStatus, setLivekitStatus] = useState<string | null>(null)
   const [sttError, setSttError] = useState<string | null>(null)
+  const [interimText, setInterimText] = useState("")
   const [agentSpeaking, setAgentSpeaking] = useState(false)
   const [micMuted, setMicMuted] = useState(false)
   const [model, setModel] = useState("qwen2.5:0.5b")
@@ -88,7 +89,10 @@ export function VoicePage(props: any = {}) {
   const turnPendingRef = useRef(false)
   const modelRef = useRef(model)
   const roomRef = useRef<any>(null)
-  const recognitionRef = useRef<any>(null)
+  // Persistent provider instance means STT epochs survive browser restarts.
+  // An app-level TurnAccepted from the server is still a separate integration task.
+  const sttProviderRef = useRef<SttProvider | null>(null)
+  const recognitionRef = useRef<SttProvider | null>(null)
   const recognitionEnabledRef = useRef(false)
   const recognitionRestartRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const startRecognitionRef = useRef<() => void>(() => {})
@@ -127,6 +131,7 @@ export function VoicePage(props: any = {}) {
     recognitionRef.current = null
     recognition?.abort()
     setListening(false)
+    setInterimText("")
   }, [cancelRecognitionRestart])
 
   const markAgentSpeaking = useCallback((speaking: boolean) => {
@@ -208,46 +213,58 @@ export function VoicePage(props: any = {}) {
 
   const startLivekitRecognition = useCallback(() => {
     if (
-      !recognitionEnabledRef.current ||
-      recognitionRef.current ||
+      !recognitionEnabledRef.current || recognitionRef.current ||
       turnPendingRef.current ||
       shouldDropFinalTranscript(agentSpeakingRef.current, agentSpeakingUntilRef.current)
     ) return
-    if (!isSpeechRecognitionSupported()) {
+
+    const provider = sttProviderRef.current ?? createChromeSttProvider()
+    sttProviderRef.current = provider
+    if (!provider.isSupported()) {
+      setListening(false)
       setSttError("Speech recognition is not supported in this browser")
       return
     }
 
     setSttError(null)
-    let handle: ReturnType<typeof startRecognition> = null
-    handle = startRecognition("en-US", () => {}, handleLivekitFinal, {
-      continuous: true,
-      interimResults: true,
-      shouldDropFinal: () =>
-        turnPendingRef.current ||
-        shouldDropFinalTranscript(agentSpeakingRef.current, agentSpeakingUntilRef.current),
-      onError: (error) => {
-        if (error !== "aborted" && error !== "no-speech") {
+    const started = provider.start({
+      onInterim: (event) => {
+        // Provisional caption only; it must never trigger a model turn.
+        if (recognitionRef.current === provider) setInterimText(event.text)
+      },
+      onFinal: (event) => {
+        if (recognitionRef.current !== provider) return
+        setInterimText("")
+        // This legacy demo still suppresses overlap while echo detection and
+        // confirmed barge-in are awaiting Gate R. Do not claim full duplex.
+        handleLivekitFinal(event.text)
+      },
+      onError: ({ code }) => {
+        if (code !== "aborted" && code !== "no-speech") {
           recognitionEnabledRef.current = false
-          setSttError(typeof error === "string" ? error : "Speech recognition failed")
+          setListening(false)
+          setSttError(code || "Speech recognition failed")
         }
       },
-      onEnd: () => {
-        if (recognitionRef.current !== handle) return
+      onEnd: (epoch) => {
+        if (recognitionRef.current !== provider || provider.epoch !== epoch) return
         recognitionRef.current = null
         setListening(false)
+        setInterimText("")
         if (
-          recognitionEnabledRef.current &&
-          !turnPendingRef.current &&
+          recognitionEnabledRef.current && !turnPendingRef.current &&
           !shouldDropFinalTranscript(agentSpeakingRef.current, agentSpeakingUntilRef.current)
         ) scheduleRecognitionRestart()
       },
     })
-    if (!handle) {
-      setSttError("Speech recognition is not supported in this browser")
+    if (!started.ok) {
+      setListening(false)
+      setSttError(started.error === "unsupported"
+        ? "Speech recognition is not supported in this browser"
+        : "Could not start speech recognition (" + started.error + ")")
       return
     }
-    recognitionRef.current = handle
+    recognitionRef.current = provider
     setListening(true)
   }, [handleLivekitFinal, scheduleRecognitionRestart])
 
@@ -622,7 +639,7 @@ export function VoicePage(props: any = {}) {
   // not probed from the browser — this label claims nothing about liveness.
   const modelName = "Qwen 2.5 · 0.5B"
   const voiceStatus = agentSpeaking
-    ? "Tutor is speaking · You can interrupt"
+    ? "Tutor is speaking · interruption support is under validation"
       : turnPending
         ? "Coach is preparing a reply…"
         : listening
@@ -731,6 +748,7 @@ export function VoicePage(props: any = {}) {
                     {listening ? "Speak naturally; the tutor responds when you finish." : "Speech input is paused."}
                   </p>
                 </div>
+                {interimText ? <p className="text-sm text-muted-foreground" data-testid="stt-interim" aria-live="polite">Hearing: {interimText}</p> : null}
                 {sttError ? <p className="text-sm text-destructive" data-testid="stt-error" role="alert">Voice input: {sttError}</p> : null}
                 {!supported ? <p className="text-sm text-muted-foreground">Browser speech recognition is not supported here. Try Chrome or Edge.</p> : null}
                 {isLivekitTransport() && livekitStatus ? (
