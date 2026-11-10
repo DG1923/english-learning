@@ -212,21 +212,35 @@ export function VoicePage(props: any = {}) {
       setError(message)
       if (recognitionEnabledRef.current && roomRef.current === room) scheduleRecognitionRestart(0)
     }
-    turnTimeoutRef.current = setTimeout(() => {
-      if (turnIdRef.current !== localTimeoutToken) return
-      // A timeout does not prove the agent stopped or that a packet was never accepted.
-      // The visible error must not be labeled "rejected" or count as success.
-      failed("No application acknowledgment or completed response was received.")
-    }, viaLiveKit ? LIVEKIT_ACK_TIMEOUT_MS : LIVEKIT_TURN_TIMEOUT_MS)
-
-    try {
-      if (viaLiveKit && proposal) {
-        void room.localParticipant.publishData(proposal, {
-          reliable: true, topic: VOICE_TURN_TOPIC,
-        }).catch(() => failed("Could not submit voice turn to LiveKit."))
-      } else {
-        sendViaWsRef.current(transcript)
+    // LiveKit reliable packets are best-effort across disconnections.
+    // Retry the EXACT SAME turn ID once; the server's idempotent gate must
+    // return a duplicate ACK without generating a second coach response.
+    let retried = false
+    const publishProposal = () => {
+      if (!room || !proposal || roomRef.current !== room) {
+        failed("Voice room disconnected before acknowledgment.")
+        return
       }
+      void room.localParticipant.publishData(proposal, {
+        reliable: true, topic: VOICE_TURN_TOPIC,
+      }).catch(() => failed("Could not submit voice turn to LiveKit."))
+    }
+    const scheduleAckTimeout = () => {
+      turnTimeoutRef.current = setTimeout(() => {
+        if (turnIdRef.current !== localTimeoutToken || !turnPendingRef.current) return
+        if (viaLiveKit && pendingAckRef.current && !pendingAckRef.current.accepted && !retried) {
+          retried = true
+          publishProposal()
+          scheduleAckTimeout()
+          return
+        }
+        failed("No application acknowledgment or completed response was received.")
+      }, viaLiveKit ? LIVEKIT_ACK_TIMEOUT_MS : LIVEKIT_TURN_TIMEOUT_MS)
+    }
+    scheduleAckTimeout()
+    try {
+      if (viaLiveKit) publishProposal()
+      else sendViaWsRef.current(transcript)
     } catch {
       failed("Could not send voice turn.")
     }
