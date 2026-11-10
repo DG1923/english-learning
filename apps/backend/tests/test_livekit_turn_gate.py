@@ -40,6 +40,8 @@ def test_duplicates_do_not_invoke_second_reply():
     gate = make_gate()
     first = gate.admit(packet(), sender_identity="user-1")
     assert first.accepted
+    assert gate.admit(packet(), sender_identity="user-1").status == "ack_pending"
+    assert gate.mark_ack_published(first)
     assert gate.admit(packet(), sender_identity="user-1").status == "duplicate"
     assert gate.complete(stt_epoch=1, turn_id="chrome:1:0", response_epoch=1)
     assert gate.admit(packet(), sender_identity="user-1").status == "duplicate"
@@ -125,3 +127,13 @@ def test_deny_when_quota_exhausted_even_without_pending():
     gate = make_gate()
     gate._accepted = {(1, f"t{i}"): "hash" for i in range(1000)}
     assert gate.admit(packet("new"), sender_identity="user-1").status == "quota_exceeded"
+
+
+def test_stale_ack_publish_cannot_confirm_another_turn():
+    gate = make_gate()
+    first = gate.admit(packet(), sender_identity="user-1")
+    assert gate.rollback_before_ack(first)
+    next_turn = gate.admit(packet("chrome:1:1"), sender_identity="user-1")
+    assert not gate.mark_ack_published(first)
+    assert gate.mark_ack_published(next_turn)
+    assert gate.admit(packet("chrome:1:1"), sender_identity="user-1").status == "duplicate"
