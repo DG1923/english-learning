@@ -19,7 +19,8 @@ const isLivekitTransport = () => (import.meta as any).env?.VITE_VOICE_TRANSPORT 
 // R1: drop final transcripts heard while the agent is speaking (+ grace after it stops).
 const AGENT_SPEAK_GRACE_MS = 300
 const STT_RESTART_MS = 100
-const LIVEKIT_TURN_TIMEOUT_MS = 15_000
+const LIVEKIT_ACK_TIMEOUT_MS = 5_000
+const LIVEKIT_TURN_TIMEOUT_MS = 45_000
 
 type Turn = {
   userText: string
@@ -216,7 +217,7 @@ export function VoicePage(props: any = {}) {
       // A timeout does not prove the agent stopped or that a packet was never accepted.
       // The visible error must not be labeled "rejected" or count as success.
       failed("No application acknowledgment or completed response was received.")
-    }, LIVEKIT_TURN_TIMEOUT_MS)
+    }, viaLiveKit ? LIVEKIT_ACK_TIMEOUT_MS : LIVEKIT_TURN_TIMEOUT_MS)
 
     try {
       if (viaLiveKit && proposal) {
@@ -326,6 +327,17 @@ export function VoicePage(props: any = {}) {
                 if (!pending.accepted) {
                   pending.accepted = true
                   pending.responseEpoch = event.response_epoch
+                  clearLivekitTurnTimeout()
+                  // ACK is prompt; a complete spoken response can take longer.
+                  turnTimeoutRef.current = setTimeout(() => {
+                    if (pendingAckRef.current !== pending) return
+                    pendingAckRef.current = null
+                    turnPendingRef.current = false
+                    setTurnPending(false)
+                    setError("Tutor did not complete the acknowledged response.")
+                    if (recognitionEnabledRef.current && !agentSpeakingRef.current)
+                      scheduleRecognitionRestart(0)
+                  }, LIVEKIT_TURN_TIMEOUT_MS)
                   setTurns((prev) => [...prev, {
                     userText: pending.text, reply: "", followUp: null, audioBlob: null,
                   }])
