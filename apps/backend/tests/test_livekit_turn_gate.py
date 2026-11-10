@@ -139,3 +139,19 @@ def test_stale_ack_publish_cannot_confirm_another_turn():
     assert not gate.mark_ack_published(first)
     assert gate.mark_ack_published(next_turn)
     assert gate.admit(packet("chrome:1:1"), sender_identity="user-1").status == "duplicate"
+
+
+def test_interrupted_response_is_fenced_from_late_completion():
+    gate = make_gate()
+    accepted = gate.admit(packet(), sender_identity="user-1")
+    assert gate.mark_ack_published(accepted)
+    old = gate.cancel_current()
+    assert old == (1, "chrome:1:0", 1)
+    assert not gate.complete(stt_epoch=1, turn_id="chrome:1:0", response_epoch=1)
+    assert gate.cancel_current() is None
+    # Old accepted turn never generates twice even after interruption.
+    repeat = gate.admit(packet(), sender_identity="user-1")
+    assert repeat.status == "duplicate"
+    assert repeat.response_epoch == 1
+    next_turn = gate.admit(packet("chrome:1:1"), sender_identity="user-1")
+    assert next_turn.accepted and next_turn.response_epoch > 1
