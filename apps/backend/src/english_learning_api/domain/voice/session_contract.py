@@ -131,6 +131,11 @@ class VoiceSessionContract:
             return False
         self.phase = Phase.PAUSED
         self._running_since_ms = None
+        # Pause cancels any in-progress tutoring turn and audio response;
+        # resume must not replay queued content from before the pause.
+        self.pending_turn_id = None
+        self.response_epoch += 1
+        self.stt_epoch += 1
         return True
 
     def resume(self, now_ms: int) -> bool:
@@ -148,6 +153,10 @@ class VoiceSessionContract:
         self._recover_to_paused = self.phase == Phase.PAUSED
         self.phase = Phase.RECOVERING
         self._disconnect_since_ms = now_ms
+        # Any in-flight reply is from the old media/turn epoch and MUST NOT
+        # play after reconnection. A caller still has to flush real audio.
+        self.pending_turn_id = None
+        self.response_epoch += 1
         self.stt_epoch += 1
         return True
 
@@ -182,13 +191,17 @@ class VoiceSessionContract:
             return TurnAck(TurnResult.DUPLICATE, event.turn_id)
         if self.phase != Phase.ACTIVE:
             return TurnAck(TurnResult.UNAVAILABLE)
-        if self.pending_turn_id is not None:
-            return TurnAck(TurnResult.BUSY)
         if (event.source != "chrome_web_speech" or not event.turn_id.strip()
                 or not event.text.strip() or len(event.text) > self.MAX_TRANSCRIPT_CHARS):
             return TurnAck(TurnResult.INVALID)
         if event.overlaps_tutor and not event.human_intent_confirmed:
             return TurnAck(TurnResult.NEEDS_INTENT_CONFIRMATION)
+        if self.pending_turn_id is not None:
+            if not (event.overlaps_tutor and event.human_intent_confirmed):
+                return TurnAck(TurnResult.BUSY)
+            # Verified barge-in supersedes an older response. Response epoch
+            # fences all old text/PCM; the caller MUST actually cancel output.
+            # Never accept a raw client-provided "confirmed" flag as proof.
         self._accepted.add(key)
         self.pending_turn_id = event.turn_id
         self.response_epoch += 1
