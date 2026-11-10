@@ -60,7 +60,7 @@ class LiveKitTurnGate:
         self.owner_identity = owner_identity
         self._latest_epoch = 0
         self._response_epoch = 0
-        self._accepted: dict[tuple[int, str], str] = {}
+        self._accepted: dict[tuple[int, str], tuple[str, int]] = {}
         self._ack_published: set[tuple[int, str]] = set()
         self._pending: tuple[int, str, int] | None = None
 
@@ -96,10 +96,11 @@ class LiveKitTurnGate:
         if epoch < self._latest_epoch:
             return TurnDecision("stale_epoch", self.session_id, turn_id, epoch)
         if key in self._accepted:
-            if self._accepted[key] == fingerprint:
+            stored_hash, stored_response_epoch = self._accepted[key]
+            if stored_hash == fingerprint:
                 return TurnDecision(
                     "duplicate" if key in self._ack_published else "ack_pending",
-                    self.session_id, turn_id, epoch,
+                    self.session_id, turn_id, epoch, stored_response_epoch,
                 )
             return TurnDecision("replay_conflict", self.session_id, turn_id, epoch)
         if self._pending is not None:
@@ -109,7 +110,7 @@ class LiveKitTurnGate:
 
         self._latest_epoch = epoch
         self._response_epoch += 1
-        self._accepted[key] = fingerprint
+        self._accepted[key] = (fingerprint, self._response_epoch)
         self._pending = (epoch, turn_id, self._response_epoch)
         return TurnDecision(
             "accepted", self.session_id, turn_id, epoch, self._response_epoch,
