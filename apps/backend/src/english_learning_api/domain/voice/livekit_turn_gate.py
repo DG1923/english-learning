@@ -61,6 +61,7 @@ class LiveKitTurnGate:
         self._latest_epoch = 0
         self._response_epoch = 0
         self._accepted: dict[tuple[int, str], str] = {}
+        self._ack_published: set[tuple[int, str]] = set()
         self._pending: tuple[int, str, int] | None = None
 
     def admit(self, payload: bytes, *, sender_identity: str) -> TurnDecision:
@@ -96,7 +97,10 @@ class LiveKitTurnGate:
             return TurnDecision("stale_epoch", self.session_id, turn_id, epoch)
         if key in self._accepted:
             if self._accepted[key] == fingerprint:
-                return TurnDecision("duplicate", self.session_id, turn_id, epoch)
+                return TurnDecision(
+                    "duplicate" if key in self._ack_published else "ack_pending",
+                    self.session_id, turn_id, epoch,
+                )
             return TurnDecision("replay_conflict", self.session_id, turn_id, epoch)
         if self._pending is not None:
             return TurnDecision("busy", self.session_id, turn_id, epoch)
@@ -111,6 +115,15 @@ class LiveKitTurnGate:
             "accepted", self.session_id, turn_id, epoch, self._response_epoch,
             text.strip(),
         )
+
+    def mark_ack_published(self, decision: TurnDecision) -> bool:
+        """Only a published app ACK allows model dispatch and replay ACKs."""
+        key = (decision.stt_epoch, decision.turn_id)
+        if (not decision.accepted or self._pending !=
+                (decision.stt_epoch, decision.turn_id, decision.response_epoch)):
+            return False
+        self._ack_published.add(key)
+        return True
 
     def complete(self, *, stt_epoch: int, turn_id: str, response_epoch: int) -> bool:
         if self._pending != (stt_epoch, turn_id, response_epoch):
@@ -127,6 +140,7 @@ class LiveKitTurnGate:
             return False
         self._pending = None
         self._accepted.pop(key, None)
+        self._ack_published.discard(key)
         return True
 
 
