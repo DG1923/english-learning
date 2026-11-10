@@ -18,7 +18,7 @@ import httpx
 from livekit import agents, rtc
 from livekit.agents import tts
 from livekit.agents.voice.room_io import RoomOptions
-from livekit.plugins import openai, silero
+from livekit.plugins import openai
 
 
 for _dotenv in (Path(__file__).resolve().parents[3] / ".env", Path(__file__).resolve().parents[1] / ".env"):
@@ -34,8 +34,6 @@ from english_learning_api.domain.voice.audio_pipeline import (
     ALLOWED_VOICE_MODELS,
     TUTOR_MODEL_ID,
     TUTOR_SYSTEM_PROMPT,
-    build_pipeline_options,
-    realtime_voice_ready,
 )
 from english_learning_api.domain.voice.livekit_turn_gate import (
     ACK_TOPIC, TURN_TOPIC, LiveKitTurnGate, TurnDecision,
@@ -60,12 +58,6 @@ LLM_URL = os.getenv("LLM_API_URL", "http://127.0.0.1:11435/v1").rstrip("/")
 # Single fixed model: contract owns the allowlist (no LFM, no switching).
 MODELS = set(ALLOWED_VOICE_MODELS)
 PROMPT = TUTOR_SYSTEM_PROMPT
-# STT endpoint for the server audio path (OpenAI-compatible /v1 audio API).
-# Empty = Slice 2 open: agent runs, but realtime_voice_ready is False and the
-# browser text fallback stays the only input (labelled degraded, never claimed
-# as full duplex). Never synthesize transcripts to fake readiness.
-STT_URL = os.getenv("VOICE_STT_URL", "").rstrip("/")
-STT_MODEL = os.getenv("VOICE_STT_MODEL", "whisper-1")
 
 
 async def on_session_end(ctx: agents.JobContext) -> None:
@@ -118,16 +110,6 @@ def make_llm(model: str = TUTOR_MODEL_ID):
     )
 
 
-def build_stt():
-    """STT for the server audio path, or None when unconfigured (Slice 2).
-
-    Returns None instead of a fake transcriber: with audio_input on and no
-    STT, the pipeline honestly reports not-ready (see build_pipeline_options).
-    """
-    if not STT_URL:
-        print("VOICE_STT unconfigured: server audio runs VAD-only (Slice 2 open)", flush=True)
-        return None
-    return openai.STT(model=STT_MODEL, base_url=STT_URL, api_key=os.getenv("VOICE_STT_KEY") or "not-needed")
 
 
 class VoiceTutor(agents.Agent):
@@ -239,10 +221,10 @@ async def voice_tutor(ctx: agents.JobContext) -> None:
             reliable=True, destination_identities=[identity],
         ))
 
-    pipeline = build_pipeline_options(stt_configured=bool(STT_URL))
     print(
-        f"VOICE_PIPELINE audio_input={pipeline.audio_input} vad={pipeline.vad} "
-        f"stt={pipeline.stt} realtime_voice_ready={realtime_voice_ready(pipeline)}",
+        "VOICE_PIPELINE browser_chrome_stt_turns_only; "
+        "agent_audio_input=False; lk.chat_auto_input=False; "
+        "physical_barge_in=NOT_VERIFIED",
         flush=True,
     )
     # Chrome Web Speech is the ONLY learner final authority in this slice.
