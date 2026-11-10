@@ -138,6 +138,8 @@ export class ChromeWebSpeechProvider implements SttProvider {
       const startIndex = Math.max(0, Math.trunc(event.resultIndex ?? 0))
       const interim: string[] = []
       for (let i = startIndex; i < count; i++) {
+        // Callbacks can synchronously abort/restart the recognizer.
+        if (!valid()) return
         const result = results[i]
         const text = (result?.[0]?.transcript ?? "").trim()
         if (!text) continue
@@ -156,7 +158,7 @@ export class ChromeWebSpeechProvider implements SttProvider {
           interim.push(text)
         }
       }
-      if (interim.length > 0) {
+      if (valid() && interim.length > 0) {
         callbacks.onInterim?.({
           source: CHROME_WEB_SPEECH,
           epoch,
