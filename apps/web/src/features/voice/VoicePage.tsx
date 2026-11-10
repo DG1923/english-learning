@@ -227,6 +227,9 @@ export function VoicePage(props: any = {}) {
     }
 
     setSttError(null)
+    // Install the active handle before start(), which may invoke callbacks
+    // synchronously in browser mocks or exceptional native implementations.
+    recognitionRef.current = provider
     const started = provider.start({
       onInterim: (event) => {
         // Provisional caption only; it must never trigger a model turn.
@@ -258,14 +261,17 @@ export function VoicePage(props: any = {}) {
       },
     })
     if (!started.ok) {
+      if (recognitionRef.current === provider) recognitionRef.current = null
       setListening(false)
       setSttError(started.error === "unsupported"
         ? "Speech recognition is not supported in this browser"
         : "Could not start speech recognition (" + started.error + ")")
       return
     }
-    recognitionRef.current = provider
-    setListening(true)
+    // A synchronous final can abort this very generation during start().
+    if (recognitionRef.current === provider && provider.epoch === started.epoch) {
+      setListening(true)
+    }
   }, [handleLivekitFinal, scheduleRecognitionRestart])
 
   useEffect(() => {
