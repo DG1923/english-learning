@@ -19,6 +19,22 @@ router = APIRouter(prefix="", tags=["livekit"])
 
 TOKEN_TTL_SECONDS = 6 * 3600
 
+# This endpoint is an intentionally unauthenticated legacy development spike.
+# Default to DISABLED, including on laptops, until a production authenticated
+# session-owner + room authorization implementation replaces this route.
+_DEV_TOKEN_OPT_IN = "I_ACKNOWLEDGE_UNAUTHENTICATED_LOCAL_ONLY"
+
+
+def _dev_token_endpoint_allowed() -> bool:
+    mode = os.environ.get("VOICE_DEPLOYMENT_MODE", "").strip().lower()
+    explicit = os.environ.get("VOICE_ENABLE_INSECURE_LIVEKIT_DEV_TOKEN", "")
+    environment = os.environ.get("ENVIRONMENT", "").strip().lower()
+    return (
+        mode == "local"
+        and explicit == _DEV_TOKEN_OPT_IN
+        and environment not in {"production", "prod", "staging", "stage"}
+    )
+
 
 class LiveKitTokenRequest(BaseModel):
     user_id: str
@@ -55,9 +71,18 @@ def mint_livekit_token(identity: str, room: str, ttl: int = TOKEN_TTL_SECONDS,
 def create_livekit_token(body: LiveKitTokenRequest) -> dict[str, Any]:
     """Dev-only: mint a join token for ``room`` (room = WS session_id).
 
-    No auth by design in LK-1 (see ticket risk note) — LK-3 must add
-    auth/room-mapping before any production use.
+    Unauthenticated by design in LK-1 and therefore fail-closed by default.
+    For **local research only**, explicit mode+opt-in may unlock the spike.
+    Production authorization/room ownership must be implemented separately
+    before this becomes a deployable endpoint.
     """
+    if not _dev_token_endpoint_allowed():
+        raise HTTPException(
+            status_code=403,
+            detail="Unauthenticated LiveKit dev tokens are disabled. "
+                   "Use a separately reviewed authenticated token service.",
+        )
+
     from english_learning_api.shared.settings.load import load_settings
 
     lk = load_settings().livekit
