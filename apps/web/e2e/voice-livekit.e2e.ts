@@ -233,3 +233,101 @@ test("LiveKit auto-join publishes mic + data and suppresses echo turns", async (
   await expect(page.getByRole("button", { name: "Start practice" })).toBeVisible()
   expect(await page.evaluate(() => (window as any).__disconnects)).toBe(1)
 })
+
+
+test("FC-03 explicit stop control silences local audio and waits for agent ACK", async ({ page }) => {
+  // SYNTHETIC ONLY. No measured acoustic/physical barge-in claim.
+  await page.route("**/api/voice/sessions", (route) => route.fulfill({ json: {
+    session_id: "room-manual-interrupt",
+    briefing: { topic: "travel", target_phrases: [] },
+  } }))
+  await page.route("**/api/livekit/token", (route) => route.fulfill({ json: {
+    token: "join-token", url: "wss://test.livekit.cloud", room: "room-manual-interrupt",
+    identity: "user-default",
+  } }))
+  await page.route("**/node_modules/.vite/deps/livekit-client.js*", (route) =>
+    route.fulfill({ contentType: "application/javascript", body: livekitClientStub }),
+  )
+  await page.addInitScript(() => {
+    const w = window as any
+    w.__rooms = []
+    w.__micCalls = []
+    w.__published = []
+    w.__sentTexts = []
+    w.__recognitions = []
+    w.__disconnects = 0
+    w.SpeechRecognition = class {
+      onresult: any
+      onend: any
+      onerror: any
+      lang = ""
+      continuous = false
+      interimResults = false
+      maxAlternatives = 1
+      constructor() { w.__recognitions.push(this) }
+      start() {}
+      stop() {}
+      abort() {}
+    }
+    HTMLMediaElement.prototype.play = function () { return Promise.resolve() }
+  })
+  await page.goto("/voice")
+  await page.getByRole("button", { name: "Start practice" }).click()
+  await expect(page.getByTestId("livekit-status")).toContainText("LiveKit: connected")
+  await expect.poll(() => page.evaluate(() => (window as any).__recognitions.length)).toBe(1)
+  await page.evaluate(() => {
+    const room = (window as any).__rooms[0]
+    room.emit("trackSubscribed", {
+      kind: "audio", attach: () => document.createElement("audio"),
+    })
+    room.emit("activeSpeakersChanged", [{ identity: "lk-agent", isLocal: false }])
+  })
+  await expect(page.getByTestId("interrupt-coach-button")).toBeEnabled()
+  await page.getByTestId("interrupt-coach-button").click()
+
+  await expect.poll(() => page.evaluate(() =>
+    (window as any).__published.filter((p: any) =>
+      p.options?.topic === "voice.interrupt.v1").length,
+  )).toBe(1)
+  expect(await page.locator("#livekit-agent-audio audio").evaluate(
+    (audio) => ({ muted: (audio as HTMLAudioElement).muted, paused: (audio as HTMLAudioElement).paused }),
+  )).toEqual({ muted: true, paused: true })
+
+  // Another learner cannot forge a valid agent cancellation ACK.
+  await page.evaluate(() => {
+    const w = window as any
+    const request = JSON.parse(w.__published.find((p: any) =>
+      p.options?.topic === "voice.interrupt.v1").text)
+    w.__interruptRequest = request
+    w.__rooms[0].emit("dataReceived",
+      new TextEncoder().encode(JSON.stringify({
+        type: "interrupt_ack", status: "processed",
+        session_id: request.session_id, interrupt_id: request.interrupt_id,
+      })),
+      { identity: "other-user", isAgent: false }, undefined, "voice.interrupt.ack.v1",
+    )
+  })
+  await expect(page.getByRole("status").filter({ hasText: "awaiting server acknowledgment" })).toBeVisible()
+  expect(await page.evaluate(() => (window as any).__recognitions.length)).toBe(1)
+
+  // A real agent-origin ACK confirms SDK processing, NOT physical silence.
+  await page.evaluate(() => {
+    const w = window as any
+    const request = w.__interruptRequest
+    w.__rooms[0].emit("dataReceived",
+      new TextEncoder().encode(JSON.stringify({
+        type: "interrupt_ack", status: "processed",
+        session_id: request.session_id, interrupt_id: request.interrupt_id,
+      })),
+      { identity: "lk-agent", isAgent: true }, undefined, "voice.interrupt.ack.v1",
+    )
+  })
+  await expect.poll(() => page.evaluate(() => (window as any).__recognitions.length)).toBe(2)
+  expect(await page.locator("#livekit-agent-audio audio").evaluate(
+    (audio) => (audio as HTMLAudioElement).muted,
+  )).toBe(true)
+  // No new learner turn is invented by clicking Stop.
+  expect(await page.evaluate(() => (window as any).__published.filter(
+    (p: any) => p.options?.topic === "voice.turn.v1",
+  ))).toEqual([])
+})
