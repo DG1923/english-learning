@@ -498,6 +498,9 @@ export function VoicePage(props: any = {}) {
             const text = (await reader.readAll()).trim()
             if (reader.info?.attributes?.["lk.transcription_final"] === "false") return
             if (!text) return
+            // A canceled old tutor stream must not create stale captions.
+            // Correlation to an actual response epoch remains future L2 work.
+            if (coachAudioLocallyMutedRef.current) return
             // Learner text is added only after a server TurnAccepted ACK.
             // Untrusted/self text streams cannot create another learner turn.
             if (!sender?.isAgent) return
