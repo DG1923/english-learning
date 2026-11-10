@@ -5,6 +5,8 @@ import {
   shouldDropFinalTranscript,
 } from "@/lib/speech/webSpeech"
 import { createChromeSttProvider, type SttProvider, type SttTranscriptEvent } from "@/lib/speech/sttProvider"
+import { EXPLICIT_INTERRUPT_TOPIC, EXPLICIT_INTERRUPT_ACK_TOPIC,
+  buildExplicitInterrupt, parseExplicitInterruptAck } from "@/lib/speech/explicitInterrupt"
 import {
   buildTurnProposal, matchesPendingTurn, readTurnWireEvent,
   VOICE_ACK_TOPIC, VOICE_TURN_TOPIC, type TurnPending,
@@ -88,11 +90,17 @@ export function VoicePage(props: any = {}) {
   const [model, setModel] = useState("qwen2.5:0.5b")
   const [confirmedModel, setConfirmedModel] = useState<string | null>(null)
   const [turnPending, setTurnPending] = useState(false)
+  const [interruptStatus, setInterruptStatus] = useState<
+    "idle" | "requesting" | "processed" | "unconfirmed"
+  >("idle")
 
   const socketRef = useRef<any>(null)
   const sendViaWsRef = useRef<(text: string) => void>(() => {})
   const turnPendingRef = useRef(false)
   const pendingAckRef = useRef<TurnPending | null>(null)
+  const interruptRequestRef = useRef<{ id: string; room: any } | null>(null)
+  const interruptTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const coachAudioLocallyMutedRef = useRef(false)
   const modelRef = useRef(model)
   const roomRef = useRef<any>(null)
   // Persistent provider instance means STT epochs survive browser restarts.
@@ -129,6 +137,30 @@ export function VoicePage(props: any = {}) {
       clearTimeout(turnTimeoutRef.current)
       turnTimeoutRef.current = null
     }
+  }, [])
+
+  const clearInterruptTimeout = useCallback(() => {
+    if (interruptTimeoutRef.current !== null) {
+      clearTimeout(interruptTimeoutRef.current)
+      interruptTimeoutRef.current = null
+    }
+  }, [])
+
+  const muteCoachAudioLocally = useCallback(() => {
+    coachAudioLocallyMutedRef.current = true
+    document.getElementById("livekit-agent-audio")?.querySelectorAll("audio").forEach((el) => {
+      el.muted = true
+      el.pause()
+    })
+  }, [])
+
+  const resumeCoachAudioForNewReply = useCallback(() => {
+    if (!coachAudioLocallyMutedRef.current) return
+    coachAudioLocallyMutedRef.current = false
+    document.getElementById("livekit-agent-audio")?.querySelectorAll("audio").forEach((el) => {
+      el.muted = false
+      void el.play().catch(() => setError("Could not resume tutor audio."))
+    })
   }, [])
 
   const suspendRecognition = useCallback(() => {
@@ -245,6 +277,38 @@ export function VoicePage(props: any = {}) {
       failed("Could not send voice turn.")
     }
   }, [clearLivekitTurnTimeout, scheduleRecognitionRestart, suspendRecognition])
+
+  const stopCoachAndSpeak = useCallback(() => {
+    const room = roomRef.current
+    const sessionId = sessionIdRef.current
+    if (!isLivekitTransport() || !room || !sessionId ||
+        !agentSpeakingRef.current || interruptRequestRef.current) return
+    // A real button gesture is explicit intent; not proof of voice barge-in.
+    const interruptId = "manual_" + crypto.randomUUID().replaceAll("-", "")
+    const packet = buildExplicitInterrupt(sessionId, interruptId)
+    if (!packet) return
+    interruptRequestRef.current = { id: interruptId, room }
+    setInterruptStatus("requesting")
+    setError(null)
+    muteCoachAudioLocally()
+    suspendRecognition()
+    clearInterruptTimeout()
+    interruptTimeoutRef.current = setTimeout(() => {
+      if (interruptRequestRef.current?.id !== interruptId) return
+      interruptRequestRef.current = null
+      setInterruptStatus("unconfirmed")
+      setError("Coach audio was muted locally, but server interruption was not confirmed.")
+    }, LIVEKIT_ACK_TIMEOUT_MS)
+    void room.localParticipant.publishData(packet, {
+      reliable: true, topic: EXPLICIT_INTERRUPT_TOPIC,
+    }).catch(() => {
+      if (interruptRequestRef.current?.id !== interruptId) return
+      clearInterruptTimeout()
+      interruptRequestRef.current = null
+      setInterruptStatus("unconfirmed")
+      setError("Could not request tutor interruption. Audio remains muted locally.")
+    })
+  }, [clearInterruptTimeout, muteCoachAudioLocally, suspendRecognition])
 
   const startLivekitRecognition = useCallback(() => {
     if (
@@ -730,8 +794,12 @@ export function VoicePage(props: any = {}) {
   // Runtime backend (llama.cpp) is declared in the server pipeline contract,
   // not probed from the browser — this label claims nothing about liveness.
   const modelName = "Qwen 2.5 · 0.5B"
-  const voiceStatus = agentSpeaking
-    ? "Tutor is speaking · interruption support is under validation"
+  const voiceStatus = interruptStatus === "requesting"
+    ? "Stopping tutor speech · awaiting server acknowledgment"
+    : interruptStatus === "unconfirmed"
+      ? "Tutor audio muted locally · server cancellation unconfirmed"
+      : agentSpeaking
+        ? "Tutor is speaking · use Stop coach & speak to interrupt"
       : turnPending
         ? "Coach is preparing a reply…"
         : listening
@@ -836,6 +904,13 @@ export function VoicePage(props: any = {}) {
                   <Button variant="outline" className="min-h-11" onClick={toggleMicrophone} disabled={!supported}>
                     {micMuted ? "Unmute microphone" : "Mute microphone"}
                   </Button>
+                  {isLivekitTransport() && livekitConnected ? (
+                    <Button variant="outline" className="min-h-11" data-testid="interrupt-coach-button"
+                      onClick={stopCoachAndSpeak}
+                      disabled={!agentSpeaking || interruptStatus === "requesting" || !supported}>
+                      Stop coach &amp; speak
+                    </Button>
+                  ) : null}
                   <p className="text-xs leading-relaxed text-muted-foreground">
                     {listening ? "Speak naturally; the tutor responds when you finish." : "Speech input is paused."}
                   </p>
