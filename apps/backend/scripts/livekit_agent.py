@@ -18,7 +18,7 @@ import httpx
 from livekit import agents, rtc
 from livekit.agents import tts
 from livekit.agents.voice.room_io import RoomOptions
-from livekit.plugins import openai, silero
+from livekit.plugins import openai
 
 
 for _dotenv in (Path(__file__).resolve().parents[3] / ".env", Path(__file__).resolve().parents[1] / ".env"):
@@ -34,8 +34,10 @@ from english_learning_api.domain.voice.audio_pipeline import (
     ALLOWED_VOICE_MODELS,
     TUTOR_MODEL_ID,
     TUTOR_SYSTEM_PROMPT,
-    build_pipeline_options,
-    realtime_voice_ready,
+)
+from english_learning_api.domain.voice.livekit_turn_gate import (
+    ACK_TOPIC, TURN_TOPIC, LiveKitTurnGate, TurnDecision,
+    trusted_owner_from_job,
 )
 from english_learning_api.shared.settings.load import load_settings
 
@@ -56,12 +58,6 @@ LLM_URL = os.getenv("LLM_API_URL", "http://127.0.0.1:11435/v1").rstrip("/")
 # Single fixed model: contract owns the allowlist (no LFM, no switching).
 MODELS = set(ALLOWED_VOICE_MODELS)
 PROMPT = TUTOR_SYSTEM_PROMPT
-# STT endpoint for the server audio path (OpenAI-compatible /v1 audio API).
-# Empty = Slice 2 open: agent runs, but realtime_voice_ready is False and the
-# browser text fallback stays the only input (labelled degraded, never claimed
-# as full duplex). Never synthesize transcripts to fake readiness.
-STT_URL = os.getenv("VOICE_STT_URL", "").rstrip("/")
-STT_MODEL = os.getenv("VOICE_STT_MODEL", "whisper-1")
 
 
 async def on_session_end(ctx: agents.JobContext) -> None:
@@ -114,16 +110,6 @@ def make_llm(model: str = TUTOR_MODEL_ID):
     )
 
 
-def build_stt():
-    """STT for the server audio path, or None when unconfigured (Slice 2).
-
-    Returns None instead of a fake transcriber: with audio_input on and no
-    STT, the pipeline honestly reports not-ready (see build_pipeline_options).
-    """
-    if not STT_URL:
-        print("VOICE_STT unconfigured: server audio runs VAD-only (Slice 2 open)", flush=True)
-        return None
-    return openai.STT(model=STT_MODEL, base_url=STT_URL, api_key=os.getenv("VOICE_STT_KEY") or "not-needed")
 
 
 class VoiceTutor(agents.Agent):
@@ -144,38 +130,119 @@ async def voice_tutor(ctx: agents.JobContext) -> None:
     await ctx.connect()
     tutor = VoiceTutor()
 
+    # Fail closed when signed dispatch metadata is missing or does not match
+    # this LiveKit room. The legacy dev token issuer remains disabled by default.
+    owner_identity = trusted_owner_from_job(ctx.job.metadata, ctx.room.name)
+    gate = (
+        LiveKitTurnGate(session_id=ctx.room.name, owner_identity=owner_identity)
+        if owner_identity else None
+    )
+    if gate is None:
+        print("VOICE_TURN_INGRESS_DISABLED missing trusted room owner", flush=True)
+    session_started = False
+
+    async def publish_to_owner(identity: str, event: dict) -> None:
+        await ctx.room.local_participant.publish_data(
+            json.dumps(event),
+            reliable=True, topic=ACK_TOPIC,
+            destination_identities=[identity],
+        )
+
+    async def process_accepted(decision: TurnDecision, identity: str) -> None:
+        if gate is None:
+            return
+        try:
+            # Client data transport receipt is NOT an application acceptance:
+            # only this explicit ACK permits the generation step to start.
+            await publish_to_owner(identity, decision.ack())
+        except Exception:
+            gate.rollback_before_ack(decision)
+            print("VOICE_TURN_ACK_DELIVERY_FAILED", flush=True)
+            return
+        if not gate.mark_ack_published(decision):
+            return
+
+        status = "turn_complete"
+        try:
+            handle = session.generate_reply(user_input=decision.text)
+            await handle
+            if handle.exception() is not None:
+                status = "turn_failed"
+        except Exception:
+            status = "turn_failed"
+        finally:
+            gate.complete(
+                stt_epoch=decision.stt_epoch,
+                turn_id=decision.turn_id,
+                response_epoch=decision.response_epoch,
+            )
+        try:
+            await publish_to_owner(identity, {
+                "type": status,
+                "session_id": ctx.room.name,
+                "turn_id": decision.turn_id,
+                "stt_epoch": decision.stt_epoch,
+                "response_epoch": decision.response_epoch,
+            })
+        except Exception:
+            print("VOICE_TURN_RESULT_DELIVERY_FAILED", flush=True)
+
     @ctx.room.on("data_received")
     def on_data(packet: rtc.DataPacket) -> None:
-        if packet.participant is None or packet.participant.identity == ctx.room.local_participant.identity:
+        if (packet.participant is None or
+                packet.participant.identity == ctx.room.local_participant.identity):
+            return
+        identity = packet.participant.identity
+        if packet.topic == TURN_TOPIC:
+            if not session_started or gate is None:
+                return
+            decision = gate.admit(bytes(packet.data), sender_identity=identity)
+            if decision.status == "rejected_owner":
+                return  # don't disclose room state to an unexpected participant
+            if decision.accepted:
+                asyncio.create_task(process_accepted(decision, identity))
+            else:
+                asyncio.create_task(publish_to_owner(identity, decision.ack()))
+            return
+        if packet.topic:
             return
         try:
             message = json.loads(bytes(packet.data).decode())
         except (ValueError, UnicodeDecodeError):
             return
-        print(f"VOICE_DATA_RECEIVED type={message.get('type')!r}", flush=True)
-        if message.get("type") != "model_select":
+        if not isinstance(message, dict) or message.get("type") != "model_select":
             return
-        # No runtime model switching (product decision 2026-11-07): the fixed
-        # model is acked, anything else is rejected server-side, never applied.
+        if owner_identity is None or identity != owner_identity:
+            return
         selected = message.get("model")
         status = "model_confirmed" if selected == tutor.model else "model_rejected"
-        print(f"VOICE_MODEL {status} requested={selected!r} fixed={tutor.model!r}", flush=True)
         asyncio.create_task(ctx.room.local_participant.publish_data(
-            json.dumps({"type": status, "model": tutor.model}), reliable=True
+            json.dumps({"type": status, "model": tutor.model}),
+            reliable=True, destination_identities=[identity],
         ))
 
-    pipeline = build_pipeline_options(stt_configured=bool(STT_URL))
     print(
-        f"VOICE_PIPELINE audio_input={pipeline.audio_input} vad={pipeline.vad} "
-        f"stt={pipeline.stt} realtime_voice_ready={realtime_voice_ready(pipeline)}",
+        "VOICE_PIPELINE browser_chrome_stt_turns_only; "
+        "agent_audio_input=False; lk.chat_auto_input=False; "
+        "physical_barge_in=NOT_VERIFIED",
         flush=True,
     )
+    # Chrome Web Speech is the ONLY learner final authority in this slice.
+    # The app-level reliable data protocol below is the sole input path;
+    # built-in lk.chat and server audio transcription must not also trigger LLM.
+    # Physical barge-in/echo and a separate acoustic observer remain OPEN.
     session = agents.AgentSession(
-        stt=build_stt(), vad=silero.VAD.load(), llm=tutor.llm, tts=tutor.tts,
+        stt=None, vad=None, llm=tutor.llm, tts=tutor.tts,
         allow_interruptions=True,
     )
-    await session.start(room=ctx.room, agent=tutor, room_options=RoomOptions(audio_input=True))
-    await session.generate_reply(instructions="Welcome the learner and ask which London travel situation they want to practice first.")
+    await session.start(
+        room=ctx.room, agent=tutor,
+        room_options=RoomOptions(audio_input=False, text_input=False),
+    )
+    session_started = True
+    session.generate_reply(
+        instructions="Welcome the learner and ask which London travel situation they want to practice first."
+    )
 
 
 if __name__ == "__main__":

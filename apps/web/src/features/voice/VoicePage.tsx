@@ -4,7 +4,11 @@ import {
   isSpeechRecognitionSupported,
   shouldDropFinalTranscript,
 } from "@/lib/speech/webSpeech"
-import { createChromeSttProvider, type SttProvider } from "@/lib/speech/sttProvider"
+import { createChromeSttProvider, type SttProvider, type SttTranscriptEvent } from "@/lib/speech/sttProvider"
+import {
+  buildTurnProposal, matchesPendingTurn, readTurnWireEvent,
+  VOICE_ACK_TOPIC, VOICE_TURN_TOPIC, type TurnPending,
+} from "@/lib/speech/turnProtocol"
 import { startVoiceSession, endVoiceSession, beaconEndVoiceSession, fetchScorecard, fetchLivekitToken } from "./api"
 import { MissionBriefing } from "./MissionBriefing"
 import { XRayScorecard } from "./XRayScorecard"
@@ -15,7 +19,8 @@ const isLivekitTransport = () => (import.meta as any).env?.VITE_VOICE_TRANSPORT 
 // R1: drop final transcripts heard while the agent is speaking (+ grace after it stops).
 const AGENT_SPEAK_GRACE_MS = 300
 const STT_RESTART_MS = 100
-const LIVEKIT_TURN_TIMEOUT_MS = 15_000
+const LIVEKIT_ACK_TIMEOUT_MS = 5_000
+const LIVEKIT_TURN_TIMEOUT_MS = 45_000
 
 type Turn = {
   userText: string
@@ -87,6 +92,7 @@ export function VoicePage(props: any = {}) {
   const socketRef = useRef<any>(null)
   const sendViaWsRef = useRef<(text: string) => void>(() => {})
   const turnPendingRef = useRef(false)
+  const pendingAckRef = useRef<TurnPending | null>(null)
   const modelRef = useRef(model)
   const roomRef = useRef<any>(null)
   // Persistent provider instance means STT epochs survive browser restarts.
@@ -153,61 +159,90 @@ export function VoicePage(props: any = {}) {
       agentSpeechEndTimerRef.current = null
       agentSpeakingUntilRef.current = 0
       setAgentSpeaking(false)
-      clearLivekitTurnTimeout()
-      turnPendingRef.current = false
-      setTurnPending(false)
-      if (recognitionEnabledRef.current) scheduleRecognitionRestart(0)
+      // LiveKit turn completion must be acknowledged by the app-level server
+      // protocol. Quiet speaker events alone cannot complete a logical turn.
+      if (!isLivekitTransport()) {
+        clearLivekitTurnTimeout()
+        turnPendingRef.current = false
+        setTurnPending(false)
+      }
+      if (!turnPendingRef.current && recognitionEnabledRef.current) scheduleRecognitionRestart(0)
     }, AGENT_SPEAK_GRACE_MS)
   }, [clearLivekitTurnTimeout, scheduleRecognitionRestart, suspendRecognition])
 
-  const handleLivekitFinal = useCallback((text: string) => {
-    const transcript = text.trim()
+  const handleLivekitFinal = useCallback((finalEvent: SttTranscriptEvent) => {
+    const transcript = finalEvent.text.trim()
     if (
-      !transcript ||
-      turnPendingRef.current ||
+      !transcript || turnPendingRef.current ||
       shouldDropFinalTranscript(agentSpeakingRef.current, agentSpeakingUntilRef.current)
     ) return
+
     const room = roomRef.current
-    if (!room?.localParticipant?.sendText && !sessionIdRef.current) return
+    const sessionId = sessionIdRef.current
+    const viaLiveKit = isLivekitTransport()
+    const proposal = viaLiveKit ? buildTurnProposal(sessionId, finalEvent) : null
+    if (!sessionId || (viaLiveKit && (!room?.localParticipant?.publishData || !proposal))) {
+      setError("Voice transport is not ready to accept a learner turn.")
+      return
+    }
 
     clearLivekitTurnTimeout()
-    const turnId = ++turnIdRef.current
+    const localTimeoutToken = ++turnIdRef.current
     turnPendingRef.current = true
     setTurnPending(true)
     setError(null)
-    setTurns((prev) => [...prev, { userText: transcript, reply: "", followUp: null, audioBlob: null }])
     setFollowUp(null)
+    pendingAckRef.current = viaLiveKit
+      ? { turnId: finalEvent.turnId, sttEpoch: finalEvent.epoch,
+          text: transcript, accepted: false, responseEpoch: null }
+      : null
+
+    // Interim/transport send is never an app-level accepted learner turn.
+    if (!viaLiveKit) {
+      setTurns((prev) => [...prev, { userText: transcript, reply: "", followUp: null, audioBlob: null }])
+    }
     suspendRecognition()
 
-    turnTimeoutRef.current = setTimeout(() => {
-      turnTimeoutRef.current = null
-      if (
-        !turnPendingRef.current ||
-        turnIdRef.current !== turnId ||
-        roomRef.current !== room
-      ) return
-      turnPendingRef.current = false
-      setTurnPending(false)
-      setError("Coach did not respond. Please try again.")
-      if (recognitionEnabledRef.current) scheduleRecognitionRestart(0)
-    }, LIVEKIT_TURN_TIMEOUT_MS)
-
-    const failed = () => {
-      if (!turnPendingRef.current || turnIdRef.current !== turnId) return
+    const failed = (message: string) => {
+      if (!turnPendingRef.current || turnIdRef.current !== localTimeoutToken) return
       clearLivekitTurnTimeout()
+      pendingAckRef.current = null
       turnPendingRef.current = false
       setTurnPending(false)
-      setError("Could not send voice turn")
-      if (recognitionEnabledRef.current) scheduleRecognitionRestart(0)
+      setError(message)
+      if (recognitionEnabledRef.current && roomRef.current === room) scheduleRecognitionRestart(0)
     }
-    try {
-      if (room?.localParticipant?.sendText) {
-        void room.localParticipant.sendText(transcript, { topic: "lk.chat" }).catch(failed)
-      } else {
-        sendViaWsRef.current(transcript)
+    // LiveKit reliable packets are best-effort across disconnections.
+    // Retry the EXACT SAME turn ID once; the server's idempotent gate must
+    // return a duplicate ACK without generating a second coach response.
+    let retried = false
+    const publishProposal = () => {
+      if (!room || !proposal || roomRef.current !== room) {
+        failed("Voice room disconnected before acknowledgment.")
+        return
       }
+      void room.localParticipant.publishData(proposal, {
+        reliable: true, topic: VOICE_TURN_TOPIC,
+      }).catch(() => failed("Could not submit voice turn to LiveKit."))
+    }
+    const scheduleAckTimeout = () => {
+      turnTimeoutRef.current = setTimeout(() => {
+        if (turnIdRef.current !== localTimeoutToken || !turnPendingRef.current) return
+        if (viaLiveKit && pendingAckRef.current && !pendingAckRef.current.accepted && !retried) {
+          retried = true
+          publishProposal()
+          scheduleAckTimeout()
+          return
+        }
+        failed("No application acknowledgment or completed response was received.")
+      }, viaLiveKit ? LIVEKIT_ACK_TIMEOUT_MS : LIVEKIT_TURN_TIMEOUT_MS)
+    }
+    scheduleAckTimeout()
+    try {
+      if (viaLiveKit) publishProposal()
+      else sendViaWsRef.current(transcript)
     } catch {
-      failed()
+      failed("Could not send voice turn.")
     }
   }, [clearLivekitTurnTimeout, scheduleRecognitionRestart, suspendRecognition])
 
@@ -240,7 +275,7 @@ export function VoicePage(props: any = {}) {
         setInterimText("")
         // This legacy demo still suppresses overlap while echo detection and
         // confirmed barge-in are awaiting Gate R. Do not claim full duplex.
-        handleLivekitFinal(event.text)
+        handleLivekitFinal(event)
       },
       onError: ({ code }) => {
         if (code !== "aborted" && code !== "no-speech") {
@@ -294,8 +329,54 @@ export function VoicePage(props: any = {}) {
           ).catch(() => setError("Could not switch tutor model"))
         }
         room.on("participantConnected", publishSelectedModel)
-        room.on("dataReceived", (payload: Uint8Array, participant: any) => {
+        room.on("dataReceived", (payload: Uint8Array, participant: any, _kind: any, topic?: string) => {
           if (roomRef.current !== room || !participant) return
+          if (topic === VOICE_ACK_TOPIC) {
+            const event = readTurnWireEvent(payload, participant.isAgent === true, sessionIdRef.current)
+            const pending = pendingAckRef.current
+            if (!event || !matchesPendingTurn(event, pending) || !pending) return
+            if (event.type === "turn_ack") {
+              if ((event.status === "accepted" || event.status === "duplicate") &&
+                  event.response_epoch !== null) {
+                if (!pending.accepted) {
+                  pending.accepted = true
+                  pending.responseEpoch = event.response_epoch
+                  clearLivekitTurnTimeout()
+                  // ACK is prompt; a complete spoken response can take longer.
+                  turnTimeoutRef.current = setTimeout(() => {
+                    if (pendingAckRef.current !== pending) return
+                    pendingAckRef.current = null
+                    turnPendingRef.current = false
+                    setTurnPending(false)
+                    setError("Tutor did not complete the acknowledged response.")
+                    if (recognitionEnabledRef.current && !agentSpeakingRef.current)
+                      scheduleRecognitionRestart(0)
+                  }, LIVEKIT_TURN_TIMEOUT_MS)
+                  setTurns((prev) => [...prev, {
+                    userText: pending.text, reply: "", followUp: null, audioBlob: null,
+                  }])
+                }
+              } else if (event.status !== "ack_pending") {
+                pendingAckRef.current = null
+                clearLivekitTurnTimeout()
+                turnPendingRef.current = false
+                setTurnPending(false)
+                setError("Voice turn not accepted: " + event.status)
+                if (recognitionEnabledRef.current) scheduleRecognitionRestart(0)
+              }
+              return
+            }
+            // Completion is trusted only for the same acknowledged response epoch.
+            pendingAckRef.current = null
+            clearLivekitTurnTimeout()
+            turnPendingRef.current = false
+            setTurnPending(false)
+            if (event.type === "turn_failed") setError("Tutor could not complete this turn.")
+            if (recognitionEnabledRef.current && !agentSpeakingRef.current)
+              scheduleRecognitionRestart(0)
+            return
+          }
+          if (!participant.isAgent) return
           try {
             const message = JSON.parse(new TextDecoder().decode(payload))
             // Server ack for the fixed tutor model: `model_confirmed` (current)
@@ -318,9 +399,10 @@ export function VoicePage(props: any = {}) {
             const text = (await reader.readAll()).trim()
             if (reader.info?.attributes?.["lk.transcription_final"] === "false") return
             if (!text) return
-            const isUser = sender.identity === room.localParticipant.identity
+            // Learner text is added only after a server TurnAccepted ACK.
+            // Untrusted/self text streams cannot create another learner turn.
+            if (!sender?.isAgent) return
             setTurns((prev) => {
-              if (isUser) return [...prev, { userText: text, reply: "", followUp: null, audioBlob: null }]
               const next = [...prev]
               const last = next[next.length - 1]
               if (last && !last.reply) next[next.length - 1] = { ...last, reply: text }
@@ -358,6 +440,8 @@ export function VoicePage(props: any = {}) {
           if (roomRef.current !== room) return
           roomRef.current = null
           suspendRecognition()
+          pendingAckRef.current = null
+          clearLivekitTurnTimeout()
           turnPendingRef.current = false
           setTurnPending(false)
           agentSpeakingRef.current = false
@@ -368,7 +452,8 @@ export function VoicePage(props: any = {}) {
           }
           setAgentSpeaking(false)
           setLivekitStatus("disconnected")
-          if (recognitionEnabledRef.current) scheduleRecognitionRestart(0)
+          // Do not silently resume STT against a disconnected room.
+          recognitionEnabledRef.current = false
         })
         roomRef.current = room
         await room.connect(url, token)
@@ -563,6 +648,7 @@ export function VoicePage(props: any = {}) {
     }
     agentSpeakingRef.current = false
     agentSpeakingUntilRef.current = 0
+    pendingAckRef.current = null
     turnPendingRef.current = false
     setTurnPending(false)
     try {

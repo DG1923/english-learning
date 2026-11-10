@@ -139,10 +139,60 @@ test("LiveKit auto-join publishes mic + data and suppresses echo turns", async (
     const w = window as any
     w.__emitFinal(w.__recognitions[0], "I would like to visit the British Museum")
   })
-  await expect.poll(() => page.evaluate(() => (window as any).__sentTexts)).toEqual([
-    { text: "I would like to visit the British Museum", options: { topic: "lk.chat" } },
-  ])
+  // LiveKit's reliable publishData is transport-only; no committed learner
+  // turn until the *agent* sends a separate correlated application ACK.
+  await expect.poll(() => page.evaluate(() => {
+    const w = window as any
+    return w.__published.filter((p: any) => p.options?.topic === "voice.turn.v1").length
+  })).toBe(1)
+  await expect(page.getByText("I would like to visit the British Museum")).toHaveCount(0)
+  // A forged message from another non-agent participant is not authoritative.
+  await page.evaluate(() => {
+    const w = window as any
+    const sent = w.__published.find((p: any) => p.options?.topic === "voice.turn.v1")
+    const proposed = JSON.parse(sent.text)
+    w.__rooms[0].emit(
+      "dataReceived",
+      new TextEncoder().encode(JSON.stringify({
+        type: "turn_ack", status: "accepted",
+        session_id: proposed.session_id, turn_id: proposed.turn_id,
+        stt_epoch: proposed.stt_epoch, response_epoch: 999,
+      })),
+      { identity: "another-learner", isAgent: false }, undefined, "voice.ack.v1",
+    )
+  })
+  await expect(page.getByText("I would like to visit the British Museum")).toHaveCount(0)
+  await page.evaluate(() => {
+    const w = window as any
+    const sent = w.__published.find((p: any) => p.options?.topic === "voice.turn.v1")
+    const proposal = JSON.parse(sent.text)
+    w.__turnProposal = proposal
+    w.__rooms[0].emit(
+      "dataReceived",
+      new TextEncoder().encode(JSON.stringify({
+        type: "turn_ack", status: "accepted",
+        session_id: proposal.session_id, turn_id: proposal.turn_id,
+        stt_epoch: proposal.stt_epoch, response_epoch: 1,
+      })),
+      { identity: "lk-agent", isAgent: true }, undefined, "voice.ack.v1",
+    )
+  })
   await expect(page.getByText("I would like to visit the British Museum")).toBeVisible()
+  // Replayed ACK must not insert a second visible learner turn.
+  await page.evaluate(() => {
+    const w = window as any
+    const proposed = w.__turnProposal
+    w.__rooms[0].emit(
+      "dataReceived",
+      new TextEncoder().encode(JSON.stringify({
+        type: "turn_ack", status: "duplicate",
+        session_id: proposed.session_id, turn_id: proposed.turn_id,
+        stt_epoch: proposed.stt_epoch, response_epoch: 1,
+      })),
+      { identity: "lk-agent", isAgent: true }, undefined, "voice.ack.v1",
+    )
+  })
+  await expect(page.getByText("I would like to visit the British Museum")).toHaveCount(1)
   expect(await page.evaluate(() => (window as any).__recognitions[0].abortCalls)).toBe(1)
   expect(await page.evaluate(() => (window as any).__voiceWebSockets)).toEqual([])
 
@@ -153,13 +203,30 @@ test("LiveKit auto-join publishes mic + data and suppresses echo turns", async (
   })
   await expect(page.getByRole("status").filter({ hasText: "Tutor is speaking" })).toBeVisible()
   await page.evaluate(() => (window as any).__rooms[0].emit("activeSpeakersChanged", []))
+  // Silence alone must not mark the server turn completed.
+  await page.waitForTimeout(350)
+  expect(await page.evaluate(() => (window as any).__recognitions.length)).toBe(1)
+  await page.evaluate(() => {
+    const w = window as any
+    const proposal = w.__turnProposal
+    w.__rooms[0].emit(
+      "dataReceived",
+      new TextEncoder().encode(JSON.stringify({
+        type: "turn_complete", session_id: proposal.session_id,
+        turn_id: proposal.turn_id, stt_epoch: proposal.stt_epoch, response_epoch: 1,
+      })),
+      { identity: "lk-agent", isAgent: true }, undefined, "voice.ack.v1",
+    )
+  })
   await expect.poll(() => page.evaluate(() => (window as any).__recognitions.length)).toBe(2)
 
   // No-headphone protocol: after one answer and one reply, 10s silence creates no ghost turn.
   await page.waitForTimeout(10_000)
-  expect(await page.evaluate(() => (window as any).__sentTexts)).toEqual([
-    { text: "I would like to visit the British Museum", options: { topic: "lk.chat" } },
-  ])
+  expect(await page.evaluate(() => {
+    const w = window as any
+    return w.__published.filter((p: any) => p.options?.topic === "voice.turn.v1").length
+  })).toBe(1)
+  expect(await page.evaluate(() => (window as any).__sentTexts)).toEqual([])
   expect(await page.evaluate(() => (window as any).__voiceWebSockets)).toEqual([])
 
   await page.getByRole("button", { name: "End session" }).click()
