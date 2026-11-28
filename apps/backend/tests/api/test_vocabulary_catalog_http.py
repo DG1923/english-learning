@@ -1,15 +1,20 @@
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import wave
 from pathlib import Path
 
+import av
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
 from english_learning_api.api.main import create_app
+from english_learning_api.infra.catalog_audio import TtsCatalogAudioProvider
 from english_learning_api.infra.db import reset_db_engine_for_tests
+from english_learning_api.infra.tts.edge_tts import EdgeTts
 
 
 def _repo_root() -> Path:
@@ -160,25 +165,106 @@ def test_edge_no_matches_returns_empty_collection_and_404_missing_card() -> None
     assert bad_id.status_code == 422
 
 
-def test_audio_references_resolve_to_valid_wav_on_get_and_head() -> None:
+def _fake_headword_mp3(word: str) -> bytes:
+    """Offline test fixture producing distinct speech-modulated MP3 per headword."""
+    sample_rate = 16_000
+    digest = hashlib.sha256(word.encode("utf-8")).digest()
+    n_samples = int(sample_rate * (0.45 + 0.03 * len(word)))
+    t = np.arange(n_samples, dtype=np.float32) / sample_rate
+    carrier = np.zeros(n_samples, dtype=np.float32)
+    seg_len = max(1, n_samples // max(1, len(word)))
+    for idx, ch in enumerate(word):
+        start = idx * seg_len
+        end = n_samples if idx == len(word) - 1 else min(n_samples, (idx + 1) * seg_len)
+        seg_t = t[start:end]
+        f0 = 150.0 + ((ord(ch) * 23 + digest[idx % len(digest)]) % 190)
+        env = np.sin(np.linspace(0.05, np.pi - 0.05, end - start, dtype=np.float32))
+        carrier[start:end] = env * (
+            0.55 * np.sin(2.0 * np.pi * f0 * seg_t)
+            + 0.30 * np.sin(2.0 * np.pi * (f0 * 2.2) * seg_t)
+        )
+    pcm = np.clip(carrier * 12_000.0, -32767, 32767).astype(np.int16).reshape(1, -1)
+    buf = io.BytesIO()
+    with av.open(buf, mode="w", format="mp3") as container:
+        stream = container.add_stream("mp3", rate=sample_rate)
+        frame = av.AudioFrame.from_ndarray(pcm, format="s16", layout="mono")
+        frame.sample_rate = sample_rate
+        for packet in stream.encode(frame):
+            container.mux(packet)
+        for packet in stream.encode(None):
+            container.mux(packet)
+    return buf.getvalue()
+
+
+def test_audio_references_resolve_to_distinct_non_colliding_wavs(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
     reset_db_engine_for_tests()
-    client = TestClient(create_app())
+    synthesized_words: list[str] = []
+
+    def fake_synthesize(self: EdgeTts, text: str, voice: str | None = None) -> bytes:
+        synthesized_words.append(text)
+        return _fake_headword_mp3(text)
+
+    monkeypatch.setenv("VOCABULARY_CATALOG__AUDIO_CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr(EdgeTts, "synthesize", fake_synthesize)
+    app = create_app()
+    assert isinstance(app.state.application_vocabulary_catalog.audio_provider, TtsCatalogAudioProvider)
+    client = TestClient(app)
 
     page = client.get("/api/v1/vocabulary/catalog", params={"limit": 24}).json()
     assert len(page["items"]) == 24
 
+    payloads_by_id: dict[str, bytes] = {}
+    words_by_id: dict[str, str] = {}
     for item in page["items"]:
         audio_url = item["audio_ref"]
-        head_resp = client.head(audio_url)
-        assert head_resp.status_code == 200
-        assert head_resp.headers["content-type"].startswith("audio/wav")
-
         get_resp = client.get(audio_url)
         assert get_resp.status_code == 200
         assert get_resp.headers["content-type"].startswith("audio/wav")
         assert len(get_resp.content) > 44
+        assert int(get_resp.headers["content-length"]) == len(get_resp.content)
+
+        head_resp = client.head(audio_url)
+        assert head_resp.status_code == 200
+        assert head_resp.headers["content-type"].startswith("audio/wav")
+        assert int(head_resp.headers["content-length"]) == len(get_resp.content)
+
         with wave.open(io.BytesIO(get_resp.content), "rb") as wf:
-            assert wf.getnframes() > 0
+            nframes = wf.getnframes()
+            rate = wf.getframerate()
+            assert nframes >= int(rate * 0.2)
+            samples = np.frombuffer(wf.readframes(nframes), dtype=np.int16).astype(np.float32)
+
+        # Verify acoustic content beyond the WAV header: non-silent and modulated.
+        assert float(np.sqrt(np.mean(samples**2))) > 100.0
+        win = rate // 50
+        trimmed = samples[: (len(samples) // win) * win].reshape(-1, win)
+        assert float(np.std(np.sqrt(np.mean(trimmed**2, axis=1)))) > 25.0
+
+        payloads_by_id[item["word_id"]] = get_resp.content
+        words_by_id[item["word_id"]] = item["word"]
+
+    # Regression check: all 24 seeded cards have unique audio payloads (no collisions).
+    assert len({hashlib.sha256(b).hexdigest() for b in payloads_by_id.values()}) == 24
+    assert payloads_by_id["s04-b1-flexible"] != payloads_by_id["s04-b1-habitat"]
+    assert payloads_by_id["s04-b1-habitat"] != payloads_by_id["s04-b1-rural"]
+    assert payloads_by_id["s04-b1-flexible"] != payloads_by_id["s04-b1-rural"]
+    assert set(synthesized_words) == set(words_by_id.values())
+
+
+def test_audio_endpoint_returns_502_when_tts_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    reset_db_engine_for_tests()
+    monkeypatch.setenv("VOCABULARY_CATALOG__AUDIO_CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr(EdgeTts, "synthesize", lambda self, text, voice=None: b"")
+    client = TestClient(create_app())
+
+    resp = client.get("/api/v1/vocabulary/catalog/s04-b1-flexible/audio")
+    assert resp.status_code == 502
 
 
 def test_card_detail_and_golden_fixture_contract_match_live_api() -> None:

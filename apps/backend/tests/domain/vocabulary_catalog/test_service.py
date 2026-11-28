@@ -52,8 +52,8 @@ def _card(
             if audio_url is None
             else audio_url,
             mime_type="audio/wav",
-            duration_ms=360,
-            source="curated_local_wav",
+            duration_ms=1900,
+            source="edge_tts:en-US-AriaNeural",
         ),
         provenance=CatalogProvenance(
             source_id=source_id,

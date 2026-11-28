@@ -35,7 +35,7 @@ Returns `{ "card": CatalogCardOut, "tag_policy": string }` (`200 OK`). Returns `
 
 ### `GET /api/v1/vocabulary/catalog/{word_id}/audio` (`GET` and `HEAD`)
 
-Returns playable deterministic local pronunciation audio (`200 OK`, `Content-Type: audio/wav`, `Content-Length > 44`, `Cache-Control: public, max-age=3600`). Returns `404` for unknown `word_id` and `422` for malformed `word_id`.
+Returns playable headword pronunciation audio (`200 OK`, `Content-Type: audio/wav`, `Content-Length > 44`, `Cache-Control: public, max-age=3600`). Synthesizes each card's English headword via the configured speech facility (`EdgeTts` `en-US-AriaNeural` by default, or `HttpTts` when `TTS_URL` is configured), decodes to 16 kHz mono 16-bit PCM WAV, and caches locally per worktree. Returns `404` for unknown `word_id`, `422` for malformed `word_id`, and `502` if speech synthesis fails.
 
 ## 2. Shared `word_id` & Curated Provenance Contract (for `#35` & `#36`)
 

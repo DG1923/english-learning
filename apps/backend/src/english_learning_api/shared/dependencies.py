@@ -15,7 +15,7 @@ from english_learning_api.application.xray_application import ApplicationXray
 from english_learning_api.application.ytdlp_application import ApplicationYtdlp
 from english_learning_api.domain.voice import ContextWindow
 from english_learning_api.infra.audio.audio_store import AudioStore
-from english_learning_api.infra.catalog_audio import DeterministicWavAudioProvider
+from english_learning_api.infra.catalog_audio import TtsCatalogAudioProvider
 from english_learning_api.infra.db.catalog_seed import ensure_catalog_seeded
 from english_learning_api.infra.db.crud.vocabulary_catalog import (
     SqliteVocabularyCatalogRepository,
@@ -103,6 +103,8 @@ class AppContainer:
             speech = PocketSpeech(speech_url)
         else:
             speech = None
+        tts = _build_tts(self.settings)
+        catalog_settings = self.settings.vocabulary_catalog
         self.ytdlp_application = ApplicationYtdlp(session_factory=factory)
         self.translate_application = ApplicationTranslate(session_factory=factory)
         with factory() as session:
@@ -110,13 +112,18 @@ class AppContainer:
         self.vocabulary_catalog_application = ApplicationVocabularyCatalog(
             session_factory=factory,
             repository_factory=SqliteVocabularyCatalogRepository,
-            audio_provider=DeterministicWavAudioProvider(),
-            settings=self.settings.vocabulary_catalog,
+            audio_provider=TtsCatalogAudioProvider(
+                tts=tts,
+                cache_dir=catalog_settings.audio_cache_dir or None,
+                voice=catalog_settings.audio_voice or None,
+                sample_rate=catalog_settings.audio_sample_rate,
+            ),
+            settings=catalog_settings,
         )
         self.voice_application = ApplicationVoice(
             session_factory=factory,
             llm=_build_llm(self.settings),
-            tts=_build_tts(self.settings),
+            tts=tts,
             memory=memory,
             context=ContextWindow,
         )

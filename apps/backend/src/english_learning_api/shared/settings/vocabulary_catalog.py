@@ -17,6 +17,9 @@ class VocabularyCatalogSetting(BaseSettings):
         max_offset: Maximum allowed pagination offset.
         max_query_chars: Maximum length of search string ``q``.
         seed_version: Curated sample catalog provenance version identifier.
+        audio_cache_dir: Per-worktree cache directory for decoded catalog WAVs (empty disables disk cache).
+        audio_sample_rate: Target PCM sample rate in Hz for decoded catalog WAV responses.
+        audio_voice: Optional TTS voice override (empty uses the configured TTS adapter default).
     """
 
     model_config = SettingsConfigDict(
@@ -31,3 +34,6 @@ class VocabularyCatalogSetting(BaseSettings):
     max_offset: int = Field(default=10_000, ge=0)
     max_query_chars: int = Field(default=64, gt=0, le=256)
     seed_version: str = Field(default="s04-curated-sample-v1")
+    audio_cache_dir: str = Field(default="./audio_store/catalog_cache")
+    audio_sample_rate: int = Field(default=16_000, ge=8_000, le=48_000)
+    audio_voice: str = Field(default="")

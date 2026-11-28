@@ -47,8 +47,8 @@
         "audio": {
           "url": "/api/v1/vocabulary/catalog/s04-b1-agenda/audio",
           "mime_type": "audio/wav",
-          "duration_ms": 360,
-          "source": "curated_local_wav"
+          "duration_ms": 1900,
+          "source": "edge_tts:en-US-AriaNeural"
         },
         "provenance": {
           "source_id": "s04-curated-sample-v1",
@@ -74,8 +74,8 @@
         "audio": {
           "url": "/api/v1/vocabulary/catalog/s04-b1-confirm/audio",
           "mime_type": "audio/wav",
-          "duration_ms": 360,
-          "source": "curated_local_wav"
+          "duration_ms": 1900,
+          "source": "edge_tts:en-US-AriaNeural"
         },
         "provenance": {
           "source_id": "s04-curated-sample-v1",

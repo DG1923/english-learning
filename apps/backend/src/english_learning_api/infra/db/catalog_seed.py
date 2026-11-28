@@ -49,8 +49,8 @@ def _make_card(
         audio=CatalogAudioRef(
             url=f"/api/v1/vocabulary/catalog/{word_id}/audio",
             mime_type="audio/wav",
-            duration_ms=360,
-            source="curated_local_wav",
+            duration_ms=1900,
+            source="edge_tts:en-US-AriaNeural",
         ),
         provenance=CatalogProvenance(
             source_id=SEED_VERSION,
@@ -365,16 +365,21 @@ def ensure_catalog_seeded(session: Session) -> int:
         bind = session.get_bind()
         if bind is not None:
             CatalogWordRow.__table__.create(bind=bind, checkfirst=True)
-        existing_ids = {
-            row[0] for row in session.query(CatalogWordRow.word_id).all()
+        existing_rows = {
+            row.word_id: row for row in session.query(CatalogWordRow).all()
         }
         inserted = 0
+        updated = False
         for card in CURATED_CATALOG_CARDS:
-            if card.word_id in existing_ids:
-                continue
-            session.add(_card_to_row(card))
-            inserted += 1
-        if inserted:
+            existing = existing_rows.get(card.word_id)
+            if existing is None:
+                session.add(_card_to_row(card))
+                inserted += 1
+            elif existing.audio_source == "curated_local_wav":
+                existing.audio_source = card.audio.source
+                existing.audio_duration_ms = card.audio.duration_ms
+                updated = True
+        if inserted or updated:
             session.commit()
         return inserted
     except SQLAlchemyError as exc:

@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import io
 import re
-import wave
 
 import pytest
 
@@ -10,7 +8,6 @@ from english_learning_api.domain.vocabulary_catalog import CatalogQuery
 from english_learning_api.domain.vocabulary_catalog.helpers import (
     filter_and_paginate_cards,
 )
-from english_learning_api.infra.catalog_audio import DeterministicWavAudioProvider
 from english_learning_api.infra.db import reset_db_engine_for_tests
 from english_learning_api.infra.db.catalog_seed import (
     CURATED_CATALOG_CARDS,
@@ -20,6 +17,7 @@ from english_learning_api.infra.db.catalog_seed import (
 from english_learning_api.infra.db.crud.vocabulary_catalog import (
     SqliteVocabularyCatalogRepository,
 )
+from english_learning_api.infra.db.models import CatalogWordRow
 
 
 def test_curated_seed_data_has_complete_provenance_and_quadrants() -> None:
@@ -35,6 +33,8 @@ def test_curated_seed_data_has_complete_provenance_and_quadrants() -> None:
         assert card.provenance.source_type == "original_curated"
         assert card.provenance.license == "repo-original-cc0"
         assert card.audio.url == f"/api/v1/vocabulary/catalog/{card.word_id}/audio"
+        assert card.audio.source == "edge_tts:en-US-AriaNeural"
+        assert card.audio.duration_ms > 360
 
     for exam in ("TOEIC", "IELTS"):
         for cefr in ("B1", "B2"):
@@ -46,11 +46,24 @@ def test_curated_seed_data_has_complete_provenance_and_quadrants() -> None:
             assert len(matches) >= 5, f"expected >=5 cards for {exam}+{cefr}"
 
 
-def test_ensure_catalog_seeded_is_idempotent() -> None:
+def test_ensure_catalog_seeded_is_idempotent_and_upgrades_stale_audio_source() -> None:
     factory = reset_db_engine_for_tests()
     with factory() as session:
         assert ensure_catalog_seeded(session) == 24
         assert ensure_catalog_seeded(session) == 0
+
+        # Simulate legacy placeholder provenance from prior branch state.
+        row = session.get(CatalogWordRow, "s04-b1-flexible")
+        assert row is not None
+        row.audio_source = "curated_local_wav"
+        row.audio_duration_ms = 360
+        session.commit()
+
+        assert ensure_catalog_seeded(session) == 0
+        refreshed = session.get(CatalogWordRow, "s04-b1-flexible")
+        assert refreshed is not None
+        assert refreshed.audio_source == "edge_tts:en-US-AriaNeural"
+        assert refreshed.audio_duration_ms == 1900
 
 
 @pytest.mark.parametrize(
@@ -80,20 +93,3 @@ def test_sqlite_repository_matches_domain_reference_filtering(query: CatalogQuer
     assert sql_total == ref_total
     assert [c.word_id for c in sql_items] == [c.word_id for c in ref_items]
     assert sql_items == ref_items
-
-
-def test_deterministic_wav_audio_provider_produces_valid_playable_wav() -> None:
-    provider = DeterministicWavAudioProvider()
-    card = CURATED_CATALOG_CARDS[0]
-    first = provider.get_audio(card)
-    second = provider.get_audio(card)
-    assert first.content == second.content
-    assert first.mime_type == "audio/wav"
-    assert first.content[:4] == b"RIFF"
-    assert first.content[8:12] == b"WAVE"
-
-    with wave.open(io.BytesIO(first.content), "rb") as wf:
-        assert wf.getnchannels() == 1
-        assert wf.getsampwidth() == 2
-        assert wf.getframerate() == 16_000
-        assert wf.getnframes() > 0
