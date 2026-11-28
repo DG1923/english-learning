@@ -4,7 +4,9 @@ This planning PR maps the selected Story names to GitHub tickets and the Stitch 
 
 ## Work that can run in parallel
 
-Start independent Dev Tasks against checked-in fixtures or existing interfaces. Keep adapters, UI, and tests in their owning feature modules. Schedule final integration after the relevant Dev Tasks complete. Repository gate rules still govern Gemma staging authorization and real-device release evidence.
+Make independent Dev Tasks runnable against checked-in fixtures or existing interfaces. Keep adapters, UI, and tests in their owning feature modules. Schedule final integration after the relevant Dev Tasks complete. Task independence describes the dependency graph. Apply the repository's WIP=1 rule to execution until the owner authorizes a different workflow. [Current harness rules](../harness.md)
+
+S01 and S02 plan the proposed general-purpose Gemma assistant. Keep its staging authorization separate from the existing coaching-first release scope. S03 and S04 use their own feature contracts. [Voice Coach Blueprint](../voice-coach/README.md)
 
 | Story | Dev Task | Surface | Deliverable | Start dependency |
 |---|---|---|---|---|
@@ -23,7 +25,26 @@ Start independent Dev Tasks against checked-in fixtures or existing interfaces. 
 | S04 | [#35](https://github.com/DG1923/english-learning/issues/35) | BE | Store idempotent personal review progress | Fixture or existing contract |
 | S04 | [#36](https://github.com/DG1923/english-learning/issues/36) | UI/FE | Study and review a vocabulary card | Fixture or existing contract |
 
-S02 completes after S01 provides the real media path. Its recovery UI, cancellation, and admission work can proceed according to their individual dependencies. S03 browser fixture work can start before transcript hardening. S04 card UI can start with fixtures. Its API integration waits for catalog and review.
+S02 completes after S01 provides the real media path. Its fixture-level turn tests, recovery UI, and admission work follow their individual dependencies. The real cancellation subtask waits for the Gemma and Pocket adapters. S03 browser fixture work can start before transcript hardening, while real-player verification waits for that contract. S04 catalog and review define a shared word ID, request shapes and response examples. The UI starts with fixtures and completes real integration after both APIs are available.
+
+## Subtasks
+
+| Dev Task | GitHub Subtasks |
+|---|---|
+| #23 | [#37](https://github.com/DG1923/english-learning/issues/37) · [#40](https://github.com/DG1923/english-learning/issues/40) |
+| #24 | [#39](https://github.com/DG1923/english-learning/issues/39) · [#38](https://github.com/DG1923/english-learning/issues/38) |
+| #25 | [#43](https://github.com/DG1923/english-learning/issues/43) · [#41](https://github.com/DG1923/english-learning/issues/41) |
+| #26 | [#42](https://github.com/DG1923/english-learning/issues/42) · [#44](https://github.com/DG1923/english-learning/issues/44) |
+| #27 | [#45](https://github.com/DG1923/english-learning/issues/45) · [#46](https://github.com/DG1923/english-learning/issues/46) |
+| #28 | [#47](https://github.com/DG1923/english-learning/issues/47) · [#48](https://github.com/DG1923/english-learning/issues/48) |
+| #29 | [#49](https://github.com/DG1923/english-learning/issues/49) · [#50](https://github.com/DG1923/english-learning/issues/50) |
+| #30 | [#51](https://github.com/DG1923/english-learning/issues/51) · [#52](https://github.com/DG1923/english-learning/issues/52) |
+| #31 | [#53](https://github.com/DG1923/english-learning/issues/53) · [#54](https://github.com/DG1923/english-learning/issues/54) |
+| #32 | [#55](https://github.com/DG1923/english-learning/issues/55) · [#56](https://github.com/DG1923/english-learning/issues/56) |
+| #34 | [#57](https://github.com/DG1923/english-learning/issues/57) · [#58](https://github.com/DG1923/english-learning/issues/58) |
+| #33 | [#59](https://github.com/DG1923/english-learning/issues/59) · [#60](https://github.com/DG1923/english-learning/issues/60) |
+| #35 | [#61](https://github.com/DG1923/english-learning/issues/61) · [#62](https://github.com/DG1923/english-learning/issues/62) |
+| #36 | [#63](https://github.com/DG1923/english-learning/issues/63) · [#64](https://github.com/DG1923/english-learning/issues/64) |
 
 ## System and technical decisions
 
@@ -31,14 +52,14 @@ S02 completes after S01 provides the real media path. Its recovery UI, cancellat
 |---|---|---|
 | Voice session and media | Server-owned identity and scoped LiveKit room. Reuse LiveKit room and turn events. | Auth and dispatch add failure paths. Test token forgery, rejected joins, duplicate finals and clean closure. |
 | Voice generation | LangChain Gemma audio adapter and gradual Pocket PCM. Use one authoritative turn and a response epoch for cancel. | Structured Gemma output delays synthesis until a complete reply. PCM streaming reduces output buffering and requires cancellation cleanup. Measure first audible, queue wait and stale chunks. |
-| Inference capacity | Bound active turns per user and globally. Return a typed busy outcome when admission is full. | Bounded load protects useful latency at the cost of admitting fewer requests. Report busy and timeout counts separately. |
+| Inference capacity | Bound active turns per session and globally. Return a typed busy outcome when admission is full. | Bounded load protects useful latency at the cost of admitting fewer requests. Report busy and timeout counts separately. |
 | Shadowing | Reuse the transcript API, timed captions and the YouTube player. The current sentence is the playback unit. | Caching reduces repeat fetches. Captions can be unavailable. Test seek, end time and repeated replay without timer growth. |
 | Vocabulary | Use a sourced small catalog, independent exam and CEFR filters, and deterministic Again/Got it review scheduling. | Curated data has limited initial coverage. A simple review rule is easy to test. Test pagination, provenance, idempotency and cross-user access. |
 
 ## PR and Definition of Done
 
 - Create one branch per Dev Task from the agreed base, named `voice-<GitHub issue number>`. Subtasks share that branch unless they need an independent PR. This backlog-only PR uses `voice-21` as its Story anchor.
-- Record the ticket, technical choice, trade-off, relevant test command, output and rollback in the PR.
+- Record the requirement or acceptance item, expected failing case, exact test command and observed result. Include the technical choice, trade-off, and the rollback or disable path for the change.
 - Review bugs and missing cases, performance under realistic input, and ease of maintenance. A runtime PR must show the smallest relevant test and `make check` for cross-area changes.
 - Use Orca and computer use to verify the user path for UI changes against Stitch. Capture desktop and 390 px layouts, keyboard interaction, and applicable loading or recovery behavior.
 - Use actual Chrome WebRTC, mic and output-device evidence for physical voice acceptance. Keep browser fixtures and production-path capacity results distinct.
