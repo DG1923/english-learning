@@ -16,6 +16,7 @@ export function ShadowingPage() {
   >("idle")
   const [transcriptError, setTranscriptError] = useState<string | null>(null)
   const [player, setPlayer] = useState<YouTubePlayerApi | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
   const [translatingId, setTranslatingId] = useState<string | null>(null)
   const [translateErrors, setTranslateErrors] = useState<Record<string, string>>(
     {},
@@ -68,7 +69,7 @@ export function ShadowingPage() {
     return () => {
       cancelled = true
     }
-  }, [videoId])
+  }, [videoId, reloadKey])
 
   const handleReady = useCallback((api: YouTubePlayerApi) => {
     setPlayer(api)
@@ -93,8 +94,12 @@ export function ShadowingPage() {
 
   function handleLoad(event: FormEvent) {
     event.preventDefault()
+    const nextVideoId = parseYouTubeId(urlInput)
+    if (nextVideoId !== videoId) {
+      setPlayer(null)
+    }
     setSubmittedUrl(urlInput)
-    setPlayer(null)
+    setReloadKey((count) => count + 1)
   }
 
   function handleSelectSentence(id: string) {
