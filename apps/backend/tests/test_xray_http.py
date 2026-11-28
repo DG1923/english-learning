@@ -26,7 +26,7 @@ def test_scorecard_endpoint_returns_scorecard_json() -> None:
         session.commit()
 
     client = TestClient(create_app())
-    response = client.get(f"/xray/{sid}")
+    response = client.get(f"/api/v1/xray/{sid}")
     assert response.status_code == 200
     data = response.json()
     assert data["session_id"] == sid
@@ -37,7 +37,7 @@ def test_scorecard_endpoint_returns_scorecard_json() -> None:
 def test_scorecard_endpoint_empty_transcript() -> None:
     reset_db_engine_for_tests()
     client = TestClient(create_app())
-    response = client.get("/xray/unknown-session")
+    response = client.get("/api/v1/xray/unknown-session")
     assert response.status_code == 200
     data = response.json()
     assert data["session_id"] == "unknown-session"
