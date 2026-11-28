@@ -4,6 +4,9 @@ from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings
 from pydantic_settings import SettingsConfigDict
 
+from english_learning_api.shared.settings.vocabulary_catalog import (
+    VocabularyCatalogSetting,
+)
 from english_learning_api.shared.settings.ytdlp import SentenceLimits as YtdlpSetting
 
 
@@ -106,6 +109,9 @@ class Settings(BaseSettings):
     llm: LlmSetting = Field(default_factory=LlmSetting)
     tts: TtsSetting = Field(default_factory=TtsSetting)
     livekit: LivekitSetting = Field(default_factory=LivekitSetting)
+    vocabulary_catalog: VocabularyCatalogSetting = Field(
+        default_factory=VocabularyCatalogSetting
+    )
     database_url: str = Field(
         default="sqlite:///./english_learning.db",
         validation_alias=AliasChoices("database_url", "url", "DATABASE_URL"),

@@ -6,11 +6,12 @@ from .db import (
     init_db_schema,
     reset_db_engine_for_tests,
 )
-from .models import Base, SentenceRow, TranslationCacheRow, VideoRow
+from .models import Base, CatalogWordRow, SentenceRow, TranslationCacheRow, VideoRow
 from .errors import DbApiError
 
 __all__ = [
     "Base",
+    "CatalogWordRow",
     "SentenceRow",
     "TranslationCacheRow",
     "VideoRow",
