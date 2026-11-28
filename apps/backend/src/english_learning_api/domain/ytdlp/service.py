@@ -4,7 +4,11 @@ from dataclasses import dataclass
 
 from english_learning_api.domain.transcript import Cue, Sentence, SubTrack
 from english_learning_api.domain.ytdlp.helpers import _parse, _select
-from english_learning_api.domain.ytdlp.ports import CaptionFetcher, NoEnglishSubtitlesError
+from english_learning_api.domain.ytdlp.ports import (
+    CaptionFetcher,
+    NoEnglishSubtitlesError,
+    TranscriptProviderError,
+)
 from english_learning_api.shared.settings.ytdlp import SentenceLimits
 
 
@@ -53,14 +57,15 @@ class ServiceYtdlp:
             )
 
         if vi_track is None:
-            return en_sentences
+            return _parse.normalize_sentence_intervals(en_sentences)
 
-        return self._attach_vi(
+        attached = self._attach_vi(
             en_sentences,
             video_id,
             vi_track,
             vi_json3=vi_json3,
         )
+        return _parse.normalize_sentence_intervals(attached)
 
     def _sentences_from_en_json3(
         self, json3: str, *, limits: SentenceLimits
@@ -82,7 +87,10 @@ class ServiceYtdlp:
             video_id, lang, is_auto=is_auto, json3_url=json3_url
         )
         if content:
-            sentences = self._sentences_from_en_json3(content, limits=limits)
+            try:
+                sentences = self._sentences_from_en_json3(content, limits=limits)
+            except (ValueError, TypeError):
+                sentences = []
             if sentences:
                 return sentences
 
@@ -114,7 +122,10 @@ class ServiceYtdlp:
                 json3_url=vi_track.json3_url,
             )
             if content:
-                cues = self._vi_cues_from_json3(content)
+                try:
+                    cues = self._vi_cues_from_json3(content)
+                except (ValueError, TypeError):
+                    cues = []
                 if cues:
                     return _parse.align_vi_to_en(en_sentences, cues)
 
@@ -123,7 +134,7 @@ class ServiceYtdlp:
                 vi_track.lang,
                 is_auto=vi_track.is_auto,
             )
-        except RuntimeError:
+        except (NoEnglishSubtitlesError, TranscriptProviderError, RuntimeError):
             return en_sentences
 
         return _parse.align_vi_to_en(en_sentences, _parse.parse_vtt(vi_vtt))

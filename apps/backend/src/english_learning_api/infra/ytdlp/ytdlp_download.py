@@ -13,6 +13,11 @@ import requests
 
 from english_learning_api.domain.transcript import SubTrack
 from english_learning_api.domain.youtube_id import YOUTUBE_ID_RE
+from english_learning_api.domain.ytdlp.ports import (
+    NoEnglishSubtitlesError,
+    TranscriptProviderError,
+)
+from english_learning_api.infra.ytdlp.errors import classify_ytdlp_stderr
 
 Runner = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
 
@@ -53,8 +58,13 @@ def list_subtitle_tracks(
     url = youtube_watch_url(video_id)
     completed = runner([*_yt_dlp_prefix(), "-J", "--skip-download", url])
     if completed.returncode != 0:
-        raise RuntimeError(completed.stderr.strip() or "yt-dlp failed to inspect video")
-    payload = json.loads(completed.stdout)
+        raise classify_ytdlp_stderr(completed.stderr)
+    try:
+        payload = json.loads(completed.stdout)
+    except json.JSONDecodeError as exc:
+        raise TranscriptProviderError("yt-dlp returned invalid metadata JSON") from exc
+    if not isinstance(payload, dict):
+        raise TranscriptProviderError("yt-dlp returned empty video metadata")
     tracks: list[SubTrack] = []
     for lang, formats in (payload.get("subtitles") or {}).items():
         tracks.append(
@@ -132,7 +142,7 @@ def _download_subtitle_file(
         out_tmpl,
         url,
     ]
-    runner(args)
+    completed = runner(args)
     files = [
         f
         for f in sorted(Path(tmp).glob("*.*"))
@@ -143,6 +153,8 @@ def _download_subtitle_file(
             Path(tmp).rmdir()
         except OSError:
             pass
+        if completed.returncode != 0:
+            raise classify_ytdlp_stderr(completed.stderr)
         return None
     return Path(tmp)
 
@@ -243,15 +255,15 @@ def download_subtitle_vtt(
         video_id, lang, is_auto=is_auto, sub_format="vtt/best", runner=runner
     )
     if tmp is None:
-        raise RuntimeError(f"yt-dlp failed to download {lang} subs")
+        raise NoEnglishSubtitlesError(f"no {lang} subtitle file written for video_id={video_id}")
     try:
         files = list(tmp.glob("*.vtt")) or list(tmp.glob("*.*"))
         if not files:
-            raise RuntimeError(f"yt-dlp failed to download {lang} subs")
+            raise NoEnglishSubtitlesError(f"no {lang} subtitle file written for video_id={video_id}")
         path = files[0]
         text = path.read_text(encoding="utf-8", errors="replace")
         if "-->" not in text:
-            raise RuntimeError(f"no VTT written for lang={lang}")
+            raise NoEnglishSubtitlesError(f"no usable VTT written for lang={lang}")
         return text
     finally:
         _cleanup_tmp(tmp)

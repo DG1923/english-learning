@@ -1,0 +1,33 @@
+{
+  "events": [
+    {
+      "tStartMs": 500,
+      "dDurationMs": 3200,
+      "segs": [
+        {"utf8": "Welcome"},
+        {"utf8": " to", "tOffsetMs": 250},
+        {"utf8": " the", "tOffsetMs": 450},
+        {"utf8": " show.", "tOffsetMs": 700}
+      ]
+    },
+    {"tStartMs": 1400, "dDurationMs": 1800, "segs": [{"utf8": "\n"}]},
+    {
+      "tStartMs": 1500,
+      "dDurationMs": 3000,
+      "segs": [
+        {"utf8": "Today"},
+        {"utf8": " we", "tOffsetMs": 300},
+        {"utf8": " practice", "tOffsetMs": 550},
+        {"utf8": " shadowing.", "tOffsetMs": 950}
+      ]
+    },
+    {
+      "tStartMs": 2900,
+      "dDurationMs": 2600,
+      "segs": [
+        {"utf8": "Listen"},
+        {"utf8": " closely.", "tOffsetMs": 400}
+      ]
+    }
+  ]
+}

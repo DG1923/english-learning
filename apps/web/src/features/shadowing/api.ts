@@ -3,7 +3,9 @@ import type { TranscriptResponse } from "./types"
 export async function fetchTranscript(
   videoId: string,
 ): Promise<TranscriptResponse> {
-  const response = await fetch(`/api/videos/${videoId}/transcript`)
+  const response = await fetch(
+    `/api/v1/videos/${encodeURIComponent(videoId)}/transcript`,
+  )
   if (!response.ok) {
     let detail = `Failed to load transcript (${response.status})`
     try {
@@ -24,7 +26,7 @@ export async function translateSentence(input: {
   videoId: string
   sentenceId: string
 }): Promise<{ vi: string }> {
-  const response = await fetch("/api/translate", {
+  const response = await fetch("/api/v1/translate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({

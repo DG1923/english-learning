@@ -107,46 +107,17 @@ def test_fetch_aligns_vi_when_tracks_present(monkeypatch: pytest.MonkeyPatch) ->
     assert "Xin" in " ".join(s.vi or "" for s in sentences)
 
 
-def test_cache_en_only_refetches() -> None:
-    """EN-only cache is a miss — fetcher runs again on next get_transcript."""
+def test_cache_en_only_does_not_call_fetcher_again() -> None:
     session_factory = reset_db_engine_for_tests()
     en_only = [Sentence(start_ms=0, end_ms=2000, en="Hello world", vi=None)]
-    with_vi = [Sentence(start_ms=0, end_ms=2000, en="Hello world", vi="Xin chào")]
-    calls = {"n": 0}
-
-    def fetcher(_video_id: str) -> list[Sentence]:
-        calls["n"] += 1
-        return en_only if calls["n"] == 1 else with_vi
-
     app_ytdlp = ApplicationYtdlp(session_factory=session_factory)
-    first = app_ytdlp.get_transcript(VIDEO_ID, fetcher=fetcher)
-    assert first[0].vi is None
-    assert calls["n"] == 1
 
-    second = app_ytdlp.get_transcript(VIDEO_ID, fetcher=fetcher)
-    assert second[0].vi == "Xin chào"
-    assert calls["n"] == 2
+    assert app_ytdlp.get_transcript(VIDEO_ID, fetcher=lambda _: en_only) == en_only
 
+    def unexpected_fetch(_video_id: str) -> list[Sentence]:
+        raise AssertionError("warm cache fetched captions again")
 
-def test_ytdlp_application_en_only_calls_service() -> None:
-    """EN-only cache is a miss — ApplicationYtdlp.get_transcript fetches again."""
-    session_factory = reset_db_engine_for_tests()
-    en_only = [Sentence(start_ms=0, end_ms=2000, en="Hello world", vi=None)]
-    with_vi = [Sentence(start_ms=0, end_ms=2000, en="Hello world", vi="Xin chào")]
-    calls = {"n": 0}
-
-    def fetcher(_video_id: str) -> list[Sentence]:
-        calls["n"] += 1
-        return en_only if calls["n"] == 1 else with_vi
-
-    app_ytdlp = ApplicationYtdlp(session_factory=session_factory)
-    first = app_ytdlp.get_transcript(VIDEO_ID, fetcher=fetcher)
-    assert first[0].vi is None
-    assert calls["n"] == 1
-
-    second = app_ytdlp.get_transcript(VIDEO_ID, fetcher=fetcher)
-    assert second[0].vi == "Xin chào"
-    assert calls["n"] == 2
+    assert app_ytdlp.get_transcript(VIDEO_ID, fetcher=unexpected_fetch) == en_only
 
 
 def test_service_ytdlp_uses_fetcher_not_subprocess() -> None:
