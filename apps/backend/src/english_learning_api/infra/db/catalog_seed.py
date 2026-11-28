@@ -19,7 +19,7 @@ from english_learning_api.infra.db.models import CatalogWordRow
 SEED_VERSION = "s04-curated-sample-v1"
 _SOURCE_NAME = "English Learning S04 Curated Sample Catalog"
 _SOURCE_TYPE = "original_curated"
-_LICENSE = "repo-original-cc0"
+_LICENSE = "internal-authored-no-public-license"
 _VERIFIED_BY = "s04-catalog-maintainer"
 
 
@@ -375,10 +375,15 @@ def ensure_catalog_seeded(session: Session) -> int:
             if existing is None:
                 session.add(_card_to_row(card))
                 inserted += 1
-            elif existing.audio_source == "curated_local_wav":
-                existing.audio_source = card.audio.source
-                existing.audio_duration_ms = card.audio.duration_ms
-                updated = True
+            else:
+                expected_provenance = card.provenance.model_dump_json()
+                if existing.audio_source == "curated_local_wav":
+                    existing.audio_source = card.audio.source
+                    existing.audio_duration_ms = card.audio.duration_ms
+                    updated = True
+                if existing.provenance_json != expected_provenance:
+                    existing.provenance_json = expected_provenance
+                    updated = True
         if inserted or updated:
             session.commit()
         return inserted

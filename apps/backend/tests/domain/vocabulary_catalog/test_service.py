@@ -59,7 +59,7 @@ def _card(
             source_id=source_id,
             source_name="Test Curated Catalog",
             source_type="original_curated",
-            license="repo-original-cc0",
+            license="internal-authored-no-public-license",
             record_ref=f"catalog:s04:v1:{word_id}",
             verified_by="tester",
         ),

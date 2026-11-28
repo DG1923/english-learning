@@ -54,7 +54,7 @@
           "source_id": "s04-curated-sample-v1",
           "source_name": "English Learning S04 Curated Sample Catalog",
           "source_type": "original_curated",
-          "license": "repo-original-cc0",
+          "license": "internal-authored-no-public-license",
           "record_ref": "catalog:s04:v1:s04-b1-agenda",
           "verified_by": "s04-catalog-maintainer"
         }
@@ -81,7 +81,7 @@
           "source_id": "s04-curated-sample-v1",
           "source_name": "English Learning S04 Curated Sample Catalog",
           "source_type": "original_curated",
-          "license": "repo-original-cc0",
+          "license": "internal-authored-no-public-license",
           "record_ref": "catalog:s04:v1:s04-b1-confirm",
           "verified_by": "s04-catalog-maintainer"
         }

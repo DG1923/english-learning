@@ -31,7 +31,7 @@ def test_curated_seed_data_has_complete_provenance_and_quadrants() -> None:
         assert card.tag_label == "curated_practice"
         assert card.provenance.source_id == SEED_VERSION
         assert card.provenance.source_type == "original_curated"
-        assert card.provenance.license == "repo-original-cc0"
+        assert card.provenance.license == "internal-authored-no-public-license"
         assert card.audio.url == f"/api/v1/vocabulary/catalog/{card.word_id}/audio"
         assert card.audio.source == "edge_tts:en-US-AriaNeural"
         assert card.audio.duration_ms > 360
@@ -57,6 +57,10 @@ def test_ensure_catalog_seeded_is_idempotent_and_upgrades_stale_audio_source() -
         assert row is not None
         row.audio_source = "curated_local_wav"
         row.audio_duration_ms = 360
+        row.provenance_json = row.provenance_json.replace(
+            "internal-authored-no-public-license",
+            "repo-original-cc0",
+        )
         session.commit()
 
         assert ensure_catalog_seeded(session) == 0
@@ -64,6 +68,8 @@ def test_ensure_catalog_seeded_is_idempotent_and_upgrades_stale_audio_source() -
         assert refreshed is not None
         assert refreshed.audio_source == "edge_tts:en-US-AriaNeural"
         assert refreshed.audio_duration_ms == 1900
+        assert "internal-authored-no-public-license" in refreshed.provenance_json
+        assert "repo-original-cc0" not in refreshed.provenance_json
 
 
 @pytest.mark.parametrize(

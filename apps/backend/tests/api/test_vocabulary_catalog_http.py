@@ -48,6 +48,7 @@ def test_easy_first_page_returns_curated_catalog_items() -> None:
     assert first["audio_ref"] == first["audio"]["url"]
     assert first["tag_label"] == "curated_practice"
     assert first["provenance"]["source_type"] == "original_curated"
+    assert first["provenance"]["license"] == "internal-authored-no-public-license"
 
 
 def test_medium_independent_and_combined_filters() -> None:
@@ -258,13 +259,63 @@ def test_audio_endpoint_returns_502_when_tts_fails(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
+    import edge_tts
+
+    class _FailingCommunicate:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            pass
+
+        def stream_sync(self) -> list[dict[str, object]]:
+            raise RuntimeError("simulated cold Edge TTS failure")
+
     reset_db_engine_for_tests()
     monkeypatch.setenv("VOCABULARY_CATALOG__AUDIO_CACHE_DIR", str(tmp_path))
-    monkeypatch.setattr(EdgeTts, "synthesize", lambda self, text, voice=None: b"")
+    monkeypatch.setattr(edge_tts, "Communicate", _FailingCommunicate)
     client = TestClient(create_app())
 
-    resp = client.get("/api/v1/vocabulary/catalog/s04-b1-flexible/audio")
-    assert resp.status_code == 502
+    get_resp = client.get("/api/v1/vocabulary/catalog/s04-b1-flexible/audio")
+    assert get_resp.status_code == 502
+    head_resp = client.head("/api/v1/vocabulary/catalog/s04-b1-flexible/audio")
+    assert head_resp.status_code == 502
+    assert list(tmp_path.glob("*.wav")) == []
+
+
+def test_audio_endpoint_serves_warm_cache_without_resynthesizing(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    reset_db_engine_for_tests()
+    calls = 0
+
+    def fake_synthesize(self: EdgeTts, text: str, voice: str | None = None) -> bytes:
+        nonlocal calls
+        calls += 1
+        return _fake_headword_mp3(text)
+
+    monkeypatch.setenv("VOCABULARY_CATALOG__AUDIO_CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr(EdgeTts, "synthesize", fake_synthesize)
+
+    cold_client = TestClient(create_app())
+    first = cold_client.get("/api/v1/vocabulary/catalog/s04-b1-rural/audio")
+    assert first.status_code == 200
+    assert first.headers["cache-control"] == "public, max-age=3600"
+    assert calls == 1
+
+    # Memory cache hit avoids TTS re-synthesis.
+    mem_hit = cold_client.get("/api/v1/vocabulary/catalog/s04-b1-rural/audio")
+    assert mem_hit.status_code == 200
+    assert mem_hit.content == first.content
+    assert calls == 1
+
+    # Fresh app instance uses disk cache without invoking TTS.
+    warm_disk_client = TestClient(create_app())
+    disk_hit = warm_disk_client.get("/api/v1/vocabulary/catalog/s04-b1-rural/audio")
+    assert disk_hit.status_code == 200
+    assert disk_hit.content == first.content
+    head_hit = warm_disk_client.head("/api/v1/vocabulary/catalog/s04-b1-rural/audio")
+    assert head_hit.status_code == 200
+    assert int(head_hit.headers["content-length"]) == len(first.content)
+    assert calls == 1
 
 
 def test_card_detail_and_golden_fixture_contract_match_live_api() -> None:

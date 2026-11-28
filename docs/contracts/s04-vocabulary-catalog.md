@@ -37,11 +37,14 @@ Returns `{ "card": CatalogCardOut, "tag_policy": string }` (`200 OK`). Returns `
 
 Returns playable headword pronunciation audio (`200 OK`, `Content-Type: audio/wav`, `Content-Length > 44`, `Cache-Control: public, max-age=3600`). Synthesizes each card's English headword via the configured speech facility (`EdgeTts` `en-US-AriaNeural` by default, or `HttpTts` when `TTS_URL` is configured), decodes to 16 kHz mono 16-bit PCM WAV, and caches locally per worktree. Returns `404` for unknown `word_id`, `422` for malformed `word_id`, and `502` if speech synthesis fails.
 
+- **Cold TTS failure vs. warm cache behavior:** On a cold cache miss where `EdgeTts` fails or returns empty audio, the provider retries once and fails closed with HTTP `502` on both `GET` and `HEAD` without writing invalid entries to memory or disk cache. Once cached, repeated `GET`/`HEAD` requests serve from the in-memory or per-worktree WAV disk cache without re-invoking TTS.
+- **Audio distinctiveness & ASR ambiguity note:** All 24 seeded cards synthesize 24 distinct WAV payloads. In offline Windows verification, shared-vocabulary constrained ASR classified `rural`, `flexible`, `habitat`, and `agenda` accurately, while open-dictation Whisper rendered isolated `rural` as `viral`; this reflects open-vocabulary ASR ambiguity on an isolated headword, not an audio collision.
+
 ## 2. Shared `word_id` & Curated Provenance Contract (for `#35` & `#36`)
 
 - **Stable `word_id` convention:** `^s04-b[12]-[a-z0-9-]+$` (e.g., `s04-b1-agenda`, `s04-b2-negotiate`). IDs are immutable slugs independent of database row order or pagination.
 - **Curated tag labeling & non-equivalence:** Every card carries `"tag_label": "curated_practice"` and every response carries `"tag_policy"` stating that practice tags (`TOEIC`, `IELTS`, `B1`, `B2`) are curated study labels only and not official word lists or certified score/CEFR equivalences.
-- **Provenance object on every card:** `source_id`, `source_name`, `source_type` (`"original_curated"`), `license` (`"repo-original-cc0"`), `record_ref`, `verified_by`.
+- **Provenance object on every card:** `source_id`, `source_name`, `source_type` (`"original_curated"`), `license` (`"internal-authored-no-public-license"` — internally authored sample content; no repository `LICENSE` exists in root and no public license is asserted), `record_ref`, `verified_by`.
 - **Feature flag / rollback:** Set `VOCABULARY_CATALOG__ENABLED=false` (env) to disable mounting the catalog routes while retaining the `vocabulary_catalog` SQLite table for inspection.
 
 ## 3. Authentication Primitive Audit for `#35` (`S04/review`)
