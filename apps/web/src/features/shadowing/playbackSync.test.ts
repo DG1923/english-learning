@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest"
+import {
+  evaluatePendingSeek,
+  filterSupportedPlaybackRates,
+  findSentenceIndexAtTime,
+  formatTimestampMs,
+  isExternalSeekJump,
+  isOutsideLoopWindow,
+  normalizeCaptionText,
+  resolveAdjacentIndex,
+} from "./playbackSync"
+import type { Sentence } from "./types"
+
+const SAMPLE_SENTENCES: Sentence[] = [
+  { id: "1", en: "First line.", vi: "Câu 1.", startMs: 1000, endMs: 4000 },
+  { id: "2", en: "Second line.", vi: null, startMs: 4000, endMs: 7500 },
+  { id: "3", en: "Third line.", vi: "Câu 3.", startMs: 10000, endMs: 13000 },
+]
+
+describe("playbackSync helpers", () => {
+  it("normalizes zero-width characters and formats timestamps", () => {
+    expect(normalizeCaptionText("\u200b \u200b Hello \uFEFF")).toBe("Hello")
+    expect(normalizeCaptionText("\u200b \u200b")).toBe("")
+    expect(formatTimestampMs(0)).toBe("0:00")
+    expect(formatTimestampMs(65_000)).toBe("1:05")
+    expect(formatTimestampMs(3_661_000)).toBe("1:01:01")
+  })
+
+  it("binary-searches active sentences and identifies gaps without jumping to sentence 1", () => {
+    expect(findSentenceIndexAtTime([], 500)).toBeNull()
+    expect(findSentenceIndexAtTime(SAMPLE_SENTENCES, 500)).toEqual({
+      activeIndex: null,
+      nearestIndex: 0,
+      inGap: true,
+    })
+    expect(findSentenceIndexAtTime(SAMPLE_SENTENCES, 1000)).toEqual({
+      activeIndex: 0,
+      nearestIndex: 0,
+      inGap: false,
+    })
+    expect(findSentenceIndexAtTime(SAMPLE_SENTENCES, 4000)).toEqual({
+      activeIndex: 1,
+      nearestIndex: 1,
+      inGap: false,
+    })
+    // Gap between sentence 2 (ends 7500) and sentence 3 (starts 10000)
+    expect(findSentenceIndexAtTime(SAMPLE_SENTENCES, 8500)).toEqual({
+      activeIndex: null,
+      nearestIndex: 1,
+      inGap: true,
+    })
+    // After last sentence
+    expect(findSentenceIndexAtTime(SAMPLE_SENTENCES, 15000)).toEqual({
+      activeIndex: null,
+      nearestIndex: 2,
+      inGap: true,
+    })
+  })
+
+  it("handles stale pre-seek time and keyframe undershoot on pending seeks", () => {
+    const pending = {
+      targetMs: 10000,
+      sentenceId: "3",
+      issuedAtMs: 1000,
+      isLoopWrap: false,
+    }
+    // Stale time still reporting 45000ms shortly after seekTo
+    expect(evaluatePendingSeek(pending, 45000, SAMPLE_SENTENCES[2], 1200)).toBe(
+      "stale",
+    )
+    // Keyframe landed 200ms before targetMs
+    expect(evaluatePendingSeek(pending, 9800, SAMPLE_SENTENCES[2], 1250)).toBe(
+      "keyframe_undershoot",
+    )
+    // Landed inside target sentence
+    expect(evaluatePendingSeek(pending, 10050, SAMPLE_SENTENCES[2], 1300)).toBe(
+      "settled",
+    )
+    // Still buffering after timeout keeps seek pending
+    expect(
+      evaluatePendingSeek(pending, 45000, SAMPLE_SENTENCES[2], 6000, true),
+    ).toBe("stale")
+    // Timed out waiting for player to jump when not buffering
+    expect(evaluatePendingSeek(pending, 45000, SAMPLE_SENTENCES[2], 6000)).toBe(
+      "settled",
+    )
+  })
+
+  it("detects external user seeks vs normal playback progression", () => {
+    expect(isExternalSeekJump(null, 5000)).toBe(false)
+    expect(isExternalSeekJump(5000, 5250)).toBe(false)
+    expect(isExternalSeekJump(5000, 4800)).toBe(false)
+    expect(isExternalSeekJump(5000, 2000)).toBe(true)
+    expect(isExternalSeekJump(5000, 12000)).toBe(true)
+    expect(isOutsideLoopWindow(8050, SAMPLE_SENTENCES[1])).toBe(false)
+    expect(isOutsideLoopWindow(1500, SAMPLE_SENTENCES[1])).toBe(true)
+    expect(isOutsideLoopWindow(10500, SAMPLE_SENTENCES[1])).toBe(true)
+  })
+
+  it("clamps adjacent sentence index at first and last edges", () => {
+    expect(resolveAdjacentIndex(0, 3, -1)).toBeNull()
+    expect(resolveAdjacentIndex(1, 3, -1)).toBe(0)
+    expect(resolveAdjacentIndex(2, 3, 1)).toBeNull()
+    expect(resolveAdjacentIndex(1, 3, 1)).toBe(2)
+    expect(resolveAdjacentIndex(-1, 0, 1)).toBeNull()
+  })
+
+  it("filters supported playback rates cleanly", () => {
+    expect(filterSupportedPlaybackRates(undefined)).toEqual([
+      0.5, 0.75, 1, 1.25, 1.5, 2,
+    ])
+    expect(filterSupportedPlaybackRates([0.25, 0.5, 1, 1.5])).toEqual([
+      0.5, 1, 1.5,
+    ])
+  })
+})
