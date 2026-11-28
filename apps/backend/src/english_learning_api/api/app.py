@@ -13,6 +13,7 @@ from english_learning_api.api.routers.v1 import (
     livekit_router,
     transcripts_router,
     translate_router,
+    vocabulary_catalog_router,
     voice_router,
     xray_router,
 )
@@ -35,6 +36,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="english-learning-api", lifespan=lifespan)
     app.state.application_ytdlp = container.ytdlp_application
     app.state.application_translate = container.translate_application
+    app.state.application_vocabulary_catalog = container.vocabulary_catalog_application
     app.state.application_voice = container.voice_application
     app.state.application_xray = container.xray_application
     app.state.audio_store = container.audio_store
@@ -54,6 +56,8 @@ def create_app() -> FastAPI:
     app.include_router(livekit_router.router)
     app.include_router(transcripts_router.router)
     app.include_router(translate_router.router)
+    if settings.vocabulary_catalog.enabled:
+        app.include_router(vocabulary_catalog_router.router)
     app.include_router(voice_router.router)
     app.include_router(xray_router.router)
     return app

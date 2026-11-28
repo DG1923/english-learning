@@ -1,0 +1,128 @@
+{
+  "contract_version": "1.0.0",
+  "owner_issue": 33,
+  "consumers": [35, 36],
+  "seed_version": "s04-curated-sample-v1",
+  "word_id_pattern": "^s04-b[12]-[a-z0-9-]+$",
+  "sample_word_ids": {
+    "toeic_b1": ["s04-b1-agenda", "s04-b1-confirm", "s04-b1-deadline"],
+    "toeic_b2": ["s04-b2-allocate", "s04-b2-comply", "s04-b2-negotiate"],
+    "ielts_b1": ["s04-b1-commute", "s04-b1-deadline", "s04-b1-habitat"],
+    "ielts_b2": ["s04-b2-coherent", "s04-b2-consensus", "s04-b2-mitigate"]
+  },
+  "review_handoff_fixture": {
+    "description": "Shared stable word_id + idempotency-key request shape for #35/#36 integration against #33.",
+    "catalog_word_id": "s04-b1-agenda",
+    "catalog_audio_ref": "/api/v1/vocabulary/catalog/s04-b1-agenda/audio",
+    "sample_review_request": {
+      "word_id": "s04-b1-agenda",
+      "rating": "got_it",
+      "idempotency_key": "00000000-0000-4000-8000-000000000033"
+    }
+  },
+  "sample_page_request": {
+    "method": "GET",
+    "path": "/api/v1/vocabulary/catalog",
+    "query": {
+      "exam": "TOEIC",
+      "cefr": "B1",
+      "limit": 2,
+      "offset": 0
+    }
+  },
+  "sample_page_response": {
+    "items": [
+      {
+        "word_id": "s04-b1-agenda",
+        "word": "agenda",
+        "part_of_speech": "noun",
+        "phonetic": "/əˈdʒendə/",
+        "meaning": "A structured list of items to discuss during a meeting.",
+        "example": "Please check the agenda before our Monday team sync begins.",
+        "topic": "workplace",
+        "exam_tags": ["TOEIC"],
+        "cefr_level": "B1",
+        "tag_label": "curated_practice",
+        "audio_ref": "/api/v1/vocabulary/catalog/s04-b1-agenda/audio",
+        "audio": {
+          "url": "/api/v1/vocabulary/catalog/s04-b1-agenda/audio",
+          "mime_type": "audio/wav",
+          "duration_ms": 1900,
+          "source": "edge_tts:en-US-AriaNeural"
+        },
+        "provenance": {
+          "source_id": "s04-curated-sample-v1",
+          "source_name": "English Learning S04 Curated Sample Catalog",
+          "source_type": "original_curated",
+          "license": "internal-authored-no-public-license",
+          "record_ref": "catalog:s04:v1:s04-b1-agenda",
+          "verified_by": "s04-catalog-maintainer"
+        }
+      },
+      {
+        "word_id": "s04-b1-confirm",
+        "word": "confirm",
+        "part_of_speech": "verb",
+        "phonetic": "/kənˈfɜːrm/",
+        "meaning": "To verify that an arrangement, booking, or detail is definite.",
+        "example": "We will email you tomorrow morning to confirm your hotel reservation.",
+        "topic": "communication",
+        "exam_tags": ["TOEIC"],
+        "cefr_level": "B1",
+        "tag_label": "curated_practice",
+        "audio_ref": "/api/v1/vocabulary/catalog/s04-b1-confirm/audio",
+        "audio": {
+          "url": "/api/v1/vocabulary/catalog/s04-b1-confirm/audio",
+          "mime_type": "audio/wav",
+          "duration_ms": 1900,
+          "source": "edge_tts:en-US-AriaNeural"
+        },
+        "provenance": {
+          "source_id": "s04-curated-sample-v1",
+          "source_name": "English Learning S04 Curated Sample Catalog",
+          "source_type": "original_curated",
+          "license": "internal-authored-no-public-license",
+          "record_ref": "catalog:s04:v1:s04-b1-confirm",
+          "verified_by": "s04-catalog-maintainer"
+        }
+      }
+    ],
+    "total": 7,
+    "limit": 2,
+    "offset": 0,
+    "returned": 2,
+    "has_more": true,
+    "next_offset": 2,
+    "is_empty": false,
+    "empty_reason": null,
+    "applied_filters": {
+      "exam": "TOEIC",
+      "cefr": "B1",
+      "topic": null,
+      "q": null
+    },
+    "sort_by": "cefr_level,word,word_id",
+    "max_limit": 50,
+    "tag_policy": "Practice tags (exam, CEFR) are curated study labels only. They are not official TOEIC or IELTS word lists and do not claim certified CEFR placement or exam score equivalence."
+  },
+  "sample_empty_response": {
+    "items": [],
+    "total": 0,
+    "limit": 10,
+    "offset": 0,
+    "returned": 0,
+    "has_more": false,
+    "next_offset": null,
+    "is_empty": true,
+    "empty_reason": "no_matching_cards",
+    "applied_filters": {
+      "exam": "TOEIC",
+      "cefr": "B1",
+      "topic": null,
+      "q": "no-such-vocab-term"
+    },
+    "sort_by": "cefr_level,word,word_id",
+    "max_limit": 50,
+    "tag_policy": "Practice tags (exam, CEFR) are curated study labels only. They are not official TOEIC or IELTS word lists and do not claim certified CEFR placement or exam score equivalence."
+  }
+}

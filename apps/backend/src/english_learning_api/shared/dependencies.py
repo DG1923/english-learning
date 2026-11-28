@@ -7,11 +7,19 @@ from typing import Any, Callable
 from sqlalchemy.orm import Session, sessionmaker
 
 from english_learning_api.application.translate_application import ApplicationTranslate
+from english_learning_api.application.vocabulary_catalog_application import (
+    ApplicationVocabularyCatalog,
+)
 from english_learning_api.application.voice_application import ApplicationVoice
 from english_learning_api.application.xray_application import ApplicationXray
 from english_learning_api.application.ytdlp_application import ApplicationYtdlp
 from english_learning_api.domain.voice import ContextWindow
 from english_learning_api.infra.audio.audio_store import AudioStore
+from english_learning_api.infra.catalog_audio import TtsCatalogAudioProvider
+from english_learning_api.infra.db.catalog_seed import ensure_catalog_seeded
+from english_learning_api.infra.db.crud.vocabulary_catalog import (
+    SqliteVocabularyCatalogRepository,
+)
 from english_learning_api.infra.ipa.ipa_g2p import g2p as _g2p
 from english_learning_api.infra.llm.llm_langchain import LangChainLlm
 from english_learning_api.infra.memory.memory_sqlite import SqliteMemory
@@ -79,6 +87,7 @@ class AppContainer:
 
     ytdlp_application: ApplicationYtdlp = field(init=False)
     translate_application: ApplicationTranslate = field(init=False)
+    vocabulary_catalog_application: ApplicationVocabularyCatalog = field(init=False)
     voice_application: ApplicationVoice = field(init=False)
     xray_application: ApplicationXray = field(init=False)
     audio_store: AudioStore = field(init=False)
@@ -94,12 +103,27 @@ class AppContainer:
             speech = PocketSpeech(speech_url)
         else:
             speech = None
+        tts = _build_tts(self.settings)
+        catalog_settings = self.settings.vocabulary_catalog
         self.ytdlp_application = ApplicationYtdlp(session_factory=factory)
         self.translate_application = ApplicationTranslate(session_factory=factory)
+        with factory() as session:
+            ensure_catalog_seeded(session)
+        self.vocabulary_catalog_application = ApplicationVocabularyCatalog(
+            session_factory=factory,
+            repository_factory=SqliteVocabularyCatalogRepository,
+            audio_provider=TtsCatalogAudioProvider(
+                tts=tts,
+                cache_dir=catalog_settings.audio_cache_dir or None,
+                voice=catalog_settings.audio_voice or None,
+                sample_rate=catalog_settings.audio_sample_rate,
+            ),
+            settings=catalog_settings,
+        )
         self.voice_application = ApplicationVoice(
             session_factory=factory,
             llm=_build_llm(self.settings),
-            tts=_build_tts(self.settings),
+            tts=tts,
             memory=memory,
             context=ContextWindow,
         )
