@@ -1,0 +1,47 @@
+@import url("https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400&family=Geist:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap");
+
+.vocab-page {
+  --vocab-paper: #f7f5ef;
+  --vocab-sheet: #fffefa;
+  --vocab-ink: #23271f;
+  --vocab-muted: #5e6257;
+  --vocab-rule: #e0ddd1;
+  --vocab-olive: #4c643c;
+  --vocab-soft-olive: #eaf0e0;
+  --vocab-clay: #9d2e25;
+  --vocab-surface: #f0eee8;
+  --vocab-surface-high: #eae8e2;
+
+  background: var(--vocab-paper);
+  color: var(--vocab-ink);
+  font-family: Geist, ui-sans-serif, system-ui, sans-serif;
+}
+
+.vocab-page h1,
+.vocab-page h2,
+.vocab-page .vocab-display {
+  font-family: Newsreader, Georgia, "Times New Roman", serif;
+}
+
+.vocab-page .vocab-mono {
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+.vocab-page :focus-visible {
+  outline: 2px solid var(--vocab-olive);
+  outline-offset: 2px;
+}
+
+.vocab-page .vocab-card-shadow {
+  box-shadow: 0 1px 2px rgb(35 39 31 / 6%), 0 12px 30px rgb(35 39 31 / 5%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vocab-page *,
+  .vocab-page *::before,
+  .vocab-page *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
