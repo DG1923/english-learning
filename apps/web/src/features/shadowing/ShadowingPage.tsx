@@ -1,7 +1,30 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react"
 import { Button } from "@/components/ui/button"
 import { parseYouTubeId } from "@/lib/youtube"
-import { fetchTranscript, translateSentence } from "./api"
+import {
+  fetchTranscript,
+  TranscriptApiError,
+  translateSentence,
+} from "./api"
+import {
+  evaluatePendingSeek,
+  filterSupportedPlaybackRates,
+  findSentenceIndexAtTime,
+  isExternalSeekJump,
+  isOutsideLoopWindow,
+  resolveAdjacentIndex,
+  SUPPORTED_PLAYBACK_RATES,
+  YT_PLAYER_STATE,
+  type PendingSeek,
+} from "./playbackSync"
+import { ShadowingControls } from "./ShadowingControls"
 import { TranscriptPane } from "./TranscriptPane"
 import { VideoPane, type YouTubePlayerApi } from "./VideoPane"
 import type { Sentence } from "./types"
@@ -15,12 +38,35 @@ export function ShadowingPage() {
     "idle" | "loading" | "ready" | "error"
   >("idle")
   const [transcriptError, setTranscriptError] = useState<string | null>(null)
-  const [player, setPlayer] = useState<YouTubePlayerApi | null>(null)
-  const [reloadKey, setReloadKey] = useState(0)
-  const [translatingId, setTranslatingId] = useState<string | null>(null)
-  const [translateErrors, setTranslateErrors] = useState<Record<string, string>>(
-    {},
+  const [transcriptErrorCode, setTranscriptErrorCode] = useState<string | null>(
+    null,
   )
+  const [player, setPlayer] = useState<YouTubePlayerApi | null>(null)
+  const [playerError, setPlayerError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [playerResetKey, setPlayerResetKey] = useState(0)
+  const [translatingId, setTranslatingId] = useState<string | null>(null)
+  const [translateErrors, setTranslateErrors] = useState<
+    Record<string, string>
+  >({})
+
+  const [isPlaying, setIsPlaying] = useState(false)
+  const [isLooping, setIsLooping] = useState(false)
+  const [inGap, setInGap] = useState(false)
+  const [playbackRate, setPlaybackRate] = useState<number>(1)
+  const [supportedRates, setSupportedRates] = useState<number[]>([
+    ...SUPPORTED_PLAYBACK_RATES,
+  ])
+
+  const sentencesRef = useRef<Sentence[]>(sentences)
+  const activeIdRef = useRef<string | null>(activeId)
+  const isLoopingRef = useRef<boolean>(isLooping)
+  const inGapRef = useRef<boolean>(inGap)
+  const playerRef = useRef<YouTubePlayerApi | null>(player)
+  const videoIdRef = useRef<string | null>(null)
+  const playbackRateRef = useRef<number>(playbackRate)
+  const pendingSeekRef = useRef<PendingSeek | null>(null)
+  const lastTimeMsRef = useRef<number | null>(null)
 
   const videoId = useMemo(
     () => parseYouTubeId(submittedUrl),
@@ -32,17 +78,30 @@ export function ShadowingPage() {
       : null
 
   useEffect(() => {
+    sentencesRef.current = sentences
+    activeIdRef.current = activeId
+    isLoopingRef.current = isLooping
+    inGapRef.current = inGap
+    playerRef.current = player
+    videoIdRef.current = videoId
+    playbackRateRef.current = playbackRate
+  }, [sentences, activeId, isLooping, inGap, player, videoId, playbackRate])
+
+  const resetPlaybackTracking = useCallback(() => {
+    pendingSeekRef.current = null
+    lastTimeMsRef.current = null
+    setIsLooping(false)
+    setIsPlaying(false)
+    setInGap(false)
+    setPlayerError(null)
+  }, [])
+
+  useEffect(() => {
     if (!videoId) {
-      setSentences([])
-      setActiveId(null)
-      setTranscriptStatus("idle")
-      setTranscriptError(null)
       return
     }
 
     let cancelled = false
-    setTranscriptStatus("loading")
-    setTranscriptError(null)
     void fetchTranscript(videoId)
       .then((payload) => {
         if (cancelled) {
@@ -50,7 +109,10 @@ export function ShadowingPage() {
         }
         setSentences(payload.sentences)
         setActiveId(payload.sentences[0]?.id ?? null)
+        setInGap(false)
         setTranscriptStatus("ready")
+        setTranscriptError(null)
+        setTranscriptErrorCode(null)
         setTranslateErrors({})
         setTranslatingId(null)
       })
@@ -60,9 +122,14 @@ export function ShadowingPage() {
         }
         setSentences([])
         setActiveId(null)
+        setInGap(false)
+        setIsLooping(false)
         setTranscriptStatus("error")
         setTranscriptError(
           error instanceof Error ? error.message : "Failed to load transcript",
+        )
+        setTranscriptErrorCode(
+          error instanceof TranscriptApiError ? error.code : null,
         )
       })
 
@@ -71,50 +138,358 @@ export function ShadowingPage() {
     }
   }, [videoId, reloadKey])
 
-  const handleReady = useCallback((api: YouTubePlayerApi) => {
-    setPlayer(api)
-  }, [])
+  const sentenceIndexMap = useMemo(() => {
+    const map = new Map<string, number>()
+    for (let i = 0; i < sentences.length; i += 1) {
+      map.set(sentences[i].id, i)
+    }
+    return map
+  }, [sentences])
 
-  const handleTime = useCallback(
-    (currentTimeSec: number) => {
-      if (sentences.length === 0) {
-        return
+  const activeIndex =
+    activeId !== null ? (sentenceIndexMap.get(activeId) ?? -1) : -1
+  const activeSentence =
+    activeIndex >= 0 ? (sentences[activeIndex] ?? null) : null
+
+  const seekAndPlaySentence = useCallback(
+    (
+      sentence: Sentence,
+      options: { keepLoop?: boolean; play?: boolean; isLoopWrap?: boolean } = {},
+    ) => {
+      const { keepLoop = false, play = true, isLoopWrap = false } = options
+      if (!keepLoop) {
+        isLoopingRef.current = false
+        setIsLooping(false)
       }
-      const ms = currentTimeSec * 1000
-      const current =
-        sentences.find((s) => ms >= s.startMs && ms < s.endMs) ??
-        sentences.find((s) => ms >= s.startMs) ??
-        null
-      if (current && current.id !== activeId) {
-        setActiveId(current.id)
+      activeIdRef.current = sentence.id
+      setActiveId(sentence.id)
+      inGapRef.current = false
+      setInGap(false)
+
+      pendingSeekRef.current = {
+        targetMs: sentence.startMs,
+        sentenceId: sentence.id,
+        issuedAtMs: Date.now(),
+        isLoopWrap,
+      }
+      lastTimeMsRef.current = sentence.startMs
+
+      const activePlayer = playerRef.current
+      if (activePlayer) {
+        activePlayer.seekTo(sentence.startMs / 1000, true)
+        if (play) {
+          activePlayer.playVideo?.()
+        }
       }
     },
-    [sentences, activeId],
+    [],
   )
+
+  const handleReady = useCallback((api: YouTubePlayerApi) => {
+    playerRef.current = api
+    setPlayer(api)
+    setPlayerError(null)
+    const rates = filterSupportedPlaybackRates(
+      api.getAvailablePlaybackRates?.(),
+    )
+    setSupportedRates(rates)
+    if (api.setPlaybackRate) {
+      api.setPlaybackRate(playbackRateRef.current)
+    }
+  }, [])
+
+  const syncToTimeSec = useCallback(
+    (currentTimeSec: number) => {
+      const list = sentencesRef.current
+      if (list.length === 0) {
+        return
+      }
+      const timeMs = currentTimeSec * 1000
+      const nowMs = Date.now()
+      const playerState = playerRef.current?.getPlayerState?.()
+      const isBufferingOrUnstarted =
+        playerState === YT_PLAYER_STATE.BUFFERING ||
+        playerState === YT_PLAYER_STATE.UNSTARTED
+      const pending = pendingSeekRef.current
+
+      if (pending) {
+        const targetSentence = list.find((s) => s.id === pending.sentenceId)
+        const outcome = evaluatePendingSeek(
+          pending,
+          timeMs,
+          targetSentence,
+          nowMs,
+          isBufferingOrUnstarted,
+        )
+        if (outcome === "stale") {
+          return
+        }
+        if (outcome === "keyframe_undershoot") {
+          lastTimeMsRef.current = timeMs
+          if (activeIdRef.current !== pending.sentenceId) {
+            activeIdRef.current = pending.sentenceId
+            setActiveId(pending.sentenceId)
+          }
+          if (inGapRef.current) {
+            inGapRef.current = false
+            setInGap(false)
+          }
+          return
+        }
+        pendingSeekRef.current = null
+      }
+
+      const previousTimeMs = lastTimeMsRef.current
+      const externalJump = isExternalSeekJump(previousTimeMs, timeMs)
+      lastTimeMsRef.current = timeMs
+
+      const currentActiveId = activeIdRef.current
+      const loopedSentence = isLoopingRef.current
+        ? list.find((s) => s.id === currentActiveId)
+        : undefined
+
+      if (loopedSentence && isLoopingRef.current) {
+        if (isBufferingOrUnstarted) {
+          return
+        }
+        if (isOutsideLoopWindow(timeMs, loopedSentence)) {
+          // User scrubbed outside the looped sentence: cancel loop and resync.
+          isLoopingRef.current = false
+          setIsLooping(false)
+        } else if (timeMs >= loopedSentence.endMs) {
+          seekAndPlaySentence(loopedSentence, {
+            keepLoop: true,
+            play: true,
+            isLoopWrap: true,
+          })
+          return
+        } else {
+          // Stay locked on the looped sentence while inside its window.
+          if (inGapRef.current) {
+            inGapRef.current = false
+            setInGap(false)
+          }
+          return
+        }
+      }
+
+      const match = findSentenceIndexAtTime(list, timeMs)
+      if (!match) {
+        return
+      }
+
+      if (match.inGap) {
+        if (!inGapRef.current) {
+          inGapRef.current = true
+          setInGap(true)
+        }
+        // Only change selection during a gap if user jumped externally or nothing is selected yet.
+        if (externalJump || activeIdRef.current === null) {
+          const nextId = list[match.nearestIndex].id
+          if (activeIdRef.current !== nextId) {
+            activeIdRef.current = nextId
+            setActiveId(nextId)
+          }
+        }
+        return
+      }
+
+      if (inGapRef.current) {
+        inGapRef.current = false
+        setInGap(false)
+      }
+      if (match.activeIndex !== null) {
+        const matchedId = list[match.activeIndex].id
+        if (activeIdRef.current !== matchedId) {
+          activeIdRef.current = matchedId
+          setActiveId(matchedId)
+        }
+      }
+    },
+    [seekAndPlaySentence],
+  )
+
+  const handleStateChange = useCallback(
+    (state: number, currentTimeSec: number) => {
+      if (state === YT_PLAYER_STATE.PLAYING) {
+        setIsPlaying(true)
+        syncToTimeSec(currentTimeSec)
+        return
+      }
+      if (
+        state === YT_PLAYER_STATE.PAUSED ||
+        state === YT_PLAYER_STATE.CUED
+      ) {
+        setIsPlaying(false)
+        syncToTimeSec(currentTimeSec)
+        return
+      }
+      if (state === YT_PLAYER_STATE.ENDED) {
+        if (isLoopingRef.current && activeIdRef.current) {
+          const sentence = sentencesRef.current.find(
+            (item) => item.id === activeIdRef.current,
+          )
+          if (sentence) {
+            seekAndPlaySentence(sentence, {
+              keepLoop: true,
+              play: true,
+              isLoopWrap: true,
+            })
+            return
+          }
+        }
+        setIsPlaying(false)
+      }
+    },
+    [seekAndPlaySentence, syncToTimeSec],
+  )
+
+  const handlePlayerRateChange = useCallback((rate: number) => {
+    setPlaybackRate(rate)
+  }, [])
+
+  const handlePlayerError = useCallback((_code: number, message: string) => {
+    setPlayerError(message)
+    setPlayer(null)
+    playerRef.current = null
+    isLoopingRef.current = false
+    setIsLooping(false)
+    setIsPlaying(false)
+  }, [])
 
   function handleLoad(event: FormEvent) {
     event.preventDefault()
     const nextVideoId = parseYouTubeId(urlInput)
-    if (nextVideoId !== videoId) {
+    const isSameVideo = nextVideoId !== null && nextVideoId === videoId
+    const shouldRecreatePlayer = !isSameVideo || playerError !== null
+
+    resetPlaybackTracking()
+    if (shouldRecreatePlayer) {
       setPlayer(null)
+      playerRef.current = null
+      setSupportedRates([...SUPPORTED_PLAYBACK_RATES])
+      if (isSameVideo) {
+        setPlayerResetKey((count) => count + 1)
+      }
     }
+    setSentences([])
+    setActiveId(null)
+    setTranslateErrors({})
+    setTranslatingId(null)
+    setTranscriptError(null)
+    setTranscriptErrorCode(null)
+    setTranscriptStatus(nextVideoId ? "loading" : "idle")
     setSubmittedUrl(urlInput)
     setReloadKey((count) => count + 1)
   }
 
-  function handleSelectSentence(id: string) {
-    setActiveId(id)
-    const sentence = sentences.find((item) => item.id === id)
-    if (sentence && player) {
-      player.seekTo(sentence.startMs / 1000, true)
-    }
-  }
-
-  async function handleTranslate(id: string) {
-    if (!videoId) {
+  const handleRetryTranscript = useCallback(() => {
+    if (!videoIdRef.current) {
       return
     }
-    const sentence = sentences.find((item) => item.id === id)
+    setTranscriptError(null)
+    setTranscriptErrorCode(null)
+    setTranscriptStatus("loading")
+    setReloadKey((count) => count + 1)
+  }, [])
+
+  const handleSelectSentence = useCallback(
+    (id: string) => {
+      const sentence = sentencesRef.current.find((item) => item.id === id)
+      if (!sentence) {
+        return
+      }
+      seekAndPlaySentence(sentence, { keepLoop: false, play: true })
+    },
+    [seekAndPlaySentence],
+  )
+
+  const handlePrevious = useCallback(() => {
+    const list = sentencesRef.current
+    const currentIndex =
+      activeIdRef.current !== null
+        ? list.findIndex((item) => item.id === activeIdRef.current)
+        : -1
+    const targetIndex = resolveAdjacentIndex(currentIndex, list.length, -1)
+    if (targetIndex === null) {
+      return
+    }
+    seekAndPlaySentence(list[targetIndex], { keepLoop: false, play: true })
+  }, [seekAndPlaySentence])
+
+  const handleNext = useCallback(() => {
+    const list = sentencesRef.current
+    const currentIndex =
+      activeIdRef.current !== null
+        ? list.findIndex((item) => item.id === activeIdRef.current)
+        : -1
+    const targetIndex = resolveAdjacentIndex(currentIndex, list.length, 1)
+    if (targetIndex === null) {
+      return
+    }
+    seekAndPlaySentence(list[targetIndex], { keepLoop: false, play: true })
+  }, [seekAndPlaySentence])
+
+  const handleReplay = useCallback(() => {
+    const list = sentencesRef.current
+    const current = list.find((item) => item.id === activeIdRef.current)
+    if (!current) {
+      return
+    }
+    seekAndPlaySentence(current, {
+      keepLoop: isLoopingRef.current,
+      play: true,
+    })
+  }, [seekAndPlaySentence])
+
+  const handleTogglePlay = useCallback(() => {
+    const activePlayer = playerRef.current
+    if (!activePlayer) {
+      return
+    }
+    const state = activePlayer.getPlayerState?.()
+    if (state === YT_PLAYER_STATE.PLAYING || isPlaying) {
+      activePlayer.pauseVideo?.()
+      setIsPlaying(false)
+      return
+    }
+    activePlayer.playVideo?.()
+    setIsPlaying(true)
+  }, [isPlaying])
+
+  const handleToggleLoop = useCallback(() => {
+    if (isLoopingRef.current) {
+      isLoopingRef.current = false
+      setIsLooping(false)
+      return
+    }
+    const current = sentencesRef.current.find(
+      (item) => item.id === activeIdRef.current,
+    )
+    if (!current || !playerRef.current) {
+      return
+    }
+    isLoopingRef.current = true
+    setIsLooping(true)
+    const timeMs = playerRef.current.getCurrentTime() * 1000
+    const insideSentence = timeMs >= current.startMs && timeMs < current.endMs
+    const state = playerRef.current.getPlayerState?.()
+    if (!insideSentence || state !== YT_PLAYER_STATE.PLAYING) {
+      seekAndPlaySentence(current, { keepLoop: true, play: true })
+    }
+  }, [seekAndPlaySentence])
+
+  const handlePlaybackRateChange = useCallback((rate: number) => {
+    setPlaybackRate(rate)
+    playerRef.current?.setPlaybackRate?.(rate)
+  }, [])
+
+  const handleTranslate = useCallback(async (id: string) => {
+    const currentVideoId = videoIdRef.current
+    if (!currentVideoId) {
+      return
+    }
+    const sentence = sentencesRef.current.find((item) => item.id === id)
     if (!sentence || sentence.vi) {
       return
     }
@@ -127,7 +502,7 @@ export function ShadowingPage() {
     try {
       const { vi } = await translateSentence({
         text: sentence.en,
-        videoId,
+        videoId: currentVideoId,
         sentenceId: id,
       })
       setSentences((prev) =>
@@ -140,9 +515,45 @@ export function ShadowingPage() {
           error instanceof Error ? error.message : "Translate failed",
       }))
     } finally {
-      setTranslatingId(null)
+      setTranslatingId((prev) => (prev === id ? null : prev))
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey) {
+        return
+      }
+      const target = event.target as HTMLElement | null
+      const tag = target?.tagName
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        target?.isContentEditable
+      ) {
+        return
+      }
+      if (event.key === "[") {
+        event.preventDefault()
+        handlePrevious()
+      } else if (event.key === "]") {
+        event.preventDefault()
+        handleNext()
+      } else if (event.key.toLowerCase() === "r") {
+        event.preventDefault()
+        handleReplay()
+      } else if (event.key.toLowerCase() === "l") {
+        event.preventDefault()
+        handleToggleLoop()
+      }
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [handleNext, handlePrevious, handleReplay, handleToggleLoop])
+
+  const unavailableMessage =
+    transcriptErrorCode === "VIDEO_UNAVAILABLE" ? transcriptError : playerError
 
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-6xl flex-col gap-4 px-4 py-4 sm:gap-6 sm:px-6 sm:py-6 md:px-8 md:py-8">
@@ -171,9 +582,12 @@ export function ShadowingPage() {
           value={urlInput}
           onChange={(event) => setUrlInput(event.target.value)}
           placeholder="https://www.youtube.com/watch?v=…"
-          className="h-9 w-full min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none ring-ring placeholder:text-muted-foreground focus-visible:ring-2"
+          className="h-10 min-h-[44px] w-full min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none ring-ring placeholder:text-muted-foreground focus-visible:ring-2 sm:h-9 sm:min-h-[36px]"
         />
-        <Button type="submit" className="w-full shrink-0 sm:w-auto">
+        <Button
+          type="submit"
+          className="min-h-[44px] w-full shrink-0 sm:min-h-[36px] sm:w-auto"
+        >
           Load video
         </Button>
       </form>
@@ -184,11 +598,37 @@ export function ShadowingPage() {
       ) : null}
 
       <div className="grid w-full min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-start lg:gap-6">
-        <div className="min-w-0">
+        <div className="flex min-w-0 flex-col gap-3 sm:gap-4">
           <VideoPane
+            key={playerResetKey}
             videoId={videoId}
+            unavailableMessage={
+              transcriptErrorCode === "VIDEO_UNAVAILABLE"
+                ? transcriptError
+                : null
+            }
             onReady={handleReady}
-            onTime={handleTime}
+            onTime={syncToTimeSec}
+            onStateChange={handleStateChange}
+            onPlaybackRateChange={handlePlayerRateChange}
+            onError={handlePlayerError}
+          />
+          <ShadowingControls
+            activeSentence={activeSentence}
+            activeIndex={activeIndex}
+            totalSentences={sentences.length}
+            hasPlayer={player !== null && unavailableMessage === null}
+            isPlaying={isPlaying}
+            isLooping={isLooping}
+            inGap={inGap}
+            playbackRate={playbackRate}
+            supportedRates={supportedRates}
+            onPrevious={handlePrevious}
+            onNext={handleNext}
+            onReplay={handleReplay}
+            onTogglePlay={handleTogglePlay}
+            onToggleLoop={handleToggleLoop}
+            onPlaybackRateChange={handlePlaybackRateChange}
           />
         </div>
         <div className="min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-11rem)] lg:self-start">
@@ -197,6 +637,7 @@ export function ShadowingPage() {
             activeId={activeId}
             onSelect={handleSelectSentence}
             onTranslate={handleTranslate}
+            onRetry={handleRetryTranscript}
             translatingId={translatingId}
             translateErrors={translateErrors}
             status={transcriptStatus}
