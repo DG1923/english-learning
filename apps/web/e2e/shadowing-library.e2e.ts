@@ -207,7 +207,7 @@ test.describe("S09 shadowing library", () => {
     await expect(links).toHaveCount(5)
     expect(
       await links.evaluateAll((els) => els.map((el) => el.getAttribute("href"))),
-    ).toEqual(["/dashboard", "/voice", "/", "/vocabulary", "/courses"])
+    ).toEqual(["/dashboard", "/voice", "/shadowing", "/vocabulary", "/courses"])
     await expect(page.getByTestId("nav-shadowing")).toHaveAttribute("aria-current", "page")
     expect(await page.locator('[aria-current="page"]').count()).toBe(1)
     expect(await page.locator("footer").count()).toBe(0)

@@ -3,7 +3,7 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { AppNav, NAV_ITEMS, currentSection } from "./app-nav"
 
-const EXPECTED_HREFS = ["/dashboard", "/voice", "/", "/vocabulary", "/courses"]
+const EXPECTED_HREFS = ["/dashboard", "/voice", "/shadowing", "/vocabulary", "/courses"]
 const EXPECTED_LABELS = ["Dashboard", "Voice", "Shadowing", "Vocabulary", "Courses"]
 
 function navHrefs(html: string): string[] {
@@ -38,7 +38,7 @@ describe("AppNav fixed destination order", () => {
       ["/dashboard", "dashboard"],
       ["/voice", "voice"],
       ["/voice/recap", "voice"],
-      ["/", "shadowing"],
+      ["/", "dashboard"],
       ["/shadowing", "shadowing"],
       ["/vocabulary", "vocabulary"],
       ["/vocabulary/bank", "vocabulary"],
@@ -71,7 +71,7 @@ describe("AppNav fixed destination order", () => {
       "vocabulary",
       "courses",
     ])
-    expect(currentSection("/")).toBe("shadowing")
+    expect(currentSection("/")).toBe("dashboard")
     expect(currentSection("/shadowing")).toBe("shadowing")
     expect(currentSection("/voice/recap")).toBe("voice")
     expect(currentSection("/vocabulary/bank")).toBe("vocabulary")

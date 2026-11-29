@@ -241,12 +241,20 @@ async function mockTranscriptRoutes(page: Page) {
 }
 
 test.describe("Shadowing UI/FE fixture E2E", () => {
+  test("a legacy homepage video bookmark opens the requested Studio line", async ({ page }) => {
+    await installMockYouTubePlayer(page)
+    await mockTranscriptRoutes(page)
+    await page.goto(`/?video=${VIDEO_A}&line=2`)
+    await expect(page.getByTestId("nav-shadowing")).toHaveAttribute("aria-current", "page")
+    await expect(page.getByText("Sentence 2 of 3")).toBeVisible()
+  })
+
   test("Easy & Medium: select, replay, prev/next edges, loop, stop loop, speed, keyboard & no nested buttons", async ({
     page,
   }) => {
     await installMockYouTubePlayer(page)
     await mockTranscriptRoutes(page)
-    await page.goto("/")
+    await page.goto("/shadowing")
 
     await page.getByLabel("YouTube URL").fill(`https://www.youtube.com/watch?v=${VIDEO_A}`)
     await page.getByRole("button", { name: "Load video" }).click()
@@ -338,7 +346,7 @@ test.describe("Shadowing UI/FE fixture E2E", () => {
   }) => {
     await installMockYouTubePlayer(page)
     await mockTranscriptRoutes(page)
-    await page.goto("/")
+    await page.goto("/shadowing")
 
     await page.getByLabel("YouTube URL").fill(VIDEO_A)
     await page.getByRole("button", { name: "Load video" }).click()
@@ -434,7 +442,7 @@ test.describe("Shadowing UI/FE fixture E2E", () => {
   }) => {
     await installMockYouTubePlayer(page)
     await mockTranscriptRoutes(page)
-    await page.goto("/")
+    await page.goto("/shadowing")
 
     // Load VIDEO_A and verify gap between sentence 2 (ends 8s) and 3 (starts 12s)
     await page.getByLabel("YouTube URL").fill(VIDEO_A)
@@ -503,7 +511,7 @@ test.describe("Shadowing UI/FE fixture E2E", () => {
     })
 
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.goto("/")
+    await page.goto("/shadowing")
 
     await page.getByLabel("YouTube URL").fill(VIDEO_B)
     await page.getByRole("button", { name: "Load video" }).click()

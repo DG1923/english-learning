@@ -148,7 +148,7 @@ test.describe("Modern Editorial shell regression", () => {
     await expect(links).toHaveCount(5)
     expect(
       await links.evaluateAll((els) => els.map((el) => el.getAttribute("href"))),
-    ).toEqual(["/dashboard", "/voice", "/", "/vocabulary", "/courses"])
+    ).toEqual(["/dashboard", "/voice", "/shadowing", "/vocabulary", "/courses"])
     expect(await links.allTextContents()).toEqual([
       "Dashboard",
       "Voice",
@@ -156,7 +156,8 @@ test.describe("Modern Editorial shell regression", () => {
       "Vocabulary",
       "Courses",
     ])
-    await expect(page.getByTestId("nav-shadowing")).toHaveAttribute(
+    await expect(page.getByTestId("page-dashboard")).toBeVisible()
+    await expect(page.getByTestId("nav-dashboard")).toHaveAttribute(
       "aria-current",
       "page",
     )
@@ -208,7 +209,7 @@ test.describe("Modern Editorial shell regression", () => {
   }) => {
     await installMockYouTubePlayer(page)
     await mockTranscriptRoutes(page)
-    await page.goto("/")
+    await page.goto("/shadowing")
 
     await page.getByLabel("YouTube URL").fill(VIDEO_A)
     await page.getByRole("button", { name: "Load video" }).click()
@@ -248,38 +249,38 @@ test.describe("Modern Editorial shell regression", () => {
     ).toBe(1.25)
   })
 
-  test("sign-in from Vocabulary still returns to Vocabulary through the shared header", async ({
-    page,
-  }) => {
-    let authenticated = false
-    await page.route("**/api/v1/auth/config", (route) =>
-      route.fulfill({ json: { enabled: true, post_login_path: "/" } }),
-    )
-    await page.route("**/api/v1/auth/me", (route) =>
-      authenticated
-        ? route.fulfill({
-            json: {
-              enabled: true,
-              authenticated: true,
-              owner_id: "owner_shell",
-              issuer: "synthetic",
-              subject: "shell",
-            },
-          })
-        : route.fulfill({ status: 401, json: {} }),
-    )
-    await page.route("**/api/v1/auth/login", (route) => {
-      authenticated = true
-      return route.fulfill({ status: 302, headers: { location: "/" }, body: "" })
-    })
+  for (const destination of ["vocabulary", "shadowing"]) {
+    test(`sign-in returns to ${destination} through the shared header`, async ({ page }) => {
+      let authenticated = false
+      await page.route("**/api/v1/auth/config", (route) =>
+        route.fulfill({ json: { enabled: true, post_login_path: "/" } }),
+      )
+      await page.route("**/api/v1/auth/me", (route) =>
+        authenticated
+          ? route.fulfill({
+              json: {
+                enabled: true,
+                authenticated: true,
+                owner_id: "owner_shell",
+                issuer: "synthetic",
+                subject: "shell",
+              },
+            })
+          : route.fulfill({ status: 401, json: {} }),
+      )
+      await page.route("**/api/v1/auth/login", (route) => {
+        authenticated = true
+        return route.fulfill({ status: 302, headers: { location: "/" }, body: "" })
+      })
 
-    await page.goto("/vocabulary")
-    await expect(page.getByTestId("identity-signin")).toBeVisible()
-    await page.getByTestId("identity-signin").click()
-    await expect.poll(() => new URL(page.url()).pathname).toBe("/vocabulary")
-    await expect(page.getByTestId("nav-vocabulary")).toHaveAttribute(
-      "aria-current",
-      "page",
-    )
-  })
+      await page.goto(`/${destination}`)
+      await expect(page.getByTestId("identity-signin")).toBeVisible()
+      await page.getByTestId("identity-signin").click()
+      await expect.poll(() => new URL(page.url()).pathname).toBe(`/${destination}`)
+      await expect(page.getByTestId(`nav-${destination}`)).toHaveAttribute(
+        "aria-current",
+        "page",
+      )
+    })
+  }
 })
