@@ -51,9 +51,10 @@ interface LoadOptions {
 interface VocabularyPageProps {
   identityEnabled: boolean
   session: IdentitySession | null
+  onLocalSignIn?: () => void
 }
 
-export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps) {
+export function VocabularyPage({ identityEnabled, session, onLocalSignIn }: VocabularyPageProps) {
   const [studying, setStudying] = useState(() => window.location.pathname === "/vocabulary/study")
   const [revealed, setRevealed] = useState(false)
   const [filters, setFilters] = useState<CatalogFilters>(DEFAULT_FILTERS)
@@ -753,7 +754,9 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
                       </button>
                     ) : null}
                     {!canReview && identityEnabled ? (
-                      <a
+                      onLocalSignIn ? (
+                        <button type="button" data-testid="vocab-review-signin" onClick={onLocalSignIn} className="inline-flex min-h-11 items-center rounded-lg border border-rule px-3 text-sm text-active">Sign in to save</button>
+                      ) : <a
                         data-testid="vocab-review-signin"
                         href={LOGIN_HREF}
                         onClick={() => rememberReturnTarget("/vocabulary/study")}
