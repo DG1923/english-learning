@@ -14,10 +14,15 @@ from pydantic import ConfigDict, Field, field_validator
 from english_learning_api.shared.base_model import BaseModel
 
 JOB_ID_RE = re.compile(r'^[0-9a-f]{32}$')
+SHA256_RE = re.compile(r'^[0-9a-f]{64}$')
 OWNER_ID_RE = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
 CLIENT_REQUEST_ID_RE = re.compile(r'^[A-Za-z0-9._:-]{1,64}$')
 MAX_TITLE_CHARS = 200
 JOB_STATES = frozenset({'queued', 'processing', 'completed', 'failed', 'cancelled'})
+TERMINAL_STATES = frozenset({'completed', 'failed', 'cancelled'})
+RETRYABLE_STATES = frozenset({'failed', 'cancelled'})
+STAGING_MISSING_REASON = 'staging_missing'
+STALE_LEASE_REASON = 'stale_lease'
 
 
 class CoursesError(Exception):
@@ -34,6 +39,26 @@ class IngestionStoreError(CoursesError):
 
 class AdmissionBusyError(CoursesError):
     """The bounded staging area cannot admit another document."""
+
+
+class ExtractionError(CoursesError):
+    """A typed, retryable parse/extraction failure with a stable reason.
+
+    Reasons are deliberately small and stable: ``invalid_format``,
+    ``extraction_empty``, ``too_many_items`` and ``parse_timeout``.
+    """
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+class StagingMissingError(CoursesError):
+    """Staged bytes are absent or no longer hash-match the job."""
+
+
+class StaleLeaseError(CoursesError):
+    """A lease was lost or fenced; the write must not be applied."""
 
 
 def valid_job_id(value: str) -> str:
@@ -102,3 +127,47 @@ class IngestionJob(BaseModel):
         if value not in JOB_STATES:
             raise ValueError(f'unknown ingestion state {value!r}')
         return value
+
+
+class IngestionClaim(BaseModel):
+    """A fenced, single-active job claim. Never exposed over HTTP."""
+
+    model_config = ConfigDict(frozen=True)
+
+    job_id: str
+    owner: CourseOwner
+    content_sha256: str
+    lease_token: str
+    attempts: int = Field(ge=1)
+
+    @field_validator('job_id')
+    @classmethod
+    def _job(cls, value: str) -> str:
+        return valid_job_id(value)
+
+    @field_validator('content_sha256')
+    @classmethod
+    def _sha(cls, value: str) -> str:
+        if SHA256_RE.fullmatch(value) is None:
+            raise ValueError('content_sha256 must be 64 lowercase hex characters')
+        return value
+
+
+class RecoveryResult(BaseModel):
+    """Deterministic restart accounting; no job is silently discarded."""
+
+    model_config = ConfigDict(frozen=True)
+
+    requeued: tuple[str, ...] = ()
+    failed_staging: tuple[str, ...] = ()
+
+
+class WorkerOutcome(BaseModel):
+    """One bounded worker pass. ``idle``/``busy`` mean no extraction ran."""
+
+    model_config = ConfigDict(frozen=True)
+
+    outcome: str
+    job_id: str | None = None
+    attempts: int = Field(ge=0, default=0)
+    item_count: int = Field(ge=0, default=0)

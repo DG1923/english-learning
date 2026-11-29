@@ -23,6 +23,10 @@ class CoursesSetting(BaseSettings):
             ``queued`` response. Tests point this at an isolated temp directory.
         max_doc_bytes: Per-document byte cap; larger payloads are rejected.
         max_staged_per_owner: Cap on unconsumed staged files per verified owner.
+        max_attempts: Bounded processing attempts per job, including retries.
+        lease_seconds: Lease lifetime for a claimed job before recovery may
+            requeue it from intact staged bytes.
+        max_items_per_job: Cap on persisted text slices from one document.
     """
 
     model_config = SettingsConfigDict(
@@ -35,3 +39,6 @@ class CoursesSetting(BaseSettings):
     staging_dir: str = './courses_staging'
     max_doc_bytes: int = Field(default=4096, gt=0, le=1_000_000)
     max_staged_per_owner: int = Field(default=2, gt=0, le=20)
+    max_attempts: int = Field(default=2, gt=0, le=10)
+    lease_seconds: float = Field(default=60.0, gt=0.0, le=3600.0)
+    max_items_per_job: int = Field(default=200, gt=0, le=1000)

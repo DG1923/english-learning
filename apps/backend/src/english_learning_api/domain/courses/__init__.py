@@ -1,29 +1,50 @@
-"""Private Courses ingestion domain: value objects, errors and the store port."""
+"""Private Courses ingestion domain: value objects, errors and narrow ports."""
 from __future__ import annotations
 
 from .models import (
     AdmissionBusyError,
     CourseOwner,
     CoursesError,
+    ExtractionError,
+    IngestionClaim,
     IngestionJob,
     IngestionStoreError,
     InvalidCourseInputError,
     MAX_TITLE_CHARS,
+    RETRYABLE_STATES,
+    STALE_LEASE_REASON,
+    STAGING_MISSING_REASON,
+    StagingMissingError,
+    StaleLeaseError,
+    TERMINAL_STATES,
+    RecoveryResult,
+    WorkerOutcome,
     valid_client_request_id,
     valid_job_id,
     valid_title,
 )
-from .ports import IngestionStore
+from .ports import DocumentParser, IngestionStore
 
 __all__ = [
     'AdmissionBusyError',
     'CourseOwner',
     'CoursesError',
+    'DocumentParser',
+    'ExtractionError',
+    'IngestionClaim',
     'IngestionJob',
     'IngestionStore',
     'IngestionStoreError',
     'InvalidCourseInputError',
     'MAX_TITLE_CHARS',
+    'RETRYABLE_STATES',
+    'RecoveryResult',
+    'STAGING_MISSING_REASON',
+    'STALE_LEASE_REASON',
+    'StagingMissingError',
+    'StaleLeaseError',
+    'TERMINAL_STATES',
+    'WorkerOutcome',
     'valid_client_request_id',
     'valid_job_id',
     'valid_title',

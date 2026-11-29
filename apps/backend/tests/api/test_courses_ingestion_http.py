@@ -17,6 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from english_learning_api.api.app import create_app
+from english_learning_api.domain.courses import CourseOwner
 from english_learning_api.infra.db import reset_db_engine_for_tests
 
 from tests.fixtures.local_issuer import (
@@ -259,3 +260,25 @@ def test_staging_bound_is_admission_busy(harness) -> None:
 
     assert len(_staged(staging_dir, owner_id)) == 2
     assert len(_job_rows(db_path)) == 2
+
+
+def test_worker_completion_is_reflected_in_owner_scoped_job_read(harness) -> None:
+    """The staged upload advances only when the worker runs; output stays private."""
+    app, issuer, _, staging_dir = harness
+    client = _client(app)
+    _login(client, issuer, 'a')
+    owner = CourseOwner(owner_id=client.get('/api/v1/auth/me').json()['owner_id'])
+    job_id = _upload(client, request_id='req-worker').json()['job_id']
+
+    store = app.state.courses_ingestion_store
+    worker = app.state.courses_ingestion_worker
+    assert store.get(owner, job_id).state == 'queued'  # type: ignore[union-attr]
+    first = worker.run_once()
+    assert first.outcome == 'completed' and first.job_id == job_id
+    assert worker.run_once().outcome == 'idle'
+
+    job = client.get(f'{PATH}/{job_id}').json()
+    assert job['state'] == 'completed' and job['item_count'] == 2
+    assert store.items(owner, job_id) == ('Shadow one.', 'Shadow two.')
+    assert store.retry(owner, job_id) is None  # completed jobs are immutable
+    assert _staged(staging_dir, owner.owner_id) == []  # terminal cleanup

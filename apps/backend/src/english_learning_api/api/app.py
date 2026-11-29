@@ -48,7 +48,9 @@ def create_app() -> FastAPI:
     app.state.local_account_application = container.local_account_application
     app.state.review_application = container.review_application
     app.state.shadowing_library_application = container.shadowing_library_application
+    app.state.courses_ingestion_store = container.courses_ingestion_store
     app.state.courses_ingestion_application = container.courses_ingestion_application
+    app.state.courses_ingestion_worker = container.courses_ingestion_worker
     app.state.audio_store = container.audio_store
     purge_expired_audio(app.state.audio_store.root_dir, app.state.audio_store.retention_days)
     # Issue #87: a single lease has an opaque per-tab owner capability instead
