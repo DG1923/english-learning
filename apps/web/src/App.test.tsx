@@ -72,11 +72,16 @@ describe("App shell route selection", () => {
     expect(flagOff).toContain('data-testid="vocab-unavailable"')
   })
 
-  it("gives Dashboard and Courses working honest empty/quick-start destinations", () => {
+  it("gives Dashboard three real cards and Courses an honest empty destination", () => {
     const dashboard = renderAt("/dashboard")
     expect(dashboard).toContain('data-testid="page-dashboard"')
+    expect(dashboard.match(/data-testid="dashboard-card-/g)).toHaveLength(3)
+    expect(dashboard).toContain('data-testid="vocab-unavailable"')
+    expect(dashboard).toContain('data-testid="shadowing-unavailable"')
+    expect(dashboard).toContain('data-testid="course-empty"')
     expect(dashboard).toContain('href="/voice"')
-    expect(dashboard).toContain('href="/shadowing"')
+    expect(dashboard).toContain('data-testid="dashboard-youtube-input"')
+    expect(dashboard).toContain('data-testid="dashboard-practice-youtube"')
 
     const courses = renderAt("/courses")
     expect(courses).toContain('data-testid="page-courses"')

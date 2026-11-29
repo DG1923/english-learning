@@ -7,38 +7,8 @@ import { VoicePage } from "@/features/voice/VoicePage"
 import { IdentityControl } from "@/features/identity/IdentityControl"
 import { consumeReturnTarget } from "@/features/identity/returnTarget"
 import { useIdentity } from "@/features/identity/useIdentity"
+import { DashboardPage } from "@/features/dashboard/DashboardPage"
 import { isShadowingLibraryEnabled, isVocabularyEnabled } from "@/lib/features"
-
-/** Real navigation to an already-merged flow; never a placeholder action. */
-function QuickStartLink({ href, children }: { href: string; children: string }) {
-  return (
-    <a
-      href={href}
-      className="inline-flex min-h-11 items-center rounded-md border border-rule bg-card px-4 text-sm font-medium text-ink hover:bg-active-tint hover:text-active"
-    >
-      {children}
-    </a>
-  )
-}
-
-function DashboardPage() {
-  return (
-    <main
-      data-testid="page-dashboard"
-      className="mx-auto w-full max-w-[1200px] px-3 py-10 sm:px-6"
-    >
-      <h1 className="font-reading text-3xl text-ink">Dashboard</h1>
-      <p className="mt-3 max-w-[70ch] font-reading text-[17px] leading-relaxed text-ink-secondary">
-        Nothing to summarize yet. Voice sessions, shadowing sentences and
-        vocabulary reviews will appear here once there is data to read.
-      </p>
-      <div className="mt-6 flex flex-wrap gap-3">
-        <QuickStartLink href="/voice">Start voice session</QuickStartLink>
-        <QuickStartLink href="/shadowing">Practice a YouTube video</QuickStartLink>
-      </div>
-    </main>
-  )
-}
 
 function CoursesPage() {
   return (
@@ -104,7 +74,14 @@ export default function App() {
   )
   let page = shadowingPage
   if (path.startsWith("/dashboard")) {
-    page = <DashboardPage />
+    page = (
+      <DashboardPage
+        identityEnabled={identity.config?.enabled ?? false}
+        session={identity.session}
+        vocabularyEnabled={vocabularyEnabled}
+        libraryEnabled={libraryEnabled}
+      />
+    )
   } else if (path.startsWith("/courses")) {
     page = <CoursesPage />
   } else if (path.startsWith("/vocabulary")) {
