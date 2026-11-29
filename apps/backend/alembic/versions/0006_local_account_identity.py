@@ -7,6 +7,10 @@ Create Date: 2026-11-29
 Strictly additive: three new tables, no existing column, constraint, index or
 row is altered. Guest transfer is a one-time slot marker only; this revision
 does not move any guest progress. Downgrade drops exactly these three tables.
+
+`if_not_exists`/`if_exists` are deliberate: this service also calls
+``Base.metadata.create_all()`` at startup, so the tables may already exist
+before Alembic reaches this revision (both paths must coexist safely).
 """
 from typing import Sequence, Union
 
@@ -24,6 +28,7 @@ def upgrade() -> None:
         "user_profiles",
         sa.Column("owner_id", sa.String(length=64), primary_key=True),
         sa.Column("created_at", sa.Integer(), nullable=False),
+        if_not_exists=True,
     )
     op.create_table(
         "local_auth_identities",
@@ -39,6 +44,7 @@ def upgrade() -> None:
         ),
         sa.UniqueConstraint("username_norm", name="uq_local_identity_username_norm"),
         sa.PrimaryKeyConstraint("owner_id", name="pk_local_identity_owner"),
+        if_not_exists=True,
     )
     op.create_table(
         "guest_transfers",
@@ -46,14 +52,21 @@ def upgrade() -> None:
         sa.Column("dest_owner_id", sa.String(length=64), nullable=True),
         sa.Column("created_at", sa.Integer(), nullable=False),
         sa.Column("consumed_at", sa.Integer(), nullable=True),
+        if_not_exists=True,
     )
     op.create_index(
-        "ix_guest_transfers_dest", "guest_transfers", ["dest_owner_id"], unique=False
+        "ix_guest_transfers_dest",
+        "guest_transfers",
+        ["dest_owner_id"],
+        unique=False,
+        if_not_exists=True,
     )
 
 
 def downgrade() -> None:
-    op.drop_index("ix_guest_transfers_dest", table_name="guest_transfers")
-    op.drop_table("guest_transfers")
-    op.drop_table("local_auth_identities")
-    op.drop_table("user_profiles")
+    op.drop_index(
+        "ix_guest_transfers_dest", table_name="guest_transfers", if_exists=True
+    )
+    op.drop_table("guest_transfers", if_exists=True)
+    op.drop_table("local_auth_identities", if_exists=True)
+    op.drop_table("user_profiles", if_exists=True)
