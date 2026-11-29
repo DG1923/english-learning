@@ -37,7 +37,8 @@ def test_0006_is_additive_and_reversible(tmp_path, monkeypatch) -> None:
     before = set(inspect(engine).get_table_names())
     assert _NEW_TABLES.isdisjoint(before)
 
-    command.upgrade(_config(), "head")
+    # Pin to this revision: 0007_courses_ingestion is now a later head.
+    command.upgrade(_config(), "0006_local_account_identity")
     inspector = inspect(create_engine(url))
     assert set(inspector.get_table_names()) - before == _NEW_TABLES
     assert {c["name"] for c in inspector.get_columns("user_profiles")} == {

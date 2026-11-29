@@ -21,6 +21,8 @@ dependencies = [
   "fsrs>=6.3.2",
   "livekit-agents[openai,silero]>=1.8,<2",
   "argon2-cffi>=25.1.0",
+  "pypdf==7.2.0",
+  "python-pptx==1.0.2",
 ]
 
 [tool.uv.sources]

@@ -4,6 +4,7 @@ from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings
 from pydantic_settings import SettingsConfigDict
 
+from english_learning_api.shared.settings.courses import CoursesSetting
 from english_learning_api.shared.settings.identity import IdentitySetting
 from english_learning_api.shared.settings.review import ReviewSetting
 from english_learning_api.shared.settings.vocabulary_catalog import (
@@ -116,6 +117,7 @@ class Settings(BaseSettings):
     )
     identity: IdentitySetting = Field(default_factory=IdentitySetting)
     review: ReviewSetting = Field(default_factory=ReviewSetting)
+    courses: CoursesSetting = Field(default_factory=CoursesSetting)
     database_url: str = Field(
         default="sqlite:///./english_learning.db",
         validation_alias=AliasChoices("database_url", "url", "DATABASE_URL"),
