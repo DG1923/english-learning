@@ -8,6 +8,9 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from english_learning_api.application.identity_application import IdentityApplication
 from english_learning_api.application.review_application import ApplicationReview
+from english_learning_api.application.shadowing_library_application import (
+    ApplicationShadowingLibrary,
+)
 from english_learning_api.application.translate_application import ApplicationTranslate
 from english_learning_api.application.vocabulary_catalog_application import (
     ApplicationVocabularyCatalog,
@@ -24,6 +27,9 @@ from english_learning_api.infra.db.crud.vocabulary_catalog import (
     SqliteVocabularyCatalogRepository,
 )
 from english_learning_api.infra.db.review_store import SqliteReviewStore
+from english_learning_api.infra.db.shadowing_library_store import (
+    SqliteShadowingLibraryStore,
+)
 from english_learning_api.infra.ipa.ipa_g2p import g2p as _g2p
 from english_learning_api.infra.identity.oidc_client import AuthlibOidcClient
 from english_learning_api.infra.identity.session_store import SqlAlchemyIdentityStore
@@ -98,6 +104,7 @@ class AppContainer:
     xray_application: ApplicationXray = field(init=False)
     identity_application: IdentityApplication = field(init=False)
     review_application: ApplicationReview = field(init=False)
+    shadowing_library_application: ApplicationShadowingLibrary = field(init=False)
     audio_store: AudioStore = field(init=False)
 
     def __post_init__(self) -> None:
@@ -157,6 +164,9 @@ class AppContainer:
             catalog_repository_factory=SqliteVocabularyCatalogRepository,
             store=SqliteReviewStore(factory),
             clock=SystemUtcClock(),
+        )
+        self.shadowing_library_application = ApplicationShadowingLibrary(
+            store=SqliteShadowingLibraryStore(factory)
         )
         self.audio_store = AudioStore(root_dir="./audio_store", retention_days=7)
 

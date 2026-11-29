@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react"
 import { AppNav } from "@/components/app-nav"
+import { ShadowingLibraryPage } from "@/features/shadowing-library/ShadowingLibraryPage"
 import { ShadowingPage } from "@/features/shadowing/ShadowingPage"
 import { VocabularyPage } from "@/features/vocabulary/VocabularyPage"
 import { VoicePage } from "@/features/voice/VoicePage"
 import { IdentityControl } from "@/features/identity/IdentityControl"
 import { consumeReturnTarget } from "@/features/identity/returnTarget"
 import { useIdentity } from "@/features/identity/useIdentity"
-import { isVocabularyEnabled } from "@/lib/features"
+import { isShadowingLibraryEnabled, isVocabularyEnabled } from "@/lib/features"
 
 /** Real navigation to an already-merged flow; never a placeholder action. */
 function QuickStartLink({ href, children }: { href: string; children: string }) {
@@ -81,6 +82,7 @@ export default function App() {
   }, [])
 
   const vocabularyEnabled = isVocabularyEnabled()
+  const libraryEnabled = isShadowingLibraryEnabled()
   const identity = useIdentity()
 
   // One-time return marker: a user who signs in from an allowlisted local page
@@ -94,7 +96,13 @@ export default function App() {
     window.location.replace(target)
   }, [identity.session?.authenticated, identity.config?.post_login_path])
 
-  let page = <ShadowingPage />
+  const shadowingPage = (
+    <ShadowingPage
+      identityEnabled={identity.config?.enabled ?? false}
+      session={identity.session}
+    />
+  )
+  let page = shadowingPage
   if (path.startsWith("/dashboard")) {
     page = <DashboardPage />
   } else if (path.startsWith("/courses")) {
@@ -107,6 +115,13 @@ export default function App() {
       />
     ) : (
       <VocabularyUnavailablePage />
+    )
+  } else if (path.startsWith("/shadowing/library") && libraryEnabled) {
+    page = (
+      <ShadowingLibraryPage
+        identityEnabled={identity.config?.enabled ?? false}
+        session={identity.session}
+      />
     )
   } else if (path.startsWith("/voice")) {
     page = <VoicePage />

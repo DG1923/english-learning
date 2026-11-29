@@ -7,6 +7,10 @@ import { renderToStaticMarkup } from "react-dom/server"
 vi.mock("@/features/shadowing/ShadowingPage", () => ({
   ShadowingPage: () => createElement("div", { "data-testid": "page-shadowing" }),
 }))
+vi.mock("@/features/shadowing-library/ShadowingLibraryPage", () => ({
+  ShadowingLibraryPage: () =>
+    createElement("div", { "data-testid": "page-shadowing-library" }),
+}))
 vi.mock("@/features/voice/VoicePage", () => ({
   VoicePage: () => createElement("div", { "data-testid": "page-voice" }),
 }))
@@ -22,13 +26,18 @@ vi.mock("@/features/identity/IdentityControl", () => ({
 
 import App from "./App"
 
-function renderAt(path: string, vocabularyEnabled = false): string {
+function renderAt(
+  path: string,
+  vocabularyEnabled = false,
+  libraryEnabled = false,
+): string {
   vi.stubGlobal("window", {
-    location: { pathname: path },
+    location: { pathname: path, search: "" },
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   })
   vi.stubEnv("VITE_ENABLE_VOCABULARY", vocabularyEnabled ? "true" : "")
+  vi.stubEnv("VITE_ENABLE_SHADOWING_LIBRARY", libraryEnabled ? "true" : "")
   return renderToStaticMarkup(createElement(App))
 }
 
@@ -79,6 +88,23 @@ describe("App shell route selection", () => {
       expect(html).not.toContain("01:21")
       expect(html).not.toContain("Chapter 2")
       expect(html).toContain('data-testid="app-nav"')
+    }
+  })
+
+  it("routes /shadowing/library behind the additive flag without breaking Studio paths", () => {
+    const enabled = renderAt("/shadowing/library", false, true)
+    expect(enabled).toContain('data-testid="page-shadowing-library"')
+    expect(enabled).not.toContain('data-testid="page-shadowing"')
+    expect(enabled).toContain('aria-current="page"')
+
+    const fallback = renderAt("/shadowing/library", false, false)
+    expect(fallback).toContain('data-testid="page-shadowing"')
+    expect(fallback).not.toContain('data-testid="page-shadowing-library"')
+
+    for (const path of ["/", "/shadowing"]) {
+      const html = renderAt(path, false, true)
+      expect(html, path).toContain('data-testid="page-shadowing"')
+      expect(html, path).not.toContain('data-testid="page-shadowing-library"')
     }
   })
 

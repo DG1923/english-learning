@@ -7,7 +7,12 @@ import {
   type FormEvent,
 } from "react"
 import { Button } from "@/components/ui/button"
+import type { IdentitySession } from "@/features/identity/types"
+import { recordLineProgress, saveSavedVideo } from "@/features/shadowing-library/api"
+import { createStudioPersistence } from "@/features/shadowing-library/studioProgress"
+import { isShadowingLibraryEnabled } from "@/lib/features"
 import { parseYouTubeId } from "@/lib/youtube"
+import { parseShadowingDeepLink } from "./shadowingDeepLink"
 import {
   fetchTranscript,
   TranscriptApiError,
@@ -29,9 +34,30 @@ import { TranscriptPane } from "./TranscriptPane"
 import { VideoPane, type YouTubePlayerApi } from "./VideoPane"
 import type { Sentence } from "./types"
 
-export function ShadowingPage() {
+export interface ShadowingPageProps {
+  identityEnabled: boolean
+  session: IdentitySession | null
+}
+
+export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) {
+  // A deep link from the Library is read once. Without query parameters both
+  // `/` and `/shadowing` keep their original idle behavior.
+  const initialLink = useMemo(
+    () =>
+      parseShadowingDeepLink(
+        typeof window !== "undefined" ? window.location.search : undefined,
+      ),
+    [],
+  )
+  const initialVideoId = initialLink.videoId
+  const resumeLineId = initialLink.lineId
+  const authenticated = identityEnabled && session?.authenticated === true
+  const libraryEnabled = isShadowingLibraryEnabled()
+
   const [urlInput, setUrlInput] = useState("")
-  const [submittedUrl, setSubmittedUrl] = useState("")
+  const [submittedUrl, setSubmittedUrl] = useState(
+    initialVideoId ? `https://www.youtube.com/watch?v=${initialVideoId}` : "",
+  )
   const [sentences, setSentences] = useState<Sentence[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
   const [transcriptStatus, setTranscriptStatus] = useState<
@@ -49,6 +75,7 @@ export function ShadowingPage() {
   const [translateErrors, setTranslateErrors] = useState<
     Record<string, string>
   >({})
+  const [librarySaveError, setLibrarySaveError] = useState<string | null>(null)
 
   const [isPlaying, setIsPlaying] = useState(false)
   const [isLooping, setIsLooping] = useState(false)
@@ -67,6 +94,7 @@ export function ShadowingPage() {
   const playbackRateRef = useRef<number>(playbackRate)
   const pendingSeekRef = useRef<PendingSeek | null>(null)
   const lastTimeMsRef = useRef<number | null>(null)
+  const resumeAppliedRef = useRef(false)
 
   const videoId = useMemo(
     () => parseYouTubeId(submittedUrl),
@@ -76,6 +104,19 @@ export function ShadowingPage() {
     submittedUrl.trim().length > 0 && videoId === null
       ? "Could not parse a YouTube video id from that URL."
       : null
+
+  // One save-then-progress queue per video load. A reload or an explicit Load
+  // creates a fresh session token, so old in-flight clicks cannot masquerade
+  // as the new page's intent.
+  const persistence = useMemo(
+    () =>
+      createStudioPersistence({
+        save: (id, signal) => saveSavedVideo(id, signal),
+        record: (id, line, order, signal) =>
+          recordLineProgress(id, line, order, signal),
+      }),
+    [videoId, reloadKey],
+  )
 
   useEffect(() => {
     sentencesRef.current = sentences
@@ -108,7 +149,10 @@ export function ShadowingPage() {
           return
         }
         setSentences(payload.sentences)
-        setActiveId(payload.sentences[0]?.id ?? null)
+        const resumeSentence = resumeLineId
+          ? payload.sentences.find((item) => item.id === resumeLineId)
+          : undefined
+        setActiveId(resumeSentence?.id ?? payload.sentences[0]?.id ?? null)
         setInGap(false)
         setTranscriptStatus("ready")
         setTranscriptError(null)
@@ -136,7 +180,35 @@ export function ShadowingPage() {
     return () => {
       cancelled = true
     }
-  }, [videoId, reloadKey])
+  }, [videoId, reloadKey, resumeLineId])
+
+  // Resume seeks the player to the saved line but never autoplays audio.
+  useEffect(() => {
+    if (!player || !resumeLineId || resumeAppliedRef.current) return
+    const sentence = sentences.find((item) => item.id === resumeLineId)
+    if (!sentence) return
+    resumeAppliedRef.current = true
+    player.seekTo(sentence.startMs / 1000, true)
+  }, [player, sentences, resumeLineId])
+
+  // A signed-in learner's Studio activity is what the Library lists, but only
+  // when the additive flag is on. URLs are normalized above; no audio,
+  // transcript text or caller owner is sent. The save is shared with the click
+  // path, so the earliest valid click waits for setup instead of hitting a 404.
+  useEffect(() => {
+    if (!libraryEnabled || !authenticated || !videoId) return
+    let active = true
+    persistence.ensureSetup(videoId).catch((error: unknown) => {
+      if (active) {
+        setLibrarySaveError(
+          error instanceof Error ? error.message : "Could not save video",
+        )
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [authenticated, libraryEnabled, videoId, persistence])
 
   const sentenceIndexMap = useMemo(() => {
     const map = new Map<string, number>()
@@ -364,6 +436,7 @@ export function ShadowingPage() {
     const shouldRecreatePlayer = !isSameVideo || playerError !== null
 
     resetPlaybackTracking()
+    setLibrarySaveError(null)
     if (shouldRecreatePlayer) {
       setPlayer(null)
       playerRef.current = null
@@ -400,8 +473,13 @@ export function ShadowingPage() {
         return
       }
       seekAndPlaySentence(sentence, { keepLoop: false, play: true })
+      if (libraryEnabled && authenticated && videoIdRef.current) {
+        // The queue captures this click's relative order now and flushes it
+        // after the one-time save; playback never waits on persistence.
+        void persistence.recordProgress(videoIdRef.current, id)
+      }
     },
-    [seekAndPlaySentence],
+    [authenticated, libraryEnabled, persistence, seekAndPlaySentence],
   )
 
   const handlePrevious = useCallback(() => {
@@ -568,6 +646,15 @@ export function ShadowingPage() {
           Paste a YouTube URL. Timed EN (+ VI if available) loads from the
           backend via yt-dlp.
         </p>
+        {libraryEnabled ? (
+          <a
+            data-testid="shadowing-library-link"
+            href="/shadowing/library"
+            className="inline-flex min-h-11 items-center rounded-lg text-sm text-active underline decoration-rule underline-offset-4 hover:bg-active-tint"
+          >
+            Saved videos
+          </a>
+        ) : null}
       </header>
 
       <form
@@ -594,6 +681,15 @@ export function ShadowingPage() {
       {urlError ? (
         <p className="text-sm text-destructive" role="alert">
           {urlError}
+        </p>
+      ) : null}
+      {librarySaveError ? (
+        <p
+          data-testid="library-save-error"
+          className="text-sm text-destructive"
+          role="alert"
+        >
+          Progress saving is unavailable: {librarySaveError}
         </p>
       ) : null}
 

@@ -13,6 +13,7 @@ from english_learning_api.api.routers.v1 import (
     health_router,
     livekit_router,
     review_router,
+    shadowing_library_router,
     transcripts_router,
     translate_router,
     vocabulary_catalog_router,
@@ -43,6 +44,7 @@ def create_app() -> FastAPI:
     app.state.application_xray = container.xray_application
     app.state.identity_application = container.identity_application
     app.state.review_application = container.review_application
+    app.state.shadowing_library_application = container.shadowing_library_application
     app.state.audio_store = container.audio_store
     purge_expired_audio(app.state.audio_store.root_dir, app.state.audio_store.retention_days)
     app.state.active_session_id = None
@@ -65,6 +67,9 @@ def create_app() -> FastAPI:
         app.include_router(vocabulary_catalog_router.router)
     if settings.review.enabled:
         app.include_router(review_router.router)
+    # Auth-guarded at the route level; identity-off deployments get 401 and the
+    # public Shadowing/catalog behavior is unchanged.
+    app.include_router(shadowing_library_router.router)
     app.include_router(voice_router.router)
     app.include_router(xray_router.router)
     return app
