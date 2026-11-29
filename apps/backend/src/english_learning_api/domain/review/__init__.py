@@ -6,6 +6,7 @@ and injects a durable ``ReviewStore`` plus an authoritative ``UtcClock``.
 """
 from __future__ import annotations
 
+from english_learning_api.domain.review.clock import SystemUtcClock
 from english_learning_api.domain.review.models import (
     CALLER_OWNER_FIELDS,
     MAX_PROGRESS_LOOKUP_LIMIT,
@@ -51,6 +52,7 @@ __all__ = [
     "ReviewStore",
     "ReviewStoreError",
     "ReviewSubmissionInput",
+    "SystemUtcClock",
     "UtcClock",
     "VerifiedOwner",
     "canonical_uuid4",

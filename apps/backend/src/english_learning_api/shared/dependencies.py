@@ -7,6 +7,7 @@ from typing import Any, Callable
 from sqlalchemy.orm import Session, sessionmaker
 
 from english_learning_api.application.identity_application import IdentityApplication
+from english_learning_api.application.review_application import ApplicationReview
 from english_learning_api.application.translate_application import ApplicationTranslate
 from english_learning_api.application.vocabulary_catalog_application import (
     ApplicationVocabularyCatalog,
@@ -14,6 +15,7 @@ from english_learning_api.application.vocabulary_catalog_application import (
 from english_learning_api.application.voice_application import ApplicationVoice
 from english_learning_api.application.xray_application import ApplicationXray
 from english_learning_api.application.ytdlp_application import ApplicationYtdlp
+from english_learning_api.domain.review import SystemUtcClock
 from english_learning_api.domain.voice import ContextWindow
 from english_learning_api.infra.audio.audio_store import AudioStore
 from english_learning_api.infra.catalog_audio import TtsCatalogAudioProvider
@@ -21,6 +23,7 @@ from english_learning_api.infra.db.catalog_seed import ensure_catalog_seeded
 from english_learning_api.infra.db.crud.vocabulary_catalog import (
     SqliteVocabularyCatalogRepository,
 )
+from english_learning_api.infra.db.review_store import SqliteReviewStore
 from english_learning_api.infra.ipa.ipa_g2p import g2p as _g2p
 from english_learning_api.infra.identity.oidc_client import AuthlibOidcClient
 from english_learning_api.infra.identity.session_store import SqlAlchemyIdentityStore
@@ -94,6 +97,7 @@ class AppContainer:
     voice_application: ApplicationVoice = field(init=False)
     xray_application: ApplicationXray = field(init=False)
     identity_application: IdentityApplication = field(init=False)
+    review_application: ApplicationReview = field(init=False)
     audio_store: AudioStore = field(init=False)
 
     def __post_init__(self) -> None:
@@ -147,6 +151,12 @@ class AppContainer:
             settings=identity_settings,
             store=identity_store,
             oidc_client=oidc_client,
+        )
+        self.review_application = ApplicationReview(
+            session_factory=factory,
+            catalog_repository_factory=SqliteVocabularyCatalogRepository,
+            store=SqliteReviewStore(factory),
+            clock=SystemUtcClock(),
         )
         self.audio_store = AudioStore(root_dir="./audio_store", retention_days=7)
 
