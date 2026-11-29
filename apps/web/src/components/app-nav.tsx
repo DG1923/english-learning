@@ -3,7 +3,7 @@ import type { ReactNode } from "react"
 export const NAV_ITEMS = [
   { key: "dashboard", href: "/dashboard", label: "Dashboard" },
   { key: "voice", href: "/voice", label: "Voice" },
-  { key: "shadowing", href: "/", label: "Shadowing" },
+  { key: "shadowing", href: "/shadowing", label: "Shadowing" },
   { key: "vocabulary", href: "/vocabulary", label: "Vocabulary" },
   { key: "courses", href: "/courses", label: "Courses" },
 ] as const
@@ -12,9 +12,9 @@ export type NavKey = (typeof NAV_ITEMS)[number]["key"]
 
 /** Maps legacy and nested paths onto their single shell destination. */
 export function currentSection(path: string): NavKey {
-  if (path.startsWith("/dashboard")) return "dashboard"
+  if (path === "/" || path.startsWith("/dashboard")) return "dashboard"
   if (path.startsWith("/voice")) return "voice"
-  if (path.startsWith("/shadowing") || path === "/") return "shadowing"
+  if (path.startsWith("/shadowing")) return "shadowing"
   if (path.startsWith("/vocabulary")) return "vocabulary"
   if (path.startsWith("/courses")) return "courses"
   return "shadowing"

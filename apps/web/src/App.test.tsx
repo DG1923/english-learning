@@ -30,9 +30,10 @@ function renderAt(
   path: string,
   vocabularyEnabled = false,
   libraryEnabled = false,
+  search = "",
 ): string {
   vi.stubGlobal("window", {
-    location: { pathname: path, search: "" },
+    location: { pathname: path, search },
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   })
@@ -47,12 +48,13 @@ afterEach(() => {
 })
 
 describe("App shell route selection", () => {
-  it("renders Shadowing for both the legacy / and canonical /shadowing paths", () => {
-    for (const path of ["/", "/shadowing"]) {
-      const html = renderAt(path)
-      expect(html, path).toContain('data-testid="page-shadowing"')
+  it("uses the Dashboard at home and preserves canonical and legacy Studio URLs", () => {
+    expect(renderAt("/")).toContain('data-testid="page-dashboard"')
+    expect(renderAt("/", false, false, "?video=invalid")).toContain('data-testid="page-dashboard"')
+    for (const html of [renderAt("/shadowing"), renderAt("/", false, false, "?video=6C-xmYnZ_Rc&line=2")]) {
+      expect(html).toContain('data-testid="page-shadowing"')
       expect(html.match(/data-testid="app-nav"/g)).toHaveLength(1)
-      expect(html).toContain('data-testid="nav-shadowing"')
+      expect(html).toContain('data-testid="nav-shadowing" href="/shadowing" aria-current="page"')
       expect(html.match(/aria-current="page"/g)).toHaveLength(1)
     }
   })
@@ -106,11 +108,9 @@ describe("App shell route selection", () => {
     expect(fallback).toContain('data-testid="page-shadowing"')
     expect(fallback).not.toContain('data-testid="page-shadowing-library"')
 
-    for (const path of ["/", "/shadowing"]) {
-      const html = renderAt(path, false, true)
-      expect(html, path).toContain('data-testid="page-shadowing"')
-      expect(html, path).not.toContain('data-testid="page-shadowing-library"')
-    }
+    const studio = renderAt("/shadowing", false, true)
+    expect(studio).toContain('data-testid="page-shadowing"')
+    expect(studio).not.toContain('data-testid="page-shadowing-library"')
   })
 
   it("keeps the one-time identity return-target effect in the shell", () => {

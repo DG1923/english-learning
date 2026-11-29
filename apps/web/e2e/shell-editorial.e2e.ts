@@ -148,7 +148,7 @@ test.describe("Modern Editorial shell regression", () => {
     await expect(links).toHaveCount(5)
     expect(
       await links.evaluateAll((els) => els.map((el) => el.getAttribute("href"))),
-    ).toEqual(["/dashboard", "/voice", "/", "/vocabulary", "/courses"])
+    ).toEqual(["/dashboard", "/voice", "/shadowing", "/vocabulary", "/courses"])
     expect(await links.allTextContents()).toEqual([
       "Dashboard",
       "Voice",
@@ -156,7 +156,8 @@ test.describe("Modern Editorial shell regression", () => {
       "Vocabulary",
       "Courses",
     ])
-    await expect(page.getByTestId("nav-shadowing")).toHaveAttribute(
+    await expect(page.getByTestId("page-dashboard")).toBeVisible()
+    await expect(page.getByTestId("nav-dashboard")).toHaveAttribute(
       "aria-current",
       "page",
     )
@@ -208,7 +209,7 @@ test.describe("Modern Editorial shell regression", () => {
   }) => {
     await installMockYouTubePlayer(page)
     await mockTranscriptRoutes(page)
-    await page.goto("/")
+    await page.goto("/shadowing")
 
     await page.getByLabel("YouTube URL").fill(VIDEO_A)
     await page.getByRole("button", { name: "Load video" }).click()

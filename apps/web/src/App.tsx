@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { AppNav } from "@/components/app-nav"
 import { ShadowingLibraryPage } from "@/features/shadowing-library/ShadowingLibraryPage"
 import { ShadowingPage } from "@/features/shadowing/ShadowingPage"
+import { parseShadowingDeepLink } from "@/features/shadowing/shadowingDeepLink"
 import { VocabularyPage } from "@/features/vocabulary/VocabularyPage"
 import { VoicePage } from "@/features/voice/VoicePage"
 import { IdentityControl } from "@/features/identity/IdentityControl"
@@ -40,13 +41,19 @@ function VocabularyUnavailablePage() {
   )
 }
 
+function currentPath() {
+  if (typeof window === "undefined") return "/"
+  const { pathname, search } = window.location
+  // Older Studio bookmarks used the root URL with a video query.
+  if (pathname === "/" && parseShadowingDeepLink(search).videoId) return "/shadowing"
+  return pathname
+}
+
 export default function App() {
-  const [path, setPath] = useState(
-    typeof window !== "undefined" ? window.location.pathname : "/",
-  )
+  const [path, setPath] = useState(currentPath)
 
   useEffect(() => {
-    const onPop = () => setPath(window.location.pathname)
+    const onPop = () => setPath(currentPath())
     window.addEventListener("popstate", onPop)
     return () => window.removeEventListener("popstate", onPop)
   }, [])
@@ -73,7 +80,7 @@ export default function App() {
     />
   )
   let page = shadowingPage
-  if (path.startsWith("/dashboard")) {
+  if (path === "/" || path.startsWith("/dashboard")) {
     page = (
       <DashboardPage
         identityEnabled={identity.config?.enabled ?? false}

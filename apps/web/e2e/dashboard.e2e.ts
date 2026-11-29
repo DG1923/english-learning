@@ -104,7 +104,7 @@ async function assertShellAt390(page: Page) {
   const links = page.getByTestId("app-nav").locator("nav a")
   expect(
     await links.evaluateAll((els) => els.map((el) => el.getAttribute("href"))),
-  ).toEqual(["/dashboard", "/voice", "/", "/vocabulary", "/courses"])
+  ).toEqual(["/dashboard", "/voice", "/shadowing", "/vocabulary", "/courses"])
   await expect(page.getByTestId("nav-dashboard")).toHaveAttribute("aria-current", "page")
   expect(await page.locator('[aria-current="page"]').count()).toBe(1)
   expect(await page.locator("footer").count()).toBe(0)
