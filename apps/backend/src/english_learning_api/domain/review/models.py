@@ -35,6 +35,32 @@ MAX_PROGRESS_LOOKUP_LIMIT = 50
 CALLER_OWNER_FIELDS: tuple[str, ...] = ("user_id", "owner", "subject", "account_id")
 
 
+def canonical_uuid4(value: str) -> str:
+    """Return the canonical lowercase hyphenated form of a UUID v4 string.
+
+    Uppercase, compact (hyphenless), braced and ``urn:uuid:`` spellings of the
+    same UUID all map to one key. The domain validator and the durable adapter
+    share this function so two spellings cannot create duplicate receipts for
+    one logical idempotency key.
+
+    Args:
+        value: Client-supplied UUID v4 spelling.
+
+    Returns:
+        Canonical ``str(uuid.UUID(value))`` form.
+
+    Raises:
+        ValueError: The value is not a UUID, or is not version 4.
+    """
+    try:
+        parsed = uuid.UUID(value)
+    except (ValueError, AttributeError, TypeError) as exc:
+        raise ValueError("idempotency_key must be a UUID v4 string") from exc
+    if parsed.version != 4:
+        raise ValueError("idempotency_key must be a UUID v4 string")
+    return str(parsed)
+
+
 class VerifiedOwner(BaseModel):
     """Server-verified owner identity; never derived from request text.
 
@@ -68,7 +94,7 @@ class ReviewSubmissionInput(BaseModel):
     Attributes:
         word_id: Opaque stable catalog word ID.
         rating: One of the two documented ratings, ``again`` or ``got_it``.
-        idempotency_key: Client-generated UUID v4 idempotency key.
+        idempotency_key: Client-generated UUID v4 key, canonicalized on validation.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -87,13 +113,8 @@ class ReviewSubmissionInput(BaseModel):
     @field_validator("idempotency_key")
     @classmethod
     def _require_uuid_v4(cls, value: str) -> str:
-        try:
-            parsed = uuid.UUID(value)
-        except (ValueError, AttributeError, TypeError) as exc:
-            raise ValueError("idempotency_key must be a UUID v4 string") from exc
-        if parsed.version != 4:
-            raise ValueError("idempotency_key must be a UUID v4 string")
-        return value
+        """Store the canonical key, not the caller's raw spelling."""
+        return canonical_uuid4(value)
 
 
 class ReviewReceipt(BaseModel):

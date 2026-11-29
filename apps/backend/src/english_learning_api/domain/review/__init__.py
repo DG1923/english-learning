@@ -18,6 +18,7 @@ from english_learning_api.domain.review.models import (
     ReviewReceipt,
     ReviewSubmissionInput,
     VerifiedOwner,
+    canonical_uuid4,
 )
 from english_learning_api.domain.review.ports import (
     IdempotencyConflictError,
@@ -52,4 +53,5 @@ __all__ = [
     "ReviewSubmissionInput",
     "UtcClock",
     "VerifiedOwner",
+    "canonical_uuid4",
 ]

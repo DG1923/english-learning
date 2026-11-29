@@ -1,9 +1,9 @@
 """Narrow ports for S04 #35 review progress.
 
-The durable adapter is deliberately NOT implemented in this slice: adding it
-would require shared DB base-model/bootstrap and dependency-declaration edits
-that ticket #72 is writing concurrently. The requirements below are the exact
-points the future adapter must satisfy.
+The durable SQLAlchemy/SQLite adapter now exists in its own module
+(``infra/db/review_store.py``) and is deliberately NOT wired into shared
+settings, bootstrap, dependencies or routing while #72 writes those files.
+The requirements below are the contract that adapter implements.
 """
 from __future__ import annotations
 
@@ -81,19 +81,18 @@ class ReviewStore(Protocol):
     * ``get_current`` and ``list_current`` read the stored receipt; they MUST
       NOT recompute ``due_at`` from the clock. Reload stability is a requirement.
 
-    **Retention and deletion lifecycle for the future adapter:**
+    **Retention (chosen for this adapter):**
 
-    * Receipt/event history MUST be retained at least as long as review history
-      (indefinite retention is preferred). The 24-hour figure in S04 #61 is a
-      minimum floor, NOT an eviction deadline: an old exact replay must never
-      silently mutate committed state. Keep an append-only event history so
-      replay is a read of the original receipt.
-    * Hard deletion of a receipt is allowed ONLY as part of an owner-authorized
-      full account deletion, and even then a TOMBSTONE of
-      ``(owner_id, idempotency_key)`` must remain until owner IDs are proven
-      never reassigned (#72 decision). TTL-only eviction while reviews are
-      readable is forbidden; document the chosen retention/deletion policy to
-      the owner before implementing (S04 #61 open decision D1).
+    * Receipts are retained ALONGSIDE review history for the lifetime of the
+      account, with an append-only row per distinct key. There is NO TTL job,
+      no eviction clock and therefore no TTL race: an arbitrarily old exact
+      replay remains a read of the original receipt and cannot silently mutate
+      committed state. The 24-hour figure in S04 #61 is a floor, not a deadline.
+    * This adapter exposes no delete API and implements no account deletion.
+      If a future owner-authorized account-deletion flow is approved, it must
+      preserve idempotency safety (e.g. tombstones of
+      ``(owner_id, idempotency_key)`` until owner IDs are proven never
+      reassigned); that is out of scope here.
     * Adapter errors MUST be translated to ``ReviewStoreError`` before leaving
       ``infra``; no SQL, driver or SDK exception reaches the domain.
     """
@@ -140,7 +139,8 @@ class ReviewStore(Protocol):
             owner: Explicitly injected verified owner; part of the unique key.
             word_id: Opaque stable catalog word ID.
             rating: ``again`` or ``got_it``.
-            idempotency_key: Client-generated UUID v4 key.
+            idempotency_key: Client-generated UUID v4 key; the adapter
+                canonicalizes it before storage and lookup.
             reviewed_at: Server UTC review time from the injected clock.
             due_at: Server UTC next-due time already computed by the domain.
 
