@@ -1,0 +1,90 @@
+/// <reference types="node" />
+import { readFileSync } from "node:fs"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+
+vi.mock("@/features/shadowing/ShadowingPage", () => ({
+  ShadowingPage: () => createElement("div", { "data-testid": "page-shadowing" }),
+}))
+vi.mock("@/features/voice/VoicePage", () => ({
+  VoicePage: () => createElement("div", { "data-testid": "page-voice" }),
+}))
+vi.mock("@/features/vocabulary/VocabularyPage", () => ({
+  VocabularyPage: () => createElement("div", { "data-testid": "page-vocabulary" }),
+}))
+vi.mock("@/features/identity/useIdentity", () => ({
+  useIdentity: () => ({ config: null, session: null, signOut: vi.fn() }),
+}))
+vi.mock("@/features/identity/IdentityControl", () => ({
+  IdentityControl: () => createElement("div", { "data-testid": "identity-control" }),
+}))
+
+import App from "./App"
+
+function renderAt(path: string, vocabularyEnabled = false): string {
+  vi.stubGlobal("window", {
+    location: { pathname: path },
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })
+  vi.stubEnv("VITE_ENABLE_VOCABULARY", vocabularyEnabled ? "true" : "")
+  return renderToStaticMarkup(createElement(App))
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+})
+
+describe("App shell route selection", () => {
+  it("renders Shadowing for both the legacy / and canonical /shadowing paths", () => {
+    for (const path of ["/", "/shadowing"]) {
+      const html = renderAt(path)
+      expect(html, path).toContain('data-testid="page-shadowing"')
+      expect(html.match(/data-testid="app-nav"/g)).toHaveLength(1)
+      expect(html).toContain('data-testid="nav-shadowing"')
+      expect(html.match(/aria-current="page"/g)).toHaveLength(1)
+    }
+  })
+
+  it("renders Voice for /voice and /voice/recap without touching voice internals", () => {
+    for (const path of ["/voice", "/voice/recap"]) {
+      const html = renderAt(path)
+      expect(html, path).toContain('data-testid="page-voice"')
+      expect(html).not.toContain('data-testid="page-shadowing"')
+    }
+  })
+
+  it("renders Vocabulary only when its existing flag is on", () => {
+    expect(renderAt("/vocabulary", true)).toContain('data-testid="page-vocabulary"')
+    const flagOff = renderAt("/vocabulary", false)
+    expect(flagOff).not.toContain('data-testid="page-vocabulary"')
+    expect(flagOff).toContain('data-testid="vocab-unavailable"')
+  })
+
+  it("gives Dashboard and Courses working honest empty/quick-start destinations", () => {
+    const dashboard = renderAt("/dashboard")
+    expect(dashboard).toContain('data-testid="page-dashboard"')
+    expect(dashboard).toContain('href="/voice"')
+    expect(dashboard).toContain('href="/shadowing"')
+
+    const courses = renderAt("/courses")
+    expect(courses).toContain('data-testid="page-courses"')
+    expect(courses).toContain("No courses are available yet")
+
+    for (const html of [dashboard, courses]) {
+      expect(html).not.toContain("25")
+      expect(html).not.toContain("42")
+      expect(html).not.toContain("01:21")
+      expect(html).not.toContain("Chapter 2")
+      expect(html).toContain('data-testid="app-nav"')
+    }
+  })
+
+  it("keeps the one-time identity return-target effect in the shell", () => {
+    const source = readFileSync(new URL("./App.tsx", import.meta.url), "utf8")
+    expect(source).toContain("consumeReturnTarget()")
+    expect(source).toContain('addEventListener("popstate", onPop)')
+  })
+})

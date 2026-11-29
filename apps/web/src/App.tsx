@@ -8,6 +8,67 @@ import { consumeReturnTarget } from "@/features/identity/returnTarget"
 import { useIdentity } from "@/features/identity/useIdentity"
 import { isVocabularyEnabled } from "@/lib/features"
 
+/** Real navigation to an already-merged flow; never a placeholder action. */
+function QuickStartLink({ href, children }: { href: string; children: string }) {
+  return (
+    <a
+      href={href}
+      className="inline-flex min-h-11 items-center rounded-md border border-rule bg-card px-4 text-sm font-medium text-ink hover:bg-active-tint hover:text-active"
+    >
+      {children}
+    </a>
+  )
+}
+
+function DashboardPage() {
+  return (
+    <main
+      data-testid="page-dashboard"
+      className="mx-auto w-full max-w-[1200px] px-3 py-10 sm:px-6"
+    >
+      <h1 className="font-reading text-3xl text-ink">Dashboard</h1>
+      <p className="mt-3 max-w-[70ch] font-reading text-[17px] leading-relaxed text-ink-secondary">
+        Nothing to summarize yet. Voice sessions, shadowing sentences and
+        vocabulary reviews will appear here once there is data to read.
+      </p>
+      <div className="mt-6 flex flex-wrap gap-3">
+        <QuickStartLink href="/voice">Start voice session</QuickStartLink>
+        <QuickStartLink href="/shadowing">Practice a YouTube video</QuickStartLink>
+      </div>
+    </main>
+  )
+}
+
+function CoursesPage() {
+  return (
+    <main
+      data-testid="page-courses"
+      className="mx-auto w-full max-w-[1200px] px-3 py-10 sm:px-6"
+    >
+      <h1 className="font-reading text-3xl text-ink">Courses</h1>
+      <p className="mt-3 max-w-[70ch] font-reading text-[17px] leading-relaxed text-ink-secondary">
+        No courses are available yet. Course material will appear here when a
+        real course source is connected.
+      </p>
+    </main>
+  )
+}
+
+function VocabularyUnavailablePage() {
+  return (
+    <main
+      data-testid="vocab-unavailable"
+      className="mx-auto w-full max-w-[1200px] px-3 py-10 sm:px-6"
+    >
+      <h1 className="font-reading text-3xl text-ink">Vocabulary</h1>
+      <p className="mt-3 max-w-[70ch] font-reading text-[17px] leading-relaxed text-ink-secondary">
+        Vocabulary is not enabled in this deployment. There is no study data to
+        show yet.
+      </p>
+    </main>
+  )
+}
+
 export default function App() {
   const [path, setPath] = useState(
     typeof window !== "undefined" ? window.location.pathname : "/",
@@ -34,12 +95,18 @@ export default function App() {
   }, [identity.session?.authenticated, identity.config?.post_login_path])
 
   let page = <ShadowingPage />
-  if (path.startsWith("/vocabulary") && vocabularyEnabled) {
-    page = (
+  if (path.startsWith("/dashboard")) {
+    page = <DashboardPage />
+  } else if (path.startsWith("/courses")) {
+    page = <CoursesPage />
+  } else if (path.startsWith("/vocabulary")) {
+    page = vocabularyEnabled ? (
       <VocabularyPage
         identityEnabled={identity.config?.enabled ?? false}
         session={identity.session}
       />
+    ) : (
+      <VocabularyUnavailablePage />
     )
   } else if (path.startsWith("/voice")) {
     page = <VoicePage />
@@ -53,29 +120,12 @@ export default function App() {
     />
   ) : null
 
-  // Identity is default-off: the control renders nothing until the backend
-  // reports an enabled configuration. It now lives in normal document flow in
-  // the shell header, never as a fixed overlay covering the primary nav.
-  const content = vocabularyEnabled ? (
+  // One shell for every route. The identity control stays in normal document
+  // flow, never as a fixed overlay covering the primary nav.
+  return (
     <>
       <AppNav currentPath={path}>{identityControl}</AppNav>
       {page}
     </>
-  ) : (
-    <>
-      {identityControl && (
-        <header
-          data-testid="identity-header"
-          className="sticky top-0 z-50 border-b border-border bg-background/90 px-3 py-2"
-        >
-          <div className="mx-auto flex w-full max-w-6xl items-center justify-end">
-            {identityControl}
-          </div>
-        </header>
-      )}
-      {page}
-    </>
   )
-
-  return <>{content}</>
 }
