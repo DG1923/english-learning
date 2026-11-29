@@ -151,6 +151,59 @@ export function isOutsideLoopWindow(
   )
 }
 
+export type EndOfCueInput = {
+  /** The active cue from selection state, not the time-based match. */
+  sentence: Sentence | undefined
+  /** Time observed on the shared player clock. */
+  timeMs: number
+  isLooping: boolean
+  /** True only while an end-of-cue pause has not been handled yet. */
+  autoPauseArmed: boolean
+  /** A programmatic seek has not settled; its time is still stale. */
+  seekPending: boolean
+  isPlaying: boolean
+  /** The observed jump was a user scrub, not playback crossing the cue. */
+  externallySeeked: boolean
+}
+
+export type EndOfCueAction = "none" | "loop" | "pause"
+
+/**
+ * Pick the single action at the end of the active cue from the shared clock.
+ *
+ * Pure on purpose: it never starts a timer or touches the player. The caller
+ * consumes `autoPauseArmed` after a pause and clears it on seek, route change,
+ * player error and loop toggle. Loop owns the boundary while on, so auto-pause
+ * is evaluated only after the loop branch. The threshold uses the active
+ * sentence's endMs because that instant is a caption gap for a time-based
+ * match (intervals are [startMs, endMs)).
+ */
+export function resolveEndOfCueAction(input: EndOfCueInput): EndOfCueAction {
+  const {
+    sentence,
+    timeMs,
+    isLooping,
+    autoPauseArmed,
+    seekPending,
+    isPlaying,
+    externallySeeked,
+  } = input
+
+  if (!sentence || seekPending || externallySeeked || !isPlaying) {
+    return "none"
+  }
+  if (timeMs < sentence.endMs) {
+    return "none"
+  }
+  if (isLooping) {
+    return "loop"
+  }
+  if (!autoPauseArmed) {
+    return "none"
+  }
+  return "pause"
+}
+
 export function resolveAdjacentIndex(
   currentIndex: number,
   total: number,
