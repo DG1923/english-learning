@@ -57,7 +57,7 @@ def test_out_of_order_stt_partials_commit_once() -> None:
     assert seq.feed(seq_no=4, text="I went to the museum", is_final=True) is None
 
 
-def test_livekit_agent_uses_shared_contract() -> None:
+def test_livekit_agent_uses_shared_contract(monkeypatch) -> None:
     import importlib.util
     from pathlib import Path
 
@@ -75,3 +75,13 @@ def test_livekit_agent_uses_shared_contract() -> None:
     spec.loader.exec_module(module)
     assert module.PROMPT == TUTOR_SYSTEM_PROMPT
     assert set(module.MODELS) == set(ALLOWED_VOICE_MODELS)
+
+    gemma = "/models/gemma-4-4b-it-GGUF/gemma-4-E4B-it-Q4_K_M.gguf"
+    monkeypatch.setattr(module, "LIVEKIT_MODEL", gemma)
+    monkeypatch.setattr(module, "LLM_URL", "http://127.0.0.1:8080/v1")
+    monkeypatch.setattr(module.openai, "LLM", lambda **options: options)
+    options = module.make_llm()
+    assert options["model"] == gemma
+    assert options["base_url"] == "http://127.0.0.1:8080/v1"
+    assert options["max_completion_tokens"] == 64
+    assert options["extra_body"] == {"reasoning_effort": "none", "reasoning_budget": 0}

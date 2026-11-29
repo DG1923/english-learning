@@ -331,6 +331,10 @@ export function VoicePage(props: any = {}) {
   }, [clearLivekitTurnTimeout, scheduleRecognitionRestart, suspendRecognition])
 
   const startLivekitRecognition = useCallback(() => {
+    if (roomRef.current && import.meta.env.VITE_VOICE_SERVER_STT === "true") {
+      setListening(true)
+      return
+    }
     if (
       !recognitionEnabledRef.current ||
       recognitionRef.current ||
@@ -399,10 +403,10 @@ export function VoicePage(props: any = {}) {
           if (roomRef.current !== room || !participant) return
           try {
             const message = JSON.parse(new TextDecoder().decode(payload))
-            // Server ack for the fixed tutor model: `model_confirmed` (current)
-            // or legacy `model_selected`. Anything else is never applied.
+            // Show the worker's configured model even if the client's initial
+            // preference differs. This does not switch the model on the worker.
             if (
-              (message.type === "model_selected" || message.type === "model_confirmed") &&
+              (message.type === "model_selected" || message.type === "model_confirmed" || message.type === "model_rejected") &&
               typeof message.model === "string"
             ) {
               modelRef.current = message.model
@@ -624,7 +628,7 @@ export function VoicePage(props: any = {}) {
       const ws = socketRef.current
       if (ws && ws.readyState === 1) {
         try {
-          ws.send(JSON.stringify({ text, model: modelRef.current }))
+          ws.send(JSON.stringify({ text, model: "qwen2.5:0.5b" }))
           return
         } catch {
           // fall through to re-open
@@ -642,7 +646,7 @@ export function VoicePage(props: any = {}) {
         sock.onmessage = handleWsMessage
         sock.onopen = () => {
           try {
-            sock.send(JSON.stringify({ text, model: modelRef.current }))
+            sock.send(JSON.stringify({ text, model: "qwen2.5:0.5b" }))
           } catch {
             turnPendingRef.current = false
             setTurnPending(false)
@@ -781,7 +785,8 @@ export function VoicePage(props: any = {}) {
   // Single fixed tutor model (product decision 2026-11-07): no switching UI.
   // Runtime backend (llama.cpp) is declared in the server pipeline contract,
   // not probed from the browser — this label claims nothing about liveness.
-  const modelName = "Qwen 2.5 · 0.5B"
+  const modelName = model.toLowerCase().includes("gemma-4") ? "Gemma 4 E4B"
+    : model === "qwen2.5:0.5b" ? "Qwen 2.5 · 0.5B" : model
   const voiceStatus = agentSpeaking
     ? "Tutor is speaking · You can interrupt"
       : turnPending

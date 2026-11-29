@@ -1,9 +1,4 @@
-"""Voice tutor: browser mic → LiveKit audio → server VAD/STT → Qwen → TTS.
-
-Single fixed model (product decision 2026-11-07): Qwen 2.5 0.5B via llama.cpp.
-No LFM, no runtime model switching. Tutor prompt is owned by
-``domain.voice.audio_pipeline`` (BASE-04: no drift between routes).
-"""
+"""LiveKit tutor using the operator-configured LLM, server STT and Pocket TTS."""
 from __future__ import annotations
 
 import io
@@ -21,14 +16,6 @@ from livekit.agents.voice.room_io import RoomOptions
 from livekit.plugins import openai, silero
 
 
-for _dotenv in (Path(__file__).resolve().parents[3] / ".env", Path(__file__).resolve().parents[1] / ".env"):
-    if _dotenv.is_file():
-        for _line in _dotenv.read_text(encoding="utf-8").splitlines():
-            _line = _line.strip()
-            if _line and not _line.startswith("#") and "=" in _line:
-                _key, _value = _line.split("=", 1)
-                os.environ.setdefault(_key.strip(), _value.strip().strip('"').strip("'"))
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from english_learning_api.domain.voice.audio_pipeline import (
     ALLOWED_VOICE_MODELS,
@@ -44,16 +31,15 @@ for _key, _value in {
     "LIVEKIT_URL": _settings.livekit.url,
     "LIVEKIT_API_KEY": _settings.livekit.api_key,
     "LIVEKIT_API_SECRET": _settings.livekit.api_secret,
-    "LLM_API_URL": _settings.llm.url,
-    "LLM_API_MODEL": _settings.llm.model,
-    "LLM_API_KEY": _settings.llm.key,
 }.items():
     if _value:
         os.environ.setdefault(_key, _value)
 
-TTS_URL = os.getenv("VOICE_SPEECH_URL", "http://127.0.0.1:18766").rstrip("/")
-LLM_URL = os.getenv("LLM_API_URL", "http://127.0.0.1:11435/v1").rstrip("/")
-# Single fixed model: contract owns the allowlist (no LFM, no switching).
+TTS_URL = (os.getenv("VOICE_SPEECH_URL") or "http://127.0.0.1:18766").rstrip("/")
+LLM_URL = (os.getenv("LLM_API_URL") or _settings.llm.url).rstrip("/")
+LIVEKIT_MODEL = os.getenv("LLM_API_MODEL") or _settings.llm.model or TUTOR_MODEL_ID
+LLM_KEY = os.getenv("LLM_API_KEY") or _settings.llm.key
+# Legacy WebSocket model contract.
 MODELS = set(ALLOWED_VOICE_MODELS)
 PROMPT = TUTOR_SYSTEM_PROMPT
 # STT endpoint for the server audio path (OpenAI-compatible /v1 audio API).
@@ -110,15 +96,17 @@ class _PocketChunkedStream(tts.ChunkedStream):
         emitter.end_input()
 
 
-def make_llm(model: str = TUTOR_MODEL_ID):
-    if model != TUTOR_MODEL_ID:
-        raise ValueError(f"unsupported voice model: {model!r} (fixed: {TUTOR_MODEL_ID})")
+def make_llm():
+    if not LLM_URL and LIVEKIT_MODEL != TUTOR_MODEL_ID:
+        raise ValueError("LLM_API_URL is required for the configured LiveKit tutor model")
+    gemma = "gemma-4" in LIVEKIT_MODEL.lower()
     return openai.LLM(
-        model=model,
-        base_url=LLM_URL,
-        api_key=os.getenv("LLM_API_KEY") or "llama.cpp",
-        max_completion_tokens=96,
-        temperature=0.3,
+        model=LIVEKIT_MODEL,
+        base_url=LLM_URL or "http://127.0.0.1:11435/v1",
+        api_key=LLM_KEY or "not-needed",
+        max_completion_tokens=64 if gemma else 96,
+        temperature=0.2 if gemma else 0.3,
+        extra_body={"reasoning_effort": "none", "reasoning_budget": 0} if gemma else {},
     )
 
 
@@ -136,7 +124,7 @@ def build_stt():
 
 class VoiceTutor(agents.Agent):
     def __init__(self) -> None:
-        self.model = TUTOR_MODEL_ID
+        self.model = LIVEKIT_MODEL
         super().__init__(
             instructions=PROMPT,
             llm=make_llm(),
@@ -180,7 +168,7 @@ async def voice_tutor(ctx: agents.JobContext) -> None:
     )
     session = agents.AgentSession(
         stt=build_stt(), vad=silero.VAD.load(), llm=tutor.llm, tts=tutor.tts,
-        allow_interruptions=True,
+        turn_handling={"turn_detection": "vad", "interruption": {"mode": "vad", "enabled": True}},
     )
     await session.start(room=ctx.room, agent=tutor, room_options=RoomOptions(audio_input=True))
     await session.generate_reply(instructions="Welcome the learner and ask which London travel situation they want to practice first.")
