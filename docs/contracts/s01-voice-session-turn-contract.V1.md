@@ -17,7 +17,7 @@ This V1 is a **projection**, not a second source of truth. It freezes only the i
 | [Architecture v2](../voice-coach/ARCHITECTURE-V2.REVIEW.md) §3 | `CanonicalTurn`, `TurnAck`, `ResponseControl`, STT event types, port semantics | SDK binding, transport choice, port design |
 | [S01 `#72` shared identity](s72-shared-identity-prerequisite.DRAFT.md) | Verified-principal prerequisite, fail-closed rules, credential options A/B/C | Credential transport or issuer choice (OPEN there, §8) |
 | [S04 `#61` review contract](s04-review.md) §1–2 | `(verified_owner, idempotency_key)` scope, non-disclosing owner-scoped `404` | Idempotency retention or review-domain rules |
-| [Gemma/Pocket readiness draft](../../../docs/voice-coach/GEMMA-VOICE-PRODUCTION-READINESS.DRAFT.md) (root worktree) | Separate general-assistant lab evidence and its limits | Production stack or capacity claims (see §7) |
+| Unpublished Gemma/Pocket lab readiness draft (local artifact, not in this repo; see §7) | Separate general-assistant lab evidence and its limits | Production stack or capacity claims; not copied or staged here |
 
 Owner-approved values are copied, not re-decided. Anything OPEN or divergent is listed in §6.
 
@@ -29,10 +29,10 @@ A verified principal is the *input*. Its transport (OIDC / signed gateway / app-
 |---|---|
 | `owner_id` | Server-internal, derived once from a verified `(iss, sub)` mapping. Never read from request text. Same internal owner is used by S01 sessions and S04 review. |
 | `session_id` | Opaque, server-minted, bound to `owner_id` at creation. Client cannot choose it. Caller-supplied `user_id`/`owner`/`subject`/`account_id`/`room` are rejected `422` and never seed ownership. Two owners never share a session or room. |
-| `session_epoch` | Monotonic per session, starts at `1`. A new session after any terminal state gets a **new** `session_id`; epochs are not reused across sessions. Stale-epoch events cannot mutate state. |
+| `session_epoch` | Starts at `1` for a given `session_id` and advances within that session. A new session after any terminal state gets a **new** `session_id` and may likewise start at `1`, but the pair `(session_id, session_epoch)` is **never reused**; an old epoch is never accepted on a new session. Stale-epoch events cannot mutate state. |
 | `turn_id` | Unique within a session; proposed by the browser STT final, committed **at most once** by the server keyed by `(session_id, turn_id)`. A new learner utterance — including a FC-05 coaching retry — gets a new `turn_id`. |
 | `stt_epoch` | Advances on recognizer restart/provider replacement; stale recognizer callbacks cannot commit a turn. |
-| `response_epoch` | Monotonic per session, starts at `1`; advances by `1` on every `ResponseControl` event (`start` \| `cancel` \| `end`). Gaps are allowed; monotonicity is not continuity. Non-current epochs are fenced. |
+| `response_epoch` | Per-session fencing counter initialized to **`0` = no current/active response** (nothing publishable). Each `ResponseControl` event carries `old_response_epoch` (previous counter) and `response_epoch = old + 1` (new counter): `start` 0→1 makes epoch 1 the first active response; `cancel`/`end` fence the active `old_response_epoch` and leave **no active response** at the new value. Monotonic, never decreases, gaps allowed. Resets to 0 only with a new `session_id`. |
 | `event_id` | Unique idempotency key per event. Replaying the same `event_id` is a no-op returning the original result. |
 
 **Retry semantics.** "Retry" has two distinct meanings and must not be conflated:
@@ -48,35 +48,48 @@ A verified principal is the *input*. Its transport (OIDC / signed gateway / app-
 ## 3. Commit / cancel / stale-audio sequencing
 
 1. `SttFinalProposed` → server checks owner, state and epochs → `TurnAccepted | TurnDuplicate | TurnRejected` is emitted **before** any LLM call. A transport send or HTTP 200 is **not** an application ACK.
-2. On `TurnAccepted`, `ResponseControl.start` advances `response_epoch`; only chunks carrying the current epoch may be published.
-3. Genuine barge-in → `InterruptConfirmed` → `ResponseControl.cancel` fences the current epoch `e`. `OutputStopped` is an **observer** measurement of actual audible stop — never inferred from `tts.cancel()` or a queue flush.
-4. Any token/PCM whose `response_epoch` or `session_epoch` is not current, or whose session is terminal, produces `StaleAudioDropped` and is never published.
+2. On `TurnAccepted`, `ResponseControl.start` carries `old_response_epoch=0` and `response_epoch=1` for the first response (each later start uses `old + 1`); only chunks carrying the **current active** epoch may be published.
+3. Genuine barge-in → `InterruptConfirmed` → `ResponseControl.cancel` (canonical `ResponseCancelRequested`) carries `old_response_epoch=e` (the active epoch being fenced) and `response_epoch=e+1` (fencing token; no active response remains). `OutputStopped` is an **observer** measurement of actual audible stop — never inferred from `tts.cancel()` or a queue flush.
+4. `ResponseControl.end` uses the same `old`/new shape as cancel and also leaves no active response. Any token/PCM whose `response_epoch` is not the current active epoch, whose `session_epoch` is stale, or whose session is terminal produces `StaleAudioDropped` and is never published.
 5. The next accepted turn starts at the next epoch. Terminal transitions (`manual_end`, `confirmed_disconnect`, `expiry`) fence all later callbacks: no resurrection; no report except normal expiry.
 6. Owner-approved precedence: `manual_end > confirmed_disconnect > expiry > new_turn`.
 
 ## 4. Typed observer event vocabulary
 
-Envelope (reuses the canonical spec §5 identity envelope; all fields synthetic in fixtures):
+Canonical-name envelope (the owner spec §5 identity envelope; values below are synthetic):
 
 ```json
 {
-  "contract_version": "s01-session-turn/V1",
+  "schema_version": "s01-session-turn/V1",
   "event_id": "evt-s01-0007",
-  "session_id": "sess-s01-0001",
+  "authenticated_session_id": "sess-s01-0001",
   "session_epoch": 1,
   "owner_id": "own-s01-a",
   "turn_id": "turn-s01-0002",
   "response_epoch": 3,
+  "text_segment_id": null,
+  "audio_chunk_seq": null,
   "type": "TurnAccepted",
   "category": "status",
   "producer": "api",
   "clock_domain": "server-mono",
-  "timestamp_monotonic_ms": 4210,
+  "timestamp_monotonic": 4210,
   "payload": {}
 }
 ```
 
-`turn_id` / `response_epoch` are `null` when not applicable. `final_text` is transient and not persisted by default. No raw audio, transcripts or JWTs in debug events. Cross-host timestamps are never subtracted without calibration.
+`event_id`, `owner_id`, `type`, `category`, `producer` and `payload` are observer/fixture-local fields layered on the canonical identity envelope, **not a wire or HTTP schema**. `turn_id`, `response_epoch`, `text_segment_id` and `audio_chunk_seq` are `null` when not applicable; `final_text` is transient and not persisted by default. No raw audio, transcripts or JWTs in debug events. Cross-host timestamps are never subtracted without calibration.
+
+The JSON fixture uses short local aliases; the explicit mapping to canonical owner-spec names is:
+
+| Fixture-local label | Canonical owner-spec field | Note |
+|---|---|---|
+| `contract_version` | `schema_version` | version tag |
+| `session_id` | `authenticated_session_id` | server-owned, never client-supplied |
+| `timestamp_monotonic_ms` | `timestamp_monotonic` (+ `clock_domain`) | millisecond value in the named clock domain |
+| `ResponseControl.cancel` | `ResponseCancelRequested` | canonical response event; `start`/`end` are response events carrying `response_epoch`, `text_segment_id`, `audio_chunk_seq` |
+| `pcm_epoch` (expect) | `response_epoch` on `audio_chunk_seq` | canonical response sequence fields |
+| `fenced_epoch` | `old_response_epoch` of cancel/end | V1 proposal extension; canonical §5 names only `response_epoch` |
 
 | `type` | category | producer | Meaning |
 |---|---|---|---|
@@ -84,7 +97,7 @@ Envelope (reuses the canonical spec §5 identity envelope; all fields synthetic 
 | `FirstAudibleObserved`, `TimerStarted` | status | observer / api | Timer anchored to first *physically audible* tutor speech |
 | `SttInterim` | status | browser-stt | Transient caption, never committed |
 | `SttFinalProposed`, `TurnAccepted`, `TurnDuplicate`, `TurnRejected`, `TurnConflictRejected` | status | browser-stt / api | One logical commit per `(session_id, turn_id)` |
-| `ResponseControl` (`start`/`cancel`/`end`), `StaleAudioDropped`, `OutputStopped` | status | agent / tts / observer | Epoch fencing; `OutputStopped` is observer-measured |
+| `ResponseControl` (`start`/`cancel`/`end`; cancel = canonical `ResponseCancelRequested`), `StaleAudioDropped`, `OutputStopped` | status | agent / tts / observer | Epoch fencing via `old_response_epoch`/`response_epoch`; `OutputStopped` is observer-measured |
 | `SpeechCandidate`, `InterruptConfirmed` | status | browser-stt / api | Barge-in confirmation below terminal priority |
 | `PauseAccepted`, `ResumeAccepted` | status | api | Countdown and dialogue freeze / restore |
 | `ReconnectPending`, `ReconnectRecovered`, `ConfirmedLost`, `ExpiryReached`, `ManualEnd`, `SessionTerminated`, `ReportReady` | status | api / transport | Terminal and grace lifecycle; `ReportReady` only on normal expiry |
@@ -93,15 +106,15 @@ Envelope (reuses the canonical spec §5 identity envelope; all fields synthetic 
 
 ## 5. Deterministic traces (synthetic; mirrored in [the fixture](fixtures/s01-voice-session-turn.fixture.json))
 
-Common IDs: `owner_id=own-s01-a`, `session_id=sess-s01-0001`, `session_epoch=1`, `room=room-s01-0001`.
+Common IDs: `owner_id=own-s01-a`, `session_id=sess-s01-0001`, `session_epoch=1`, `room=room-s01-0001`. A later session may also use `session_epoch=1`, but only with a different `session_id`; the pair `(session_id, session_epoch)` is never reused. Initial `response_epoch=0` means no active response.
 
-**T1 — normal two-turn.** `SessionCreated` → `FirstAudibleObserved` → `TimerStarted` (not on token or first PCM) → `SttFinalProposed(turn-s01-0001, stt_epoch=1)` → `TurnAccepted` → `ResponseControl.start` (`response_epoch=1`) → PCM `epoch=1` audible → `ResponseControl.end` (`epoch=2`) → `SttFinalProposed(turn-s01-0002)` → `TurnAccepted` → `ResponseControl.start` (`epoch=3`) → PCM `epoch=3` audible.
+**T1 — normal two-turn.** `SessionCreated` → `FirstAudibleObserved` → `TimerStarted` (not on token or first PCM) → `SttFinalProposed(turn-s01-0001, stt_epoch=1)` → `TurnAccepted` → `ResponseControl.start(old=0 → response_epoch=1)` → PCM `epoch=1`, `audio_chunk_seq=0` audible → `ResponseControl.end(old=1 → response_epoch=2)` → `SttFinalProposed(turn-s01-0002)` → `TurnAccepted` → `ResponseControl.start(old=2 → response_epoch=3)` → PCM `epoch=3` audible. **Epoch 3 remains active at the end of T1** (no `end`), which is the precondition used by T4.
 
-**T2 — duplicate final.** First `SttFinalProposed(turn-s01-0001)` → `TurnAccepted` → `ResponseControl.start(epoch=1)` (one response) → transport replays the **same** `turn_id` and text → `TurnDuplicate`, `response_epoch` unchanged, no second response.
+**T2 — duplicate final.** First `SttFinalProposed(turn-s01-0001)` → `TurnAccepted` → `ResponseControl.start(old=0 → epoch=1)` (one response) → transport replays the **same** `turn_id` and text → `TurnDuplicate`, `response_epoch` unchanged at 1, no second response.
 
-**T3 — interruption.** Turn 1 accepted and PCM `epoch=1` playing → `SpeechCandidate` → `InterruptConfirmed` → `ResponseControl.cancel(epoch=1)` advances to `epoch=2` → a late PCM chunk tagged `epoch=1` yields `StaleAudioDropped` (not played) → `OutputStopped` from observer → `SttFinalProposed(turn-s01-0002)` → `TurnAccepted` → `ResponseControl.start(epoch=3)` → new audible response. Cancel acknowledgement is not proof of physical stop.
+**T3 — interruption.** Turn 1 accepted via `ResponseControl.start(old=0 → epoch=1)`, PCM `epoch=1` playing → `SpeechCandidate` → `InterruptConfirmed` → `ResponseControl.cancel` (canonical `ResponseCancelRequested`) with `old_response_epoch=1 → response_epoch=2`, fencing epoch 1 and leaving no active response → a late PCM chunk tagged `epoch=1`, `audio_chunk_seq=1` yields `StaleAudioDropped` (not played) → `OutputStopped` from observer → `SttFinalProposed(turn-s01-0002)` → `TurnAccepted` → `ResponseControl.start(old=2 → epoch=3)` → new audible response. Cancel acknowledgement is not proof of physical stop.
 
-**T4 — reconnect then expiry.** Transport disruption → `ReconnectPending` (no epoch change) → authenticated recovery **within the 5 s grace**, with identity and room ownership re-verified → `ReconnectRecovered` on the same `session_id`/`session_epoch`, no duplicate agent or response → `ExpiryReached` → only the bounded active turn completes → `ResponseControl.end` fences output → `ReportReady` (visual-only, evidence-gated) → `SessionTerminated(reason=expiry)`. Branches: no recovery before 5 s and confirmed → `ConfirmedLost` → `SessionTerminated` with **no report**; manual end at any nonterminal state → `SessionTerminated(reason=manual)` with **no report**. This demonstrates `manual_end > confirmed_disconnect > expiry > new_turn`.
+**T4 — reconnect then expiry.** **Precondition: the T1 state continues — an active response already exists at `response_epoch=3` when expiry handling begins; no new turn is accepted.** Transport disruption → `ReconnectPending` (no epoch change) → authenticated recovery **within the 5 s grace**, with identity and room ownership re-verified → `ReconnectRecovered` on the same `session_id`/`session_epoch`, no duplicate agent or response → `ExpiryReached` → only that bounded active epoch-3 turn completes → `ResponseControl.end(old=3 → response_epoch=4)` fences output and leaves no active response → `ReportReady` (visual-only, evidence-gated) → `SessionTerminated(reason=expiry)`. Branches: no recovery before 5 s and confirmed → `ConfirmedLost` → `SessionTerminated` with **no report**; manual end at any nonterminal state → `SessionTerminated(reason=manual)` with **no report**. This demonstrates `manual_end > confirmed_disconnect > expiry > new_turn`.
 
 **T5 — planned denial cases (NOT RUN).** Principal B presenting `sess-s01-0001`/`room-s01-0001` → `OwnerMismatchDenied` → owner-scoped `404`, no join, no metadata leak (`#61` §2.1, `#72` §4/§6). Expired token → `TokenExpiredDenied` → `401`, no session, no join token minted. Body carrying `user_id`/`owner`/`subject`/`account_id`/`room` → `CallerIdentityRejected` → `422`. Wrong `iss`/`aud` or reused single-use code/nonce → `AuthDenied` → `401`.
 
@@ -114,9 +127,9 @@ Common IDs: `owner_id=own-s01-a`, `session_id=sess-s01-0001`, `session_epoch=1`,
 
 ## 7. Gemma/Pocket benchmark evidence note (correction to the prior S02 audit)
 
-The prior S02 audit did not cite the actual Gemma/Pocket benchmark. The correct artifact is the [Gemma/Pocket production-readiness draft](../../../docs/voice-coach/GEMMA-VOICE-PRODUCTION-READINESS.DRAFT.md) (2026-11-28, **root worktree**, outside `s01-voice`). It reports a lab run at **10 / 25 / 50 / 100 synthetic sessions** — independent 10-turn synthetic speech sessions, staggered arrivals, one in-flight turn per session, 12 s client deadline for first PCM — on WSL Debian with remote Gemma 4 E4B (llama.cpp, 4 slots) and local Pocket TTS 18M. Reported end-of-speech→first-PCM estimates were **5.334 s / 12.613 s / 13.221 s / 13.216 s**; the estimate adds a 1.4 s endpointing delay and **excludes LiveKit media and browser playout**. No successful turn met the 2 s reference; success-only percentiles at 50/100 are too sparse for capacity claims.
+The prior S02 audit did not cite the actual Gemma/Pocket benchmark. The referenced artifact is an **unpublished, untracked local lab draft** dated 2026-11-28 (`GEMMA-VOICE-PRODUCTION-READINESS.DRAFT.md` in the outer local checkout). It is **not in this repository** and is deliberately **not copied, linked to an out-of-repo path, or staged here**; no new artifact is created from it. Its reported observations: a lab run at **10 / 25 / 50 / 100 synthetic sessions** — independent 10-turn synthetic speech sessions, staggered arrivals, one in-flight turn per session, 12 s client deadline for first PCM — on WSL Debian (3 vCPU, 3,917 MiB), warm-up not excluded and one run per level, with remote Gemma 4 E4B (llama.cpp build `b11146-7fe450e19`, 4 slots) and local Pocket TTS 18M. Reported end-of-speech→first-PCM estimates were **5.334 s / 12.613 s / 13.221 s / 13.216 s**; the estimate adds a 1.4 s endpointing delay and **excludes LiveKit media and browser playout**. No successful turn met the 2 s reference; success-only percentiles at 50/100 are too sparse for capacity claims, and the remote inference host was not instrumented.
 
-This is research for a **separate general-assistant surface pending Blueprint reconciliation**. It is **not** real E2E or Gate V evidence, not a coaching-first product measurement, and not a change to the owner-selected Edge TTS production direction (Pocket 18M/Alba remains a research preset). This V1 runs **no benchmark and no server calls**.
+This is research for a **separate general-assistant surface pending Blueprint reconciliation**. It is **not** real E2E or Gate V evidence, not a coaching-first product measurement, and not a change to the owner-selected Edge TTS production direction (Pocket 18M/Alba remains a research preset). **No Gemma STT source is assumed** by this V1: the coaching product's STT authority remains the owner-approved Chrome Web Speech final behind the pluggable `SttProvider` boundary, and the lab's synthetic-speech/keyword-oracle driver is not a product STT provider. This V1 runs **no benchmark and no server calls**.
 
 ## 8. Closeout
 

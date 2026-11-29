@@ -1,8 +1,18 @@
 {
   "contract_version": "s01-session-turn/V1",
+  "fixture_kind": "Internal deterministic fixture labels; NOT a wire/HTTP schema. Canonical field names are mapped in fixture_alias_map and in owner doc section 4.",
   "status": "PLANNING_FIXTURE_SYNTHETIC_ONLY_NOT_RUN",
   "owner_doc": "../s01-voice-session-turn-contract.V1.md",
   "note": "Synthetic IDs only; no credentials, tokens, JWTs, real audio or transcripts. For #28 deterministic fixtures. Gate E NOT AUTHORIZED; Gate V NOT RUN.",
+  "stt_source_note": "No Gemma STT source assumed. Product STT authority remains owner-approved Chrome Web Speech finals behind the pluggable SttProvider boundary; browser-stt producer labels denote synthetic finals only.",
+  "fixture_alias_map": {
+    "contract_version": "schema_version",
+    "session_id": "authenticated_session_id",
+    "timestamp_monotonic_ms": "timestamp_monotonic (+ clock_domain)",
+    "ResponseControl.cancel": "ResponseCancelRequested",
+    "pcm_epoch": "response_epoch on audio_chunk_seq",
+    "fenced_epoch": "old_response_epoch of cancel/end (V1 proposal extension; canonical section 5 names only response_epoch)"
+  },
   "synthetic_ids": {
     "owner_a": "own-s01-a",
     "owner_b": "own-s01-b",
@@ -12,10 +22,18 @@
     "turns": ["turn-s01-0001", "turn-s01-0002"],
     "stt_epoch": 1
   },
+  "epoch_rules": {
+    "initial_response_epoch": 0,
+    "meaning_of_zero": "no current/active response; nothing publishable",
+    "start": "old_response_epoch -> response_epoch = old + 1; response_epoch becomes the active epoch",
+    "cancel": "old_response_epoch = active epoch fenced; response_epoch = old + 1; no active response remains",
+    "end": "same shape as cancel; no active response remains",
+    "session_epoch": "starts at 1 per session_id; a new session may also start at 1, but (session_id, session_epoch) is never reused"
+  },
   "event_envelope_required_fields": [
-    "contract_version", "event_id", "session_id", "session_epoch", "owner_id",
-    "turn_id", "response_epoch", "type", "category", "producer",
-    "clock_domain", "timestamp_monotonic_ms", "payload"
+    "schema_version", "event_id", "authenticated_session_id", "session_epoch", "owner_id",
+    "turn_id", "response_epoch", "text_segment_id", "audio_chunk_seq", "type", "category",
+    "producer", "clock_domain", "timestamp_monotonic", "payload"
   ],
   "scenarios": [
     {
@@ -26,11 +44,11 @@
         { "n": 3, "event": "TimerStarted", "producer": "api", "expect": { "not_from": ["token_mint", "first_pcm", "first_llm_token"] } },
         { "n": 4, "event": "SttFinalProposed", "producer": "browser-stt", "turn_id": "turn-s01-0001", "stt_epoch": 1 },
         { "n": 5, "event": "TurnAccepted", "producer": "api", "turn_id": "turn-s01-0001", "expect": { "before_llm": true } },
-        { "n": 6, "event": "ResponseControl.start", "producer": "agent", "response_epoch": 1, "expect": { "pcm_epoch": 1 } },
-        { "n": 7, "event": "ResponseControl.end", "producer": "agent", "response_epoch": 2 },
+        { "n": 6, "event": "ResponseControl.start", "producer": "agent", "old_response_epoch": 0, "response_epoch": 1, "expect": { "pcm_epoch": 1, "audio_chunk_seq": 0 } },
+        { "n": 7, "event": "ResponseControl.end", "producer": "agent", "old_response_epoch": 1, "response_epoch": 2 },
         { "n": 8, "event": "SttFinalProposed", "producer": "browser-stt", "turn_id": "turn-s01-0002" },
         { "n": 9, "event": "TurnAccepted", "producer": "api", "turn_id": "turn-s01-0002" },
-        { "n": 10, "event": "ResponseControl.start", "producer": "agent", "response_epoch": 3, "expect": { "pcm_epoch": 3, "one_response_per_turn": true } }
+        { "n": 10, "event": "ResponseControl.start", "producer": "agent", "old_response_epoch": 2, "response_epoch": 3, "expect": { "pcm_epoch": 3, "audio_chunk_seq": 0, "one_response_per_turn": true, "active_at_scenario_end": true } }
       ]
     },
     {
@@ -38,7 +56,7 @@
       "steps": [
         { "n": 1, "event": "SttFinalProposed", "producer": "browser-stt", "turn_id": "turn-s01-0001" },
         { "n": 2, "event": "TurnAccepted", "producer": "api", "turn_id": "turn-s01-0001" },
-        { "n": 3, "event": "ResponseControl.start", "producer": "agent", "response_epoch": 1 },
+        { "n": 3, "event": "ResponseControl.start", "producer": "agent", "old_response_epoch": 0, "response_epoch": 1 },
         { "n": 4, "event": "SttFinalProposed", "producer": "browser-stt", "turn_id": "turn-s01-0001", "expect": { "transport_replay_same_text": true } },
         { "n": 5, "event": "TurnDuplicate", "producer": "api", "turn_id": "turn-s01-0001", "expect": { "response_epoch_unchanged": 1, "second_response": false } }
       ]
@@ -47,24 +65,25 @@
       "id": "T3_INTERRUPTION_STALE_AUDIO",
       "steps": [
         { "n": 1, "event": "TurnAccepted", "producer": "api", "turn_id": "turn-s01-0001" },
-        { "n": 2, "event": "ResponseControl.start", "producer": "agent", "response_epoch": 1, "expect": { "pcm_playing_epoch": 1 } },
+        { "n": 2, "event": "ResponseControl.start", "producer": "agent", "old_response_epoch": 0, "response_epoch": 1, "expect": { "pcm_epoch": 1, "pcm_playing_epoch": 1, "audio_chunk_seq": 0 } },
         { "n": 3, "event": "SpeechCandidate", "producer": "browser-stt" },
         { "n": 4, "event": "InterruptConfirmed", "producer": "api" },
-        { "n": 5, "event": "ResponseControl.cancel", "producer": "agent", "response_epoch": 2, "expect": { "fenced_epoch": 1 } },
-        { "n": 6, "event": "StaleAudioDropped", "producer": "tts-adapter", "response_epoch": 1, "expect": { "published": false } },
+        { "n": 5, "event": "ResponseControl.cancel", "producer": "agent", "old_response_epoch": 1, "response_epoch": 2, "expect": { "fenced_epoch": 1, "no_active_response_after_cancel": true } },
+        { "n": 6, "event": "StaleAudioDropped", "producer": "tts-adapter", "response_epoch": 1, "audio_chunk_seq": 1, "expect": { "published": false } },
         { "n": 7, "event": "OutputStopped", "producer": "observer", "expect": { "measured": "physical_audible_stop", "not_inferred_from": "tts.cancel" } },
         { "n": 8, "event": "SttFinalProposed", "producer": "browser-stt", "turn_id": "turn-s01-0002" },
         { "n": 9, "event": "TurnAccepted", "producer": "api", "turn_id": "turn-s01-0002" },
-        { "n": 10, "event": "ResponseControl.start", "producer": "agent", "response_epoch": 3, "expect": { "new_audible_response": true } }
+        { "n": 10, "event": "ResponseControl.start", "producer": "agent", "old_response_epoch": 2, "response_epoch": 3, "expect": { "new_audible_response": true } }
       ]
     },
     {
       "id": "T4_RECONNECT_THEN_EXPIRY",
+      "precondition": "Continues the T1 session state: an active response already exists at response_epoch=3 when expiry handling begins; no new turn is accepted.",
       "steps": [
         { "n": 1, "event": "ReconnectPending", "producer": "transport", "expect": { "session_epoch": 1, "grace_seconds": 5 } },
         { "n": 2, "event": "ReconnectRecovered", "producer": "api", "expect": { "same_session_id": true, "reverify_identity_and_room": true, "duplicate_agent": false } },
         { "n": 3, "event": "ExpiryReached", "producer": "api" },
-        { "n": 4, "event": "ResponseControl.end", "producer": "agent", "response_epoch": 4, "expect": { "bounded_active_turn_only": true, "no_new_question_or_retry": true } },
+        { "n": 4, "event": "ResponseControl.end", "producer": "agent", "old_response_epoch": 3, "response_epoch": 4, "expect": { "bounded_active_turn_only": true, "no_new_question_or_retry": true, "no_active_response_after_end": true } },
         { "n": 5, "event": "ReportReady", "producer": "api", "expect": { "visual_only": true, "evidence_gated": true } },
         { "n": 6, "event": "SessionTerminated", "producer": "api", "reason": "expiry", "expect": { "no_resurrection": true } }
       ],
