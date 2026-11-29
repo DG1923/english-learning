@@ -556,7 +556,7 @@ export function ShadowingPage() {
     transcriptErrorCode === "VIDEO_UNAVAILABLE" ? transcriptError : playerError
 
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-6xl flex-col gap-4 px-4 py-4 sm:gap-6 sm:px-6 sm:py-6 md:px-8 md:py-8">
+    <div className="mx-auto flex min-h-screen w-full max-w-[1200px] flex-col gap-4 px-4 py-4 sm:gap-6 sm:px-6 sm:py-6 md:px-8 md:py-8">
       <header className="space-y-1">
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           English Learning
@@ -597,7 +597,9 @@ export function ShadowingPage() {
         </p>
       ) : null}
 
-      <div className="grid w-full min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-start lg:gap-6">
+      {/* Two-pane studio: the URL field and transcript stay real-data driven;
+          no design-sample café video or transcript is bundled here. */}
+      <div className="grid w-full min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start lg:gap-6">
         <div className="flex min-w-0 flex-col gap-3 sm:gap-4">
           <VideoPane
             key={playerResetKey}

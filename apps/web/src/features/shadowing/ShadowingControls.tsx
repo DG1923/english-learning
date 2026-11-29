@@ -60,38 +60,52 @@ export function ShadowingControls({
   return (
     <section
       aria-label="Sentence playback controls"
-      className="w-full min-w-0 rounded-lg border border-border bg-card p-3 sm:p-4"
+      className="w-full min-w-0 rounded-xl border border-border bg-card p-3 sm:p-4"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
         <div
           aria-live="polite"
-          className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
+          className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground"
         >
-          {hasSentences ? (
-            <>
-              <span className="font-medium text-foreground tabular-nums">
-                Sentence {activeIndex + 1} of {totalSentences}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            {hasSentences ? (
+              <>
+                <span className="font-medium text-foreground tabular-nums">
+                  Sentence {activeIndex + 1} of {totalSentences}
+                </span>
+                {sentenceRange ? (
+                  <span className="font-mono tabular-nums">{sentenceRange}</span>
+                ) : null}
+                {isLooping ? (
+                  <span className="rounded-lg bg-active-tint px-1.5 py-0.5 text-[11px] font-medium text-active">
+                    Looping
+                  </span>
+                ) : null}
+                {inGap ? (
+                  <span className="rounded-lg bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground">
+                    In caption gap
+                  </span>
+                ) : null}
+              </>
+            ) : (
+              <span>Load a video with captions to practice sentences.</span>
+            )}
+          </div>
+
+          {activeSentence ? (
+            <div className="flex min-w-0 items-start gap-2 rounded-lg border border-active/20 border-l-4 border-l-active bg-active-tint px-3 py-2 text-sm leading-snug text-foreground">
+              <span className="mt-px shrink-0 font-mono text-[11px] font-semibold uppercase tracking-wide text-active">
+                Active
               </span>
-              {sentenceRange ? (
-                <span className="tabular-nums">{sentenceRange}</span>
-              ) : null}
-              {isLooping ? (
-                <span className="rounded bg-primary px-1.5 py-0.5 text-[11px] font-medium text-primary-foreground">
-                  Looping
-                </span>
-              ) : null}
-              {inGap ? (
-                <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground">
-                  In caption gap
-                </span>
-              ) : null}
-            </>
-          ) : (
-            <span>Load a video with captions to practice sentences.</span>
-          )}
+              <p className="min-w-0 line-clamp-2">
+                {previewText || "(Instrumental / non-speech caption)"}
+              </p>
+            </div>
+          ) : null}
         </div>
 
-        <div className="flex items-center gap-2">
+        {/* Speed and loop stay together beside the active line, compact on mobile. */}
+        <div className="flex shrink-0 items-center gap-2">
           <label
             htmlFor="shadowing-speed"
             className="text-xs font-medium text-muted-foreground"
@@ -109,7 +123,7 @@ export function ShadowingControls({
                 onPlaybackRateChange(rate)
               }
             }}
-            className="h-9 min-h-[40px] rounded-md border border-input bg-background px-2.5 text-sm font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 sm:min-h-[36px]"
+            className="h-9 min-h-[44px] w-[76px] rounded-lg border border-input bg-background px-2 font-mono text-xs font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 sm:min-h-[36px]"
           >
             {supportedRates.map((rate) => (
               <option key={rate} value={String(rate)}>
@@ -117,14 +131,21 @@ export function ShadowingControls({
               </option>
             ))}
           </select>
+
+          <Button
+            type="button"
+            variant={isLooping ? "default" : "outline"}
+            aria-pressed={isLooping}
+            disabled={!canReplayOrLoop}
+            onClick={onToggleLoop}
+            aria-keyshortcuts="l"
+            className="min-h-[44px] gap-1.5 px-2.5 text-xs sm:min-h-[36px]"
+          >
+            <Repeat className="size-4" aria-hidden="true" />
+            <span>{isLooping ? "Stop loop" : "Loop"}</span>
+          </Button>
         </div>
       </div>
-
-      {activeSentence ? (
-        <p className="mt-2.5 line-clamp-2 text-sm leading-snug text-foreground">
-          {previewText || "(Instrumental / non-speech caption)"}
-        </p>
-      ) : null}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button
@@ -169,19 +190,6 @@ export function ShadowingControls({
               <span>Play</span>
             </>
           )}
-        </Button>
-
-        <Button
-          type="button"
-          variant={isLooping ? "default" : "outline"}
-          aria-pressed={isLooping}
-          disabled={!canReplayOrLoop}
-          onClick={onToggleLoop}
-          aria-keyshortcuts="l"
-          className="min-h-[44px] sm:min-h-[36px]"
-        >
-          <Repeat className="size-4" aria-hidden="true" />
-          <span>{isLooping ? "Stop loop" : "Loop"}</span>
         </Button>
 
         <Button

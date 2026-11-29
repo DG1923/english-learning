@@ -113,4 +113,15 @@ describe("playbackSync helpers", () => {
       0.5, 1, 1.5,
     ])
   })
+
+  it("never offers 0.9x because the real YouTube player does not report it", () => {
+    // The Stitch S03 sample draws .9x, but a reported rate is the only proof a
+    // rate is real. 0.9 is not a documented YouTube IFrame rate and would be
+    // rounded toward 1 by setPlaybackRate, so it stays out of the control.
+    const rates = filterSupportedPlaybackRates([
+      0.5, 0.75, 0.9, 1, 1.25, 1.5, 2,
+    ])
+    expect(rates).not.toContain(0.9)
+    expect(rates).toEqual([0.5, 0.75, 1, 1.25, 1.5, 2])
+  })
 })

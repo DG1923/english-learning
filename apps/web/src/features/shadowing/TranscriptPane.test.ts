@@ -49,6 +49,38 @@ describe("TranscriptPane", () => {
     expect(html).toContain("Instrumental / non-speech caption")
   })
 
+  it("marks the active sentence with the indigo tint and accent left border", () => {
+    const html = renderToStaticMarkup(
+      createElement(TranscriptPane, {
+        sentences: [
+          {
+            id: "1",
+            en: "Sure thing, would you like that with our house blend?",
+            vi: null,
+            startMs: 81_000,
+            endMs: 88_000,
+          },
+          {
+            id: "2",
+            en: "Let's go with the Ethiopian.",
+            vi: null,
+            startMs: 88_000,
+            endMs: 94_000,
+          },
+        ],
+        activeId: "1",
+        onSelect: vi.fn(),
+        status: "ready",
+      }),
+    )
+
+    expect(html).toContain('data-active-sentence="true"')
+    expect(html).toContain("bg-active-tint")
+    expect(html).toContain("border-l-4 border-active")
+    // The timestamp is read from the real sentence data, not a design fixture.
+    expect(html).toContain("1:21")
+  })
+
   it("renders usable empty-transcript and error states", () => {
     const emptyHtml = renderToStaticMarkup(
       createElement(TranscriptPane, {
@@ -112,5 +144,14 @@ describe("ShadowingControls & ShadowingPage", () => {
     const html = renderToStaticMarkup(createElement(ShadowingPage))
     expect(html).toContain("Shadowing")
     expect(html).toContain("Load video")
+  })
+
+  it("does not render a fake Record or Hold Space control", () => {
+    // Shadowing has no approved microphone/audio-capture scope. The Stitch
+    // Record Shadow control is a design fixture and never becomes a live
+    // button that pretends to capture audio.
+    const html = renderToStaticMarkup(createElement(ShadowingPage))
+    expect(html.toLowerCase()).not.toContain("hold space")
+    expect(html).not.toContain("Record Shadow")
   })
 })
