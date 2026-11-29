@@ -25,5 +25,9 @@ class UnauthorizedException(ApplicationError):
     """Raised when a request is not authorized."""
 
 
+class ConflictException(ApplicationError):
+    """Raised when a request cannot be admitted right now (retryable)."""
+
+
 class InfrastructureException(ApplicationError):
     """Raised when an infrastructure/backend call fails."""

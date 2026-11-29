@@ -2,10 +2,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import os
+from pathlib import Path
 from typing import Any, Callable
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from english_learning_api.application.courses_ingestion_application import (
+    ApplicationCoursesIngestion,
+)
 from english_learning_api.application.identity_application import IdentityApplication
 from english_learning_api.application.local_account_application import (
     LocalAccountApplication,
@@ -26,6 +30,9 @@ from english_learning_api.domain.voice import ContextWindow
 from english_learning_api.infra.audio.audio_store import AudioStore
 from english_learning_api.infra.catalog_audio import TtsCatalogAudioProvider
 from english_learning_api.infra.db.catalog_seed import ensure_catalog_seeded
+from english_learning_api.infra.db.courses_ingestion_store import (
+    SqliteCoursesIngestionStore,
+)
 from english_learning_api.infra.db.crud.vocabulary_catalog import (
     SqliteVocabularyCatalogRepository,
 )
@@ -113,6 +120,7 @@ class AppContainer:
     local_account_application: LocalAccountApplication = field(init=False)
     review_application: ApplicationReview = field(init=False)
     shadowing_library_application: ApplicationShadowingLibrary = field(init=False)
+    courses_ingestion_application: ApplicationCoursesIngestion = field(init=False)
     audio_store: AudioStore = field(init=False)
 
     def __post_init__(self) -> None:
@@ -183,6 +191,16 @@ class AppContainer:
         )
         self.shadowing_library_application = ApplicationShadowingLibrary(
             store=SqliteShadowingLibraryStore(factory)
+        )
+        courses_settings = self.settings.courses
+        self.courses_ingestion_application = ApplicationCoursesIngestion(
+            store=SqliteCoursesIngestionStore(
+                session_factory=factory,
+                staging_root=Path(courses_settings.staging_dir),
+                max_doc_bytes=courses_settings.max_doc_bytes,
+                max_staged_per_owner=courses_settings.max_staged_per_owner,
+            ),
+            settings=courses_settings,
         )
         self.audio_store = AudioStore(root_dir="./audio_store", retention_days=7)
 

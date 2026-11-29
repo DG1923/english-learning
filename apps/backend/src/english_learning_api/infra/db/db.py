@@ -32,8 +32,12 @@ def get_session_factory() -> sessionmaker[Session]:
 
 
 def _create_all(bind) -> None:
-    # Import registers the additive review and shadowing-library tables.
-    from english_learning_api.infra.db import review_store, shadowing_library_store
+    # Import registers the additive review, shadowing-library and courses tables.
+    from english_learning_api.infra.db import (
+        courses_ingestion_store,
+        review_store,
+        shadowing_library_store,
+    )
 
     ShareBase.metadata.create_all(bind=bind)
     if DbBase is not None:
