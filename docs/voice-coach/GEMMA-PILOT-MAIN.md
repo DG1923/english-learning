@@ -6,7 +6,7 @@ Set `LLM_API_URL` and, when the endpoint requires it, `LLM_API_KEY` in the API/w
 
 ## Remaining pilot verification
 
-- The HTTPS preview completed a synthetic mic turn with real LiveKit, Whisper, Gemma and Pocket TTS. Repeat on the candidate revision. Verify signed-in room ownership at the API boundary, audible output on a real device, disconnect/reconnect, and safe retry on inference timeout. The demo proxy login filter does not establish room ownership. The existing token route is marked dev-only and accepts caller-supplied identity and room.
+- The HTTPS preview completed a synthetic mic turn with real LiveKit, Whisper, Gemma and Pocket TTS. The integration candidate binds token issuance to the signed-in account, active room and per-document lease. Verify audible output on a real device, disconnect/reconnect, and safe retry on inference timeout. Track these release checks in #19 and #31.
 - A clean Shadowing test exposed a YouTube anti-bot response. Real YouTube audio and fresh-caption ingestion need a separate pass. Captions from cache and playback fixtures remain useful to exercise the practice UI.
 
 ## Voice tutor

@@ -389,7 +389,7 @@ export function VoicePage(props: any = {}) {
       setSttError(null)
       let room: any = null
       try {
-        const { token, url } = await fetchLivekitToken(sessionId, userId)
+        const { token, url } = await fetchLivekitToken(sessionId)
         const { Room } = await import("livekit-client")
         room = new Room()
         const publishSelectedModel = () => {
@@ -502,7 +502,7 @@ export function VoicePage(props: any = {}) {
         setLivekitStatus(`error: ${msg}`)
       }
     },
-    [userId, markAgentSpeaking, scheduleRecognitionRestart, suspendRecognition],
+    [markAgentSpeaking, scheduleRecognitionRestart, suspendRecognition],
   )
 
   const toggleMicrophone = useCallback(() => {

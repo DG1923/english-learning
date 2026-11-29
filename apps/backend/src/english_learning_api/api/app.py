@@ -63,6 +63,7 @@ def create_app() -> FastAPI:
     # Issue #87: a single lease has an opaque per-tab owner capability instead
     # of an unowned process-global slot. No reset endpoint is exposed.
     app.state.active_session_id = None
+    app.state.active_session_account = None
     app.state.active_session_owner = ""
     # Memory-only per-document lease: never persisted in browser storage.
     app.state.active_session_doc_lease = ""

@@ -134,12 +134,15 @@ export type LivekitTokenResult = {
 
 export async function fetchLivekitToken(
   sessionId: string,
-  userId: string = "default",
 ): Promise<LivekitTokenResult> {
   const response = await fetch("/api/livekit/token", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ user_id: userId, room: sessionId }),
+    body: JSON.stringify({
+      room: sessionId,
+      owner_token: getVoiceOwnerToken(),
+      doc_lease: getVoiceDocumentLease(),
+    }),
   })
   if (!response.ok) {
     throw new Error(await parseError(response))

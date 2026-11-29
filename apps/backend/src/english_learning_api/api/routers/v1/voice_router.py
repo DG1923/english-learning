@@ -13,6 +13,10 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
+from english_learning_api.api.helpers.identity_deps import (
+    get_current_principal,
+    verify_same_origin,
+)
 from english_learning_api.application.voice_application import (
     VOICE_MODELS,
     build_session_ready,
@@ -117,16 +121,26 @@ def _remember_ended(request: Request, session_id: str, owner: str) -> None:
 
 def _clear_lease(request: Request) -> None:
     request.app.state.active_session_id = None
+    request.app.state.active_session_account = None
     request.app.state.active_session_owner = ""
     request.app.state.active_session_doc_lease = ""
     request.app.state.active_session_briefing = None
     request.app.state.active_session_last_seen = 0.0
 
 
+def _voice_account(request: Request) -> str | None:
+    identity = getattr(request.app.state, "identity_application", None)
+    if identity is not None and (identity.settings.enabled or identity.settings.local_enabled):
+        verify_same_origin(request)
+        return get_current_principal(request).owner_id
+    return None
+
+
 @router.post("/voice/sessions")
 def start_session(request: Request, body: dict[str, Any] | None = None) -> dict[str, Any]:
     data = body or {}
-    user_id = (
+    account = _voice_account(request)
+    user_id = account or (
         data.get("user_id")
         or data.get("userId")
         or data.get("user")
@@ -146,7 +160,7 @@ def start_session(request: Request, body: dict[str, Any] | None = None) -> dict[
         active = _active_session(request)
         if active is not None:
             # Only the exact document that started this lease may repeat start.
-            if _lease_matches(request, data):
+            if _lease_matches(request, data) and request.app.state.active_session_account == account:
                 briefing = getattr(request.app.state, "active_session_briefing", None)
                 if briefing is None:
                     recovered = request.app.state.application_voice.get_briefing(str(active))
@@ -169,6 +183,7 @@ def start_session(request: Request, body: dict[str, Any] | None = None) -> dict[
             raise HTTPException(status_code=502, detail=str(exc)) from exc
         briefing_dict = _briefing_dict(briefing)
         request.app.state.active_session_id = session_id
+        request.app.state.active_session_account = account
         request.app.state.active_session_owner = owner
         request.app.state.active_session_doc_lease = doc
         request.app.state.active_session_briefing = briefing_dict
@@ -264,12 +279,17 @@ def resume_session(request: Request, body: dict[str, Any] | None = None) -> dict
     cannot take over the original tab's session.
     """
     data = body or {}
+    account = _voice_account(request)
     owner = _owner_token(data)
     if not owner:
         raise HTTPException(status_code=403, detail="owner capability required to resume")
     with _guard(request):
         active = _active_session(request)
-        if active is None or owner != getattr(request.app.state, "active_session_owner", ""):
+        if (
+            active is None
+            or owner != getattr(request.app.state, "active_session_owner", "")
+            or request.app.state.active_session_account != account
+        ):
             raise HTTPException(status_code=404, detail="no owned session to resume")
         last_seen = float(getattr(request.app.state, "active_session_last_seen", 0.0))
         if time.monotonic() - last_seen < VOICE_DOC_LIVENESS_SECONDS:

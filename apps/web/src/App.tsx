@@ -7,7 +7,8 @@ import { VocabularyPage } from "@/features/vocabulary/VocabularyPage"
 import { VoicePage } from "@/features/voice/VoicePage"
 import { IdentityControl } from "@/features/identity/IdentityControl"
 import { LocalAccountDialog } from "@/features/identity/LocalAccountDialog"
-import { consumeReturnTarget } from "@/features/identity/returnTarget"
+import { consumeReturnTarget, rememberReturnTarget } from "@/features/identity/returnTarget"
+import { LOGIN_HREF } from "@/features/identity/api"
 import { useIdentity } from "@/features/identity/useIdentity"
 import { DashboardPage } from "@/features/dashboard/DashboardPage"
 import { isShadowingLibraryEnabled, isVocabularyEnabled } from "@/lib/features"
@@ -114,7 +115,19 @@ export default function App() {
       />
     )
   } else if (path.startsWith("/voice")) {
-    page = <VoicePage />
+    page = !identity.config ? (
+      <main className="mx-auto max-w-[1200px] p-6" role="status">Checking Voice access…</main>
+    ) : identityEnabled && !identity.session?.authenticated ? (
+      <main className="mx-auto max-w-[1200px] space-y-4 p-6">
+        <h1 className="font-reading text-3xl">Voice Practice</h1>
+        <p>Sign in to start a voice session.</p>
+        {openLocalAccount ? (
+          <button type="button" onClick={openLocalAccount} className="min-h-11 rounded-md bg-active px-4 text-white">Sign in to practice</button>
+        ) : (
+          <a href={LOGIN_HREF} onClick={() => rememberReturnTarget("/voice")} className="inline-flex min-h-11 items-center rounded-md bg-active px-4 text-white">Sign in to practice</a>
+        )}
+      </main>
+    ) : <VoicePage />
   }
 
   const identityControl = identity.config && identityEnabled ? (

@@ -17,9 +17,8 @@ vi.mock("@/features/voice/VoicePage", () => ({
 vi.mock("@/features/vocabulary/VocabularyPage", () => ({
   VocabularyPage: () => createElement("div", { "data-testid": "page-vocabulary" }),
 }))
-vi.mock("@/features/identity/useIdentity", () => ({
-  useIdentity: () => ({ config: null, session: null, signOut: vi.fn() }),
-}))
+const { mockIdentity } = vi.hoisted(() => ({ mockIdentity: vi.fn() }))
+vi.mock("@/features/identity/useIdentity", () => ({ useIdentity: mockIdentity }))
 vi.mock("@/features/identity/IdentityControl", () => ({
   IdentityControl: () => createElement("div", { "data-testid": "identity-control" }),
 }))
@@ -32,6 +31,9 @@ function renderAt(
   libraryEnabled = false,
   search = "",
 ): string {
+  if (!mockIdentity.getMockImplementation()) {
+    mockIdentity.mockReturnValue({ config: { enabled: false }, session: null, signOut: vi.fn() })
+  }
   vi.stubGlobal("window", {
     location: { pathname: path, search },
     addEventListener: vi.fn(),
@@ -43,6 +45,7 @@ function renderAt(
 }
 
 afterEach(() => {
+  mockIdentity.mockReset()
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
 })
@@ -65,6 +68,15 @@ describe("App shell route selection", () => {
       expect(html, path).toContain('data-testid="page-voice"')
       expect(html).not.toContain('data-testid="page-shadowing"')
     }
+  })
+
+  it("offers guest sign-in before mounting the signed-in Voice workspace", () => {
+    mockIdentity.mockReturnValue({ config: { enabled: false, local_enabled: true }, session: null })
+    const guest = renderAt("/voice")
+    expect(guest).toContain("Sign in to practice")
+    expect(guest).not.toContain('data-testid="page-voice"')
+    mockIdentity.mockReturnValue({ config: { enabled: false, local_enabled: true }, session: { authenticated: true } })
+    expect(renderAt("/voice")).toContain('data-testid="page-voice"')
   })
 
   it("renders Vocabulary only when its existing flag is on", () => {
