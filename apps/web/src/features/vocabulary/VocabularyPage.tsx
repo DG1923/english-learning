@@ -4,6 +4,11 @@ import { rememberReturnTarget } from "../identity/returnTarget"
 import type { IdentitySession } from "../identity/types"
 import { fetchCatalogPage, CatalogApiError } from "./api"
 import {
+  getOptionalCollocations,
+  getOptionalMorphology,
+  hasConfirmedUsPronunciation,
+} from "./catalogPresentation"
+import {
   DEFAULT_FILTERS,
   hasActiveFilters,
   type CatalogFilters,
@@ -78,6 +83,13 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
   const reviewGateway = useMemo<ReviewGateway>(() => resolveReviewGateway(), [])
 
   const card = items[index] ?? null
+  // Labels and optional sections are derived only from fields the real catalog
+  // returns; absent fields are never rendered as if they existed.
+  const usPronunciation = card
+    ? hasConfirmedUsPronunciation(card.audio.source)
+    : false
+  const collocations = card ? getOptionalCollocations(card) : []
+  const morphology = card ? getOptionalMorphology(card) : null
 
   const ownerId = session?.authenticated ? session.owner_id : null
   // The explicit dev fixture may be practised without an account; the real API
@@ -395,7 +407,7 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
     >
       <main className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <header className="max-w-2xl">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--vocab-olive)]">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--vocab-accent)]">
             Vocabulary
           </p>
           <h1 className="mt-2 text-[32px] leading-tight font-medium tracking-tight sm:text-[36px]">
@@ -409,10 +421,10 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
 
         <section
           aria-labelledby="vocab-filters-heading"
-          className="mt-6 rounded-[14px] border border-[var(--vocab-rule)] bg-[var(--vocab-sheet)] p-4 sm:p-6"
+          className="mt-6 rounded-xl border border-[var(--vocab-rule)] bg-[var(--vocab-sheet)] p-4 sm:p-5"
         >
-          <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-            <div className="flex flex-col gap-6 sm:flex-row sm:gap-10">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+            <div className="flex flex-col gap-3 sm:flex-row sm:gap-6">
               <FilterGroup
                 id="vocab-filters-heading"
                 legend="Target exam"
@@ -469,11 +481,11 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
             {status === "ready" && card ? (
               <article
                 data-testid="vocab-card"
-                className="vocab-card-shadow overflow-hidden rounded-[14px] border border-[var(--vocab-rule)] bg-[var(--vocab-sheet)]"
+                className="vocab-card-shadow overflow-hidden rounded-xl border border-[var(--vocab-rule)] bg-[var(--vocab-sheet)]"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--vocab-rule)] bg-[var(--vocab-surface)]/60 px-4 py-3 sm:px-6">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded bg-[var(--vocab-soft-olive)] px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-[var(--vocab-olive)]">
+                    <span className="rounded bg-[var(--vocab-accent-tint)] px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-[var(--vocab-accent)]">
                       {card.part_of_speech}
                     </span>
                     <span className="text-[13px] text-[var(--vocab-muted)]">
@@ -489,7 +501,7 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
                         data-testid="vocab-due"
                         data-word-id={currentProgress.wordId}
                         data-due-at={currentProgress.dueAt}
-                        className="rounded bg-[var(--vocab-soft-olive)] px-2 py-1 text-[12px] font-medium text-[var(--vocab-olive)]"
+                        className="rounded bg-[var(--vocab-accent-tint)] px-2 py-1 text-[12px] font-medium text-[var(--vocab-accent)]"
                       >
                         Saved · due {formatDueDate(currentProgress.dueAt)}
                       </span>
@@ -503,11 +515,11 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
                       <h2
                         id="vocab-card-heading"
                         data-testid="vocab-word"
-                        className="text-[40px] leading-none font-medium tracking-tight sm:text-[48px]"
+                        className="vocab-display text-[44px] leading-none font-normal tracking-tight sm:text-[52px]"
                       >
                         {card.word}
                       </h2>
-                      <span className="vocab-mono text-sm text-[var(--vocab-muted)]">
+                      <span className="vocab-mono text-[15px] text-[var(--vocab-muted)]">
                         {card.phonetic}
                       </span>
                     </div>
@@ -518,14 +530,16 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
                       aria-describedby="vocab-audio-status"
                       className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--vocab-surface)] px-3.5 text-sm font-medium text-[var(--vocab-ink)] transition-colors hover:bg-[var(--vocab-surface-high)]"
                     >
-                      <span aria-hidden="true" className="text-lg leading-none text-[var(--vocab-olive)]">
+                      <span aria-hidden="true" className="text-lg leading-none text-[var(--vocab-accent)]">
                         {audioState === "playing" ? "◼" : "▶"}
                       </span>
                       {audioState === "playing"
                         ? "Playing"
                         : audioState === "error"
                           ? "Retry pronunciation"
-                          : "Listen"}
+                          : usPronunciation
+                            ? "Listen (US)"
+                            : "Listen"}
                     </button>
                   </div>
 
@@ -548,7 +562,7 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
                     <p
                       data-testid="vocab-audio-error"
                       role="alert"
-                      className="mt-3 rounded-lg border border-[var(--vocab-clay)]/30 bg-[#fdf1ef] px-3 py-2 text-sm text-[var(--vocab-clay)]"
+                      className="mt-3 rounded-lg border border-[var(--vocab-danger)]/30 bg-[var(--vocab-danger)]/10 px-3 py-2 text-sm text-[var(--vocab-danger-text)]"
                     >
                       Pronunciation audio didn&apos;t play. Check your sound or
                       try again.
@@ -562,14 +576,46 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
                     {card.meaning}
                   </p>
 
-                  <div className="mt-6 rounded-lg bg-[var(--vocab-paper)] p-4 sm:p-5">
+                  <div className="mt-6 rounded-lg bg-[var(--vocab-canvas)] p-4 sm:p-5">
                     <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--vocab-muted)]">
                       Example
                     </p>
                     <p className="mt-2 text-[16px] leading-7 italic text-[var(--vocab-ink)]">
                       “{highlightWord(card.example, card.word)}”
                     </p>
+                    <p className="vocab-mono mt-2 text-[11px] text-[var(--vocab-muted)]">
+                      Source: {card.provenance.source_name}
+                    </p>
                   </div>
+
+                  {collocations.length > 0 ? (
+                    <div className="mt-4 rounded-lg border border-[var(--vocab-rule)] bg-[var(--vocab-canvas)] p-4">
+                      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--vocab-muted)]">
+                        Collocations
+                      </p>
+                      <ul className="mt-2 flex flex-wrap gap-2">
+                        {collocations.map((item) => (
+                          <li
+                            key={item}
+                            className="rounded-lg border border-[var(--vocab-rule)] bg-[var(--vocab-sheet)] px-2.5 py-1 text-xs font-medium text-[var(--vocab-ink)]"
+                          >
+                            {item}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+
+                  {morphology ? (
+                    <details className="mt-4 rounded-lg border border-[var(--vocab-rule)] bg-[var(--vocab-canvas)] p-4">
+                      <summary className="cursor-pointer text-sm font-medium text-[var(--vocab-ink)]">
+                        Morphology
+                      </summary>
+                      <p className="mt-2 text-sm leading-6 text-[var(--vocab-muted)]">
+                        {morphology}
+                      </p>
+                    </details>
+                  ) : null}
 
                   <dl className="mt-6 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
                     <div className="rounded-lg bg-[var(--vocab-surface)]/70 p-3">
@@ -613,7 +659,7 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
                       aria-keyshortcuts="1"
                       onClick={() => void handleReview("again")}
                       disabled={reviewing || !canReview}
-                      className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--vocab-surface)] px-4 text-sm font-medium text-[var(--vocab-muted)] transition-colors hover:bg-[#fdf1ef] hover:text-[var(--vocab-clay)] disabled:cursor-not-allowed disabled:opacity-60"
+                      className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--vocab-surface)] px-4 text-sm font-medium text-[var(--vocab-muted)] transition-colors hover:bg-[var(--vocab-danger)]/10 hover:text-[var(--vocab-danger)] disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       <span aria-hidden="true">↺</span>
                       Again
@@ -627,7 +673,7 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
                       aria-keyshortcuts="2"
                       onClick={() => void handleReview("got_it")}
                       disabled={reviewing || !canReview}
-                      className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--vocab-olive)] px-4 text-sm font-medium text-white transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--vocab-accent)] px-4 text-sm font-medium text-white transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       <span aria-hidden="true">✓</span>
                       Got it
@@ -663,7 +709,7 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
                         data-testid="vocab-review-signin"
                         href={LOGIN_HREF}
                         onClick={() => rememberReturnTarget(window.location.pathname)}
-                        className="inline-flex min-h-10 items-center rounded-lg border border-[var(--vocab-rule)] px-3 text-[13px] font-medium text-[var(--vocab-olive)]"
+                        className="inline-flex min-h-10 items-center rounded-lg border border-[var(--vocab-rule)] px-3 text-[13px] font-medium text-[var(--vocab-accent)]"
                       >
                         Sign in to save
                       </a>
@@ -718,7 +764,7 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
                 {isLastCard ? (
                   <div
                     data-testid="vocab-end"
-                    className="border-t border-[var(--vocab-rule)] bg-[var(--vocab-soft-olive)]/60 px-4 py-5 sm:px-6"
+                    className="border-t border-[var(--vocab-rule)] bg-[var(--vocab-accent-tint)]/60 px-4 py-5 sm:px-6"
                   >
                     <p className="text-sm font-medium text-[var(--vocab-ink)]">
                       You&apos;ve reached the last card in this set.
@@ -730,7 +776,7 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
                       type="button"
                       data-testid="vocab-start-over"
                       onClick={() => void loadPage(0)}
-                      className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-[var(--vocab-olive)] px-4 text-sm font-medium text-white"
+                      className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-[var(--vocab-accent)] px-4 text-sm font-medium text-white"
                     >
                       Start over
                     </button>
@@ -743,7 +789,7 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
           <aside className="flex min-w-0 flex-col gap-4">
             <section
               aria-labelledby="vocab-about-heading"
-              className="rounded-[14px] border border-[var(--vocab-rule)] bg-[var(--vocab-sheet)] p-5"
+              className="rounded-xl border border-[var(--vocab-rule)] bg-[var(--vocab-sheet)] p-5"
             >
               <h2
                 id="vocab-about-heading"
@@ -785,7 +831,7 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
 
             <section
               aria-labelledby="vocab-practice-heading"
-              className="rounded-[14px] border border-[var(--vocab-rule)] bg-[var(--vocab-soft-olive)]/50 p-5"
+              className="rounded-xl border border-[var(--vocab-rule)] bg-[var(--vocab-accent-tint)]/50 p-5"
             >
               <h2
                 id="vocab-practice-heading"
@@ -808,7 +854,7 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
               {ownerId ? (
                 <p
                   data-testid="vocab-account"
-                  className="vocab-mono mt-2 text-xs text-[var(--vocab-olive)]"
+                  className="vocab-mono mt-2 text-xs text-[var(--vocab-accent)]"
                 >
                   {ownerId}
                 </p>
@@ -818,7 +864,7 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
             {tagPolicy ? (
               <section
                 aria-labelledby="vocab-policy-heading"
-                className="rounded-[14px] border border-[var(--vocab-rule)] bg-[var(--vocab-sheet)] p-5"
+                className="rounded-xl border border-[var(--vocab-rule)] bg-[var(--vocab-sheet)] p-5"
               >
                 <h2
                   id="vocab-policy-heading"
@@ -881,7 +927,7 @@ function FilterGroup({
               onChange={() => onChange(option.value)}
               className="peer sr-only"
             />
-            <span className="inline-flex min-h-11 items-center rounded-md px-3 text-sm text-[var(--vocab-muted)] transition-colors peer-checked:bg-[var(--vocab-sheet)] peer-checked:font-semibold peer-checked:text-[var(--vocab-olive)] peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--vocab-olive)]">
+            <span className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm text-[var(--vocab-muted)] transition-colors peer-checked:bg-[var(--vocab-accent-tint)] peer-checked:font-semibold peer-checked:text-[var(--vocab-accent)] peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--vocab-accent)]">
               {option.label}
             </span>
           </label>
@@ -896,7 +942,7 @@ function LoadingCard() {
     <div
       role="status"
       aria-live="polite"
-      className="vocab-card-shadow rounded-[14px] border border-[var(--vocab-rule)] bg-[var(--vocab-sheet)] p-6"
+      className="vocab-card-shadow rounded-xl border border-[var(--vocab-rule)] bg-[var(--vocab-sheet)] p-6"
     >
       <span className="sr-only">Loading vocabulary cards…</span>
       <div className="h-4 w-24 animate-pulse rounded bg-[var(--vocab-surface-high)]" />
@@ -920,19 +966,19 @@ function ErrorState({
     <div
       data-testid="vocab-error"
       role="alert"
-      className="vocab-card-shadow rounded-[14px] border border-[var(--vocab-clay)]/30 bg-[var(--vocab-sheet)] p-6"
+      className="vocab-card-shadow rounded-xl border border-[var(--vocab-danger)]/30 bg-[var(--vocab-sheet)] p-6"
     >
       <h2 className="text-[24px] font-medium text-[var(--vocab-ink)]">
         Vocabulary couldn&apos;t load
       </h2>
-      <p className="mt-2 text-sm leading-6 text-[var(--vocab-clay)]">
+      <p className="mt-2 text-sm leading-6 text-[var(--vocab-danger)]">
         {message}
       </p>
       <button
         type="button"
         data-testid="vocab-retry"
         onClick={onRetry}
-        className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-[var(--vocab-olive)] px-4 text-sm font-medium text-white"
+        className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-[var(--vocab-accent)] px-4 text-sm font-medium text-white"
       >
         Try again
       </button>
@@ -950,7 +996,7 @@ function EmptyState({
   return (
     <div
       data-testid="vocab-empty"
-      className="vocab-card-shadow rounded-[14px] border border-[var(--vocab-rule)] bg-[var(--vocab-sheet)] p-6"
+      className="vocab-card-shadow rounded-xl border border-[var(--vocab-rule)] bg-[var(--vocab-sheet)] p-6"
     >
       <h2 className="text-[24px] font-medium text-[var(--vocab-ink)]">
         No cards match these filters
@@ -963,7 +1009,7 @@ function EmptyState({
           type="button"
           data-testid="vocab-clear-filters"
           onClick={onClear}
-          className="inline-flex min-h-11 items-center rounded-lg bg-[var(--vocab-olive)] px-4 text-sm font-medium text-white"
+          className="inline-flex min-h-11 items-center rounded-lg bg-[var(--vocab-accent)] px-4 text-sm font-medium text-white"
         >
           Clear filters
         </button>
@@ -1039,7 +1085,7 @@ function highlightWord(example: string, word: string): ReactNode {
   return (
     <>
       {example.slice(0, start)}
-      <mark className="rounded bg-[var(--vocab-soft-olive)] px-0.5 text-[var(--vocab-olive)]">
+      <mark className="rounded bg-[var(--vocab-accent-tint)] px-0.5 text-[var(--vocab-accent)]">
         {example.slice(start, end)}
       </mark>
       {example.slice(end)}

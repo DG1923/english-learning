@@ -45,17 +45,19 @@ const SentenceRow = memo(function SentenceRow({
     <li
       ref={active ? activeItemRef : undefined}
       data-sentence-id={sentence.id}
+      data-active-sentence={active ? "true" : undefined}
+      aria-current={active ? "true" : undefined}
       className={cn(
         "rounded-md transition-colors",
         active
-          ? "bg-secondary text-secondary-foreground ring-1 ring-border"
+          ? "bg-active-tint ring-1 ring-active/30"
           : "hover:bg-accent/70",
       )}
     >
       <div
         className={cn(
           "flex flex-col gap-2 px-3 py-2.5",
-          active && "border-l-2 border-primary pl-2.5",
+          active && "border-l-4 border-active pl-2.5",
         )}
       >
         <button
@@ -64,9 +66,27 @@ const SentenceRow = memo(function SentenceRow({
           aria-pressed={active}
           className="w-full min-w-0 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <div className="mb-1 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span className="font-medium tabular-nums">#{index + 1}</span>
-            <span className="tabular-nums">{startLabel}</span>
+          <div className="mb-1 flex items-center justify-between gap-2 text-xs">
+            <span className="flex items-center gap-2">
+              <span className="font-medium tabular-nums text-muted-foreground">
+                #{index + 1}
+              </span>
+              {active ? (
+                <span className="font-mono text-[11px] font-semibold uppercase tracking-wide text-active">
+                  Active
+                </span>
+              ) : null}
+            </span>
+            <span
+              className={cn(
+                "tabular-nums",
+                active
+                  ? "font-mono font-semibold text-active"
+                  : "text-muted-foreground",
+              )}
+            >
+              {startLabel}
+            </span>
           </div>
           {cleanEn ? (
             <p className="text-sm font-medium leading-snug break-words text-foreground sm:text-base sm:leading-relaxed">
@@ -154,7 +174,9 @@ export const TranscriptPane = memo(function TranscriptPane({
     >
       <div className="shrink-0 border-b border-border px-4 py-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-medium text-foreground">Sentences</h2>
+          <h2 className="font-serif text-base font-medium text-foreground">
+            Transcript &amp; shadowing
+          </h2>
           {status === "ready" && sentences.length > 0 ? (
             <span className="text-xs tabular-nums text-muted-foreground">
               {sentences.length} lines

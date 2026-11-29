@@ -36,6 +36,50 @@ async function currentWord(page: Page) {
   return (await page.getByTestId("vocab-word").innerText()).trim()
 }
 
+/** WCAG ratio of the rendered error text over its composited ancestor backgrounds. */
+async function measuredAudioErrorContrast(page: Page) {
+  return page.getByTestId("vocab-audio-error").evaluate((element) => {
+    // Let Chromium convert and composite the colors. getComputedStyle may
+    // serialize them as oklab()/color(srgb ...), which a numeric RGB regex
+    // misreads; a 1x1 canvas accepts those strings and getImageData gives the
+    // actual composited sRGB pixels in DOM paint order.
+    const canvas = document.createElement("canvas")
+    canvas.width = 1
+    canvas.height = 1
+    const ctx = canvas.getContext("2d")
+    if (!ctx) throw new Error("2D canvas context unavailable")
+
+    const paint = (color: string): [number, number, number] => {
+      ctx.fillStyle = color
+      ctx.fillRect(0, 0, 1, 1)
+      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
+      return [r, g, b]
+    }
+
+    ctx.fillStyle = "#ffffff" // sheet behind the card
+    ctx.fillRect(0, 0, 1, 1)
+    const backgrounds: string[] = []
+    for (let node: HTMLElement | null = element; node; node = node.parentElement) {
+      backgrounds.push(getComputedStyle(node).backgroundColor)
+    }
+    // Outermost ancestor first so alpha layers stack in paint order.
+    let bg: [number, number, number] = [255, 255, 255]
+    for (let i = backgrounds.length - 1; i >= 0; i -= 1) bg = paint(backgrounds[i])
+    const text = paint(getComputedStyle(element).color)
+
+    const luminance = ([r, g, b]: [number, number, number]) => {
+      const channel = (v: number) => {
+        const c = v / 255
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      }
+      return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+    }
+    const a = luminance(text)
+    const b = luminance(bg)
+    return Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100
+  })
+}
+
 test.describe("S04 vocabulary study slice", () => {
   test("shows a real catalog card and plays its pronunciation", async ({
     page,
@@ -202,6 +246,11 @@ test.describe("S04 vocabulary study slice", () => {
 
     await page.getByTestId("vocab-listen").click()
     await expect(page.getByTestId("vocab-audio-error")).toBeVisible()
+    // Narrow contrast regression: Layer 2 measured 4.13:1 here; AA needs >4.5:1.
+    expect(await measuredAudioErrorContrast(page)).toBeGreaterThan(4.5)
+    await expect(page.getByTestId("vocab-audio-error")).toContainText(
+      /didn't play/i,
+    )
     await expect(page.getByTestId("vocab-listen")).toBeEnabled()
 
     await page.unroute("**/vocabulary/catalog/*/audio")
