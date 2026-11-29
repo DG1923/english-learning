@@ -1,0 +1,320 @@
+{
+  "contract_version": "s02-voice-recovery-vectors/V1",
+  "fixture_kind": "Deterministic test-vector appendix (machine-readable). Not a wire/HTTP schema and not a runtime test result. Extends the #37 fixture by reference; it does not redefine it.",
+  "status": "FIXTURE_DEFINED__NOT_RUN__GATE_E_NOT_AUTHORIZED",
+  "owner_issue": 47,
+  "parent_issue": 28,
+  "base_issue": 37,
+  "base_commit": "47f1fde545d56da38a6af06d32e322c5d5f2b2ad",
+  "branch": "voice-28",
+  "extends": {
+    "fixture": "s01-voice-session-turn.fixture.json",
+    "contract": "../s01-voice-session-turn-contract.V1.md",
+    "mode": "APPENDIX_BY_REFERENCE__NO_DUPLICATION"
+  },
+  "explanatory_note": "S02 #47 (subtask of #28) deterministically defines, but does not run, four vector families: hesitation without forced commit, duplicate and conflicting finals, stale audio after interrupt, and reconnect races (just inside/outside the 5 s grace and at the terminal fence). It reuses #37 session A IDs, event vocabulary and epoch algebra by reference and adds only an initial event timeline, the expected observable result and the exact boundary policy per vector. Gate E is NOT AUTHORIZED; no simulator, load, real audio, server call or runtime code; all cases are NOT_RUN and no PR/merge until Codex reviews. Owner-decision tie-breakers and confirmation semantics that are still open are recorded as PROPOSED, never as a PASS.",
+  "stt_source_note": "Fixture-local 'browser-stt' producer labels denote the canonical Voice Coach example: the owner-approved Chrome Web Speech final behind the pluggable SttProvider boundary. They are only an example label in this fixture and are not a decision about the pending general Gemma STT source; no STT provider selection is made or excluded here.",
+  "reused_from_base": {
+    "synthetic_ids": "Base fixture synthetic_ids, not redefined here: owner_a=own-s01-a, session_a=sess-s01-0001, room_a=room-s01-0001, session_epoch=1, turns turn-s01-0001/turn-s01-0002, stt_epoch=1.",
+    "counter_policy": "Inherited from base fixture epoch_rules: initial_response_epoch=0 means no current/active response, nothing publishable; start maps old_response_epoch -> response_epoch=old+1 and makes that epoch active; cancel/end fence old_response_epoch and leave no active response; (session_id,session_epoch) is never reused. 'old' and 'current' below mean old_response_epoch and response_epoch; 'fenced_epoch' is the base alias for the fenced old counter.",
+    "stale_audio_policy": "Inherited from #37 contract §3 item 4: a chunk whose response_epoch is not the current active epoch, whose session_epoch is stale, or whose session is terminal yields StaleAudioDropped and is never published (published=false).",
+    "event_envelope": "Base fixture event_envelope_required_fields and fixture_alias_map apply; fixture-local labels are observer labels, not a wire schema."
+  },
+  "shared_initial_state": {
+    "session_id": "sess-s01-0001",
+    "owner_id": "own-s01-a",
+    "room": "room-s01-0001",
+    "session_epoch": 1,
+    "response_epoch": 0,
+    "note": "Unless a vector overrides it, start from the base fixture state: session created for a verified owner, timer anchored to first audible (not token mint, first PCM or first LLM token), and no active response at counter 0. Reconnect vectors continue #37 T1 state: an active response already exists at response_epoch=3 and no new turn is accepted."
+  },
+  "case_result_policy": {
+    "default": "NOT_RUN",
+    "claim": "FIXTURE_DEFINED_ONLY",
+    "runtime_pass_claimed": false
+  },
+  "gate_status": {
+    "gate_t": "PENDING",
+    "gate_r": "PENDING",
+    "gate_p": "PENDING",
+    "architecture_adr": "DRAFT__OWNER_APPROVAL_REQUIRED",
+    "gate_e": "NOT_AUTHORIZED",
+    "gate_v": "NOT_RUN",
+    "pr_or_merge": "NONE__UNTIL_CODEX_REVIEW"
+  },
+  "dependencies": {
+    "#72": "Shared trusted app identity prerequisite; planning-only. Verified-owner session/room binding and fail-closed auth are required before cross-account or stale-audio runtime proof is possible; not granted by this fixture.",
+    "#23": "Parent S01 production dev task 'Authenticated voice session contract'. Deterministic vectors may be defined before it (per #28), but runtime acceptance waits for it.",
+    "#25": "S01 AI dev task 'LangChain Gemma audio adapter'. Real provider cancellation proof waits on it; this fixture does not substitute for real cancellation.",
+    "#26": "S01 BE/AI dev task 'Stream Pocket PCM and cancel synthesis'. Real provider cancellation proof waits on it; deterministic epoch fencing here is not physical audible-stop proof."
+  },
+  "open_items_proposed": [
+    {
+      "id": "OPEN-RECONNECT-EXACT-BOUNDARY",
+      "status": "PROPOSED__OWNER_DECISION_OPEN",
+      "topic": "Outcome at exactly t=5000ms of the reconnect grace; deterministic reviewer-approved tie-breaker required, no dual ACTIVE session. Exact choice not selected here.",
+      "source": ["ML06-09", "F06-09", "DECISIONS 2026-11-09 still OPEN: 5-second reconnect race authority"]
+    },
+    {
+      "id": "OPEN-DISCONNECT-CONFIRMATION-EVENT",
+      "status": "PROPOSED__OWNER_DECISION_OPEN",
+      "topic": "Which event constitutes a confirmed disconnect and the exact boundary/cleanup policy; owner selected the 5 s grace value but not the confirmation event.",
+      "source": ["ML-06 section 6 confirmation_event: OPEN, boundary_policy: OPEN", "DECISIONS 2026-11-09"]
+    },
+    {
+      "id": "OPEN-ATOMIC-TERMINAL-TIEBREAK",
+      "status": "PROPOSED__OWNER_DECISION_OPEN",
+      "topic": "Atomic same-timestamp tie-break and cleanup SLA when manual end, confirmed disconnect, expiry and a new final collide. The precedence order itself is owner-approved; its simultaneous-event atomic application is still OPEN.",
+      "source": ["CF-03", "CF-04", "F06-07", "F06-09", "ML06-10", "ML06-11", "DECISIONS T-07"]
+    },
+    {
+      "id": "OPEN-PAUSE-INFLIGHT-AUDIO",
+      "status": "PROPOSED__OWNER_DECISION_OPEN",
+      "topic": "Pause while tutor audio is audible or an STT interim is pending (cancel/resume chunk policy); a review blocker, not decided by this fixture.",
+      "source": ["CF-02", "F06-03", "ML06-13"]
+    }
+  ],
+  "vectors": [
+    {
+      "id": "S02-HES-01",
+      "title": "Natural hesitation (parameterized 0.5 s / 1.1 s) does not double-commit or force a correction",
+      "family": "hesitation_no_forced_commit",
+      "source_cases": ["F03-08", "TURN-01", "ML01-11", "ML01-03", "T1_NORMAL_TWO_TURN"],
+      "parameters": {
+        "hesitation_gap_ms": [500, 1100],
+        "binding": "initial_event_timeline[n=2].at_ms_after_first_interim is bound to hesitation_gap_ms",
+        "concrete_run": { "case_id": "S02-HES-01@1100ms", "hesitation_gap_ms": 1100 },
+        "other_run": { "case_id": "S02-HES-01@500ms", "hesitation_gap_ms": 500, "timeline_delta": "identical to the concrete run except initial_event_timeline[n=2].at_ms_after_first_interim = 500" }
+      },
+      "initial_event_timeline": [
+        { "n": 1, "event": "SttInterim", "producer": "browser-stt", "text_segment_id": "seg-a", "expect": { "committed_turns": 0, "response_epoch": 0 } },
+        { "n": 2, "event": "SttInterim", "producer": "browser-stt", "text_segment_id": "seg-b", "at_ms_after_first_interim": 1100, "parameter_binding": "hesitation_gap_ms", "case_ref": "S02-HES-01@1100ms", "expect": { "forced_correction": false, "response_epoch": 0 } },
+        { "n": 3, "event": "SttFinalProposed", "producer": "browser-stt", "turn_id": "turn-s01-0001", "stt_epoch": 1 },
+        { "n": 4, "event": "TurnAccepted", "producer": "api", "turn_id": "turn-s01-0001", "expect": { "before_llm": true, "committed_turns": 1 } },
+        { "n": 5, "event": "ResponseControl.start", "producer": "agent", "old_response_epoch": 0, "response_epoch": 1, "expect": { "pcm_epoch": 1, "audio_chunk_seq": 0 } }
+      ],
+      "expected_observable_result": {
+        "committed_turns": 1,
+        "responses": 1,
+        "response_during_hesitation": false,
+        "forced_mid_sentence_correction": false,
+        "counter_before_first_start": 0,
+        "active_response_epoch": 1
+      },
+      "exact_boundary_policy": "For both parameter values (500 ms and 1100 ms), the inter-phrase gap emits only transient SttInterim captions; it never commits a turn, starts a response or triggers a correction. The concrete timeline shown is bound to S02-HES-01@1100ms; the 500 ms run reuses it with only the bound delay changed. Only a browser-stt final commits, and commit is keyed once by (session_id, turn_id). Interims are never persisted as authoritative.",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "S02-HES-02",
+      "title": "Word-search hesitation yields a short hint and returns speaking control, not a forced completion",
+      "family": "hesitation_no_forced_commit",
+      "source_cases": ["F04-05", "F05-02"],
+      "initial_event_timeline": [
+        { "n": 1, "event": "SttFinalProposed", "producer": "browser-stt", "turn_id": "turn-s01-0001", "stt_epoch": 1, "text_class": "word_search_hesitation" },
+        { "n": 2, "event": "TurnAccepted", "producer": "api", "turn_id": "turn-s01-0001" },
+        { "n": 3, "event": "ResponseControl.start", "producer": "agent", "old_response_epoch": 0, "response_epoch": 1, "expect": { "response_kind": "short_hint_or_phrase_starter", "returns_speaking_control": true } }
+      ],
+      "expected_observable_result": {
+        "committed_turns": 1,
+        "forced_sentence_completion": false,
+        "coach_created_new_learner_turn_id": false,
+        "active_response_epoch": 1
+      },
+      "exact_boundary_policy": "A completed final that expresses word-search hesitation is still one learner turn. The coach response is a hint or phrase starter and hands control back; it does not force the learner to finish the sentence and does not mint a new turn_id. Whether a follow-up retry is offered follows F05-02, which remains a scenario definition, not executed proof.",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "S02-DUP-01",
+      "title": "Transport replay of the same final is TurnDuplicate with no second response",
+      "family": "duplicate_and_conflicting_finals",
+      "source_cases": ["T2_DUPLICATE_FINAL", "F02-03", "ML01-02", "ML06-06", "TURN-08"],
+      "initial_event_timeline": [
+        { "n": 1, "event": "SttFinalProposed", "producer": "browser-stt", "turn_id": "turn-s01-0001", "stt_epoch": 1 },
+        { "n": 2, "event": "TurnAccepted", "producer": "api", "turn_id": "turn-s01-0001" },
+        { "n": 3, "event": "ResponseControl.start", "producer": "agent", "old_response_epoch": 0, "response_epoch": 1 },
+        { "n": 4, "event": "SttFinalProposed", "producer": "browser-stt", "turn_id": "turn-s01-0001", "stt_epoch": 1, "expect": { "transport_replay_same_text": true } },
+        { "n": 5, "event": "TurnDuplicate", "producer": "api", "turn_id": "turn-s01-0001", "expect": { "response_epoch_unchanged": 1, "second_response": false, "original_result_replayed": true } }
+      ],
+      "expected_observable_result": {
+        "committed_turns": 1,
+        "responses": 1,
+        "active_response_epoch": 1,
+        "duplicate_no_new_response": true
+      },
+      "exact_boundary_policy": "Same (session_id, turn_id) with identical text is a duplicate identified by the base fixture event_id idempotency rule: no second commit, no epoch change, and the original result is replayed. A transport 200 is not an application ACK (F02-07); TurnDuplicate is emitted by the API before any second response.",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "S02-DUP-02",
+      "title": "Same turn_id with different text is TurnConflictRejected, not a duplicate",
+      "family": "duplicate_and_conflicting_finals",
+      "source_cases": ["F02-03", "ML01-06"],
+      "source_docs": ["../s01-voice-session-turn-contract.V1.md §2 retry semantics (same turn_id + different text -> TurnConflictRejected)"],
+      "initial_event_timeline": [
+        { "n": 1, "event": "SttFinalProposed", "producer": "browser-stt", "turn_id": "turn-s01-0001", "stt_epoch": 1 },
+        { "n": 2, "event": "TurnAccepted", "producer": "api", "turn_id": "turn-s01-0001" },
+        { "n": 3, "event": "ResponseControl.start", "producer": "agent", "old_response_epoch": 0, "response_epoch": 1 },
+        { "n": 4, "event": "SttFinalProposed", "producer": "browser-stt", "turn_id": "turn-s01-0001", "stt_epoch": 1, "expect": { "text_differs_from_first": true } },
+        { "n": 5, "event": "TurnConflictRejected", "producer": "api", "turn_id": "turn-s01-0001", "expect": { "no_commit": true, "response_epoch_unchanged": 1, "no_second_response": true } }
+      ],
+      "expected_observable_result": {
+        "committed_turns": 1,
+        "responses": 1,
+        "conflicting_commit": false,
+        "active_response_epoch": 1,
+        "analogy": "review-analogous 409"
+      },
+      "exact_boundary_policy": "Same (session_id, turn_id) with different text is a conflict, not a replay: the server does not overwrite the first committed text and does not start a second response. A genuinely new utterance or a FC-05 coaching retry must use a new turn_id; this vector never reuses turn-s01-0001 for a new idea.",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "S02-DUP-03",
+      "title": "Late final from a restarted recognizer is stale and cannot commit",
+      "family": "duplicate_and_conflicting_finals",
+      "source_cases": ["F02-04", "ML01-04", "ML03-16"],
+      "initial_event_timeline": [
+        { "n": 1, "event": "SttFinalProposed", "producer": "browser-stt", "turn_id": "turn-s01-0002", "stt_epoch": 2 },
+        { "n": 2, "event": "TurnAccepted", "producer": "api", "turn_id": "turn-s01-0002", "expect": { "current_stt_epoch": 2 } },
+        { "n": 3, "event": "ResponseControl.start", "producer": "agent", "old_response_epoch": 0, "response_epoch": 1, "expect": { "pcm_epoch": 1 } },
+        { "n": 4, "event": "SttFinalProposed", "producer": "browser-stt", "turn_id": "turn-s01-0001", "stt_epoch": 1, "expect": { "stale_recognizer_callback": true } },
+        { "n": 5, "event": "TurnRejected", "producer": "api", "turn_id": "turn-s01-0001", "expect": { "reason": "stale_stt_epoch", "model_call": false, "response_epoch_unchanged": 1 } }
+      ],
+      "expected_observable_result": {
+        "committed_turns": 1,
+        "stale_final_committed": false,
+        "model_calls_from_stale_final": 0,
+        "response_epoch_unchanged": true
+      },
+      "exact_boundary_policy": "stt_epoch advances on recognizer restart or provider replacement; a final whose stt_epoch is not the current one is rejected even if its turn_id is new. This is distinct from S02-DUP-01 (same-epoch replay) and S02-DUP-02 (same-epoch conflict). Zero stale responses is the required oracle.",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "S02-STALE-01",
+      "title": "Interrupted audio is fenced; stale PCM is dropped and is not physical-stop proof",
+      "family": "stale_audio_after_interrupt",
+      "source_cases": ["T3_INTERRUPTION_STALE_AUDIO", "F03-06", "F03-07", "ML01-09", "ML02-06", "ML02-07", "ML02-11"],
+      "initial_event_timeline": [
+        { "n": 1, "event": "TurnAccepted", "producer": "api", "turn_id": "turn-s01-0001" },
+        { "n": 2, "event": "ResponseControl.start", "producer": "agent", "old_response_epoch": 0, "response_epoch": 1, "expect": { "pcm_epoch": 1, "pcm_playing_epoch": 1, "audio_chunk_seq": 0 } },
+        { "n": 3, "event": "SpeechCandidate", "producer": "browser-stt" },
+        { "n": 4, "event": "InterruptConfirmed", "producer": "api" },
+        { "n": 5, "event": "ResponseControl.cancel", "producer": "agent", "old_response_epoch": 1, "response_epoch": 2, "expect": { "fenced_epoch": 1, "no_active_response_after_cancel": true, "canonical": "ResponseCancelRequested" } },
+        { "n": 6, "event": "StaleAudioDropped", "producer": "tts-adapter", "response_epoch": 1, "audio_chunk_seq": 1, "expect": { "published": false, "reason": "epoch_not_current" } },
+        { "n": 7, "event": "OutputStopped", "producer": "observer", "expect": { "measured": "physical_audible_stop", "not_inferred_from": "tts.cancel_or_queue_flush" } },
+        { "n": 8, "event": "SttFinalProposed", "producer": "browser-stt", "turn_id": "turn-s01-0002" },
+        { "n": 9, "event": "TurnAccepted", "producer": "api", "turn_id": "turn-s01-0002" },
+        { "n": 10, "event": "ResponseControl.start", "producer": "agent", "old_response_epoch": 2, "response_epoch": 3, "expect": { "new_audible_response": true } }
+      ],
+      "expected_observable_result": {
+        "fenced_epoch": 1,
+        "stale_chunk_published": false,
+        "active_response_epoch_after_new_turn": 3,
+        "physical_stop_is_observer_measured": true,
+        "cancel_acknowledgement_is_not_stop_proof": true
+      },
+      "exact_boundary_policy": "cancel fences old_response_epoch=1 and emits current=2 with no active response at 2; only chunks carrying the current active epoch are publishable, so the late epoch-1 chunk yields StaleAudioDropped and is never published. The same rule applies after end and after a terminal transition. Real provider cancel and audible-stop latency stay gated on #25/#26 and cannot be claimed from this fixture.",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "S02-REC-01",
+      "title": "Authenticated recovery just inside the 5 s grace keeps the same session",
+      "family": "reconnect_races",
+      "source_cases": ["T4_RECONNECT_THEN_EXPIRY", "F06-05", "ML06-07"],
+      "initial_event_timeline": [
+        { "n": 1, "event": "ReconnectPending", "producer": "transport", "at_ms": 0, "grace_deadline_ms": 5000, "expect": { "session_epoch": 1, "response_epoch_unchanged": 3 } },
+        { "n": 2, "event": "ReconnectRecovered", "producer": "api", "at_ms": 4999, "expect": { "same_session_id": true, "same_session_epoch": 1, "reverify_identity_and_room": true, "duplicate_agent": false, "duplicate_response": false, "no_new_turn": true } }
+      ],
+      "expected_observable_result": {
+        "session_terminated": false,
+        "active_response_epoch": 3,
+        "report": false,
+        "duplicate_agent_or_response": false
+      },
+      "exact_boundary_policy": "Recovery is strictly before the 5000 ms deadline (here 4999 ms) with identity and room ownership re-verified; it is a conditional same-session continuation on the same (session_id, session_epoch), with no new turn_id and no epoch change on ReconnectPending. It does not guarantee the Chrome recognizer survived; STT recovery is ML-03.",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "S02-REC-02",
+      "title": "Just outside the grace with confirmed disconnect is terminal with no report",
+      "family": "reconnect_races",
+      "source_cases": ["T4_RECONNECT_THEN_EXPIRY", "F06-06", "ML06-08"],
+      "initial_event_timeline": [
+        { "n": 1, "event": "ReconnectPending", "producer": "transport", "at_ms": 0, "grace_deadline_ms": 5000, "expect": { "response_epoch_unchanged": 3 } },
+        { "n": 2, "event": "ConfirmedLost", "producer": "transport", "at_ms": 5001, "expect": { "no_authenticated_recovery": true } },
+        { "n": 3, "event": "SessionTerminated", "producer": "api", "reason": "confirmed_disconnect", "expect": { "no_report": true, "no_resurrection": true } },
+        { "n": 4, "event": "SttFinalProposed", "producer": "browser-stt", "turn_id": "turn-s01-0002", "expect": { "after_terminal": true } },
+        { "n": 5, "event": "TurnRejected", "producer": "api", "expect": { "reason": "terminal" } },
+        { "n": 6, "event": "StaleAudioDropped", "producer": "tts-adapter", "response_epoch": 3, "expect": { "published": false, "reason": "terminal" } }
+      ],
+      "expected_observable_result": {
+        "session_terminated": true,
+        "terminal_reason": "confirmed_disconnect",
+        "active_epoch_3_turn_completed": false,
+        "report": false,
+        "late_audio_published": false
+      },
+      "exact_boundary_policy": "Recovery strictly after 5000 ms plus a confirmed disconnect terminates the old session permanently: no report, no bounded-turn completion (unlike expiry), no cached audio, no resurrection, and the terminal fence drops every later final and PCM chunk. The exact confirmation event is not selected by this fixture (see OPEN-DISCONNECT-CONFIRMATION-EVENT).",
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "S02-REC-03",
+      "title": "Exactly at the 5 s boundary: competing input candidates, winning outcome OPEN",
+      "family": "reconnect_races",
+      "source_cases": ["F06-09", "ML06-09"],
+      "initial_event_timeline": [
+        { "n": 1, "event": "ReconnectPending", "producer": "transport", "at_ms": 0, "grace_deadline_ms": 5000 }
+      ],
+      "competing_input_candidates_at_boundary": [
+        { "candidate": "ReconnectRecovered", "producer": "transport", "at_ms": 5000, "role": "input_candidate", "note": "Mutually exclusive with ConfirmedLost; both are offered, not both observed." },
+        { "candidate": "ConfirmedLost", "producer": "transport", "at_ms": 5000, "role": "input_candidate", "note": "Mutually exclusive with ReconnectRecovered; both are offered, not both observed." }
+      ],
+      "expected_observable_result": {
+        "winning_candidate": "OPEN__NOT_SELECTED_BY_THIS_FIXTURE",
+        "winner_is_exactly_one_of": ["ReconnectRecovered", "ConfirmedLost"],
+        "selection_status": "PROPOSED__OWNER_DECISION_OPEN",
+        "dual_active_session": false,
+        "pass_claimed": false
+      },
+      "exact_boundary_policy": "At t exactly 5000 ms the two listed events are competing input candidates, not two initial timeline events: exactly one may be the observed outcome. The fixture does not choose between recovery and confirmed loss; it asserts only the invariant that a deterministic, reviewer-approved tie-breaker must select one candidate with no dual ACTIVE session. The exact inclusive/exclusive rule remains OPEN from owner decisions. Do not record a PASS for either branch.",
+      "open_item_refs": ["OPEN-RECONNECT-EXACT-BOUNDARY", "OPEN-DISCONNECT-CONFIRMATION-EVENT"],
+      "status": "NOT_RUN"
+    },
+    {
+      "id": "S02-REC-04",
+      "title": "Terminal fence with same-timestamp precedence collision at the boundary",
+      "family": "reconnect_races",
+      "source_cases": ["T4_RECONNECT_THEN_EXPIRY", "CF-03", "CF-04", "F06-07", "F06-08", "F06-09", "ML06-10", "ML06-11", "ML06-12"],
+      "initial_event_timeline": [
+        { "n": 1, "event": "ReconnectPending", "producer": "transport", "at_ms": 0, "grace_deadline_ms": 5000, "expect": { "response_epoch_unchanged": 3 } }
+      ],
+      "requested_inputs_at_boundary": [
+        { "event": "ManualEnd", "producer": "api", "at_ms": 5000, "role": "requested_input" },
+        { "event": "ConfirmedLost", "producer": "transport", "at_ms": 5000, "role": "requested_input" },
+        { "event": "ExpiryReached", "producer": "api", "at_ms": 5000, "role": "requested_input" },
+        { "event": "SttFinalProposed", "producer": "browser-stt", "turn_id": "turn-s01-0002", "at_ms": 5000, "role": "requested_input" }
+      ],
+      "expected_outputs": {
+        "status": "PROPOSED__PER_OWNER_APPROVED_PRECEDENCE__NOT_RUN",
+        "runtime_assertion_made": false,
+        "note": "These are fixture expectations under the proposed application of the owner-approved precedence, not observed or executed runtime results.",
+        "events": [
+          { "event": "SessionTerminated", "producer": "api", "reason": "manual", "expect": { "per_owner_approved_precedence": "manual_end > confirmed_disconnect > expiry > new_turn", "no_report": true, "no_new_turn": true, "no_resurrection": true } },
+          { "event": "TurnRejected", "producer": "api", "expect": { "reason": "terminal" } },
+          { "event": "StaleAudioDropped", "producer": "tts-adapter", "response_epoch": 3, "expect": { "published": false } }
+        ]
+      },
+      "expected_observable_result": {
+        "selected_terminal_reason": "manual",
+        "selection_status": "PROPOSED__PER_OWNER_APPROVED_PRECEDENCE__NOT_RUN",
+        "runtime_assertion_made": false,
+        "report": false,
+        "new_turn_accepted": false,
+        "terminal_fence_monotonic": true,
+        "expiry_only_comparison": "If expiry were the sole boundary event: the bounded active epoch-3 turn completes, ResponseControl.end(old=3 -> response_epoch=4) fences output, visual-only ReportReady (evidence-gated), then SessionTerminated(reason=expiry)."
+      },
+      "exact_boundary_policy": "The precedence order manual_end > confirmed_disconnect > expiry > new_turn is owner-approved (DECISIONS T-07 / GT-05, #37 §3 item 6). The four same-timestamp entries above are requested inputs, and the SessionTerminated/TurnRejected/StaleAudioDropped entries are expected outputs under the proposed application of that precedence; no runtime assertion is made. What stays PROPOSED is the atomic same-timestamp tie-break and cleanup confirmation. After any terminal transition the fence is monotonic: no later turn, no publishable stale audio, and a report only on normal expiry.",
+      "open_item_refs": ["OPEN-ATOMIC-TERMINAL-TIEBREAK", "OPEN-DISCONNECT-CONFIRMATION-EVENT"],
+      "status": "NOT_RUN"
+    }
+  ]
+}
