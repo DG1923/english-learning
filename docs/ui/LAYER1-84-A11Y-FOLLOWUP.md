@@ -60,15 +60,17 @@ error copy and retry behavior are unchanged.
 | Combination | Foreground | Background | Ratio | AA (≥4.5:1) |
 |---|---|---|---|---|
 | Layer 2 finding (`text-[var(--vocab-danger)]` on 10% tint over white) | `#dc2626` | ≈`#fce9e9` | **4.13:1** | Fail |
-| Fixed (`text-[var(--vocab-danger-text)]` on same tint) | `#b91c1c` | ≈`#fce9e9` | **5.53:1** computed; **5.16:1** browser-measured | Pass |
+| Fixed (`text-[var(--vocab-danger-text)]` on same tint) | `#b91c1c` | ≈`#fce9e9` | **5.53:1** computed and **5.53:1** browser-measured | Pass |
 
-The computed ratio uses WCAG relative luminance with the 10% sRGB composite.
-The browser value was measured in Chromium via Playwright
-(`measuredAudioErrorContrast` in `vocabulary-study.e2e.ts`, which walks ancestor
-`background-color` values) on an isolated fixture server; it is lower because
-Tailwind v4 composites the `/10` modifier differently, but still above AA.
-`audioErrorContrast.test.ts` pins both: the new combination must exceed 4.5:1
-and the old one must remain below it.
+Both ratios use WCAG relative luminance. The computed value comes from
+`audioErrorContrast.test.ts` (10% sRGB composite of the CSS tokens). The browser
+value comes from Chromium via Playwright (`measuredAudioErrorContrast` in
+`vocabulary-study.e2e.ts`): it paints the computed `background-color` / `color`
+strings into a 1x1 canvas and reads back the composited sRGB pixels. That is
+needed because Tailwind v4 can serialize computed colors as `oklab()` /
+`color(srgb ...)`; the earlier numeric RGB regex misread those channels and
+under-reported the ratio as 5.16:1. Both measurements now agree at 5.53:1.
+`audioErrorContrast.test.ts` also pins the old combination below 4.5:1.
 
 ### 3. Pre-existing findings — classification (not waived as new defects)
 
@@ -90,3 +92,25 @@ being classified, and neither is touched by this follow-up.
 - `playwright.vocabulary.live.config.ts` (5252/8028/8118) and the temporary base
   config (5263/8039/8129) — route-once classification. None of the prior
   verifier's 5281/8081/8121 were used.
+
+### 5. Layer 1 follow-up — test-only corrections (post-Layer 2)
+
+Layer 2 confirmed both production fixes in Chromium. Two E2E-side corrections
+were needed; neither touches production code.
+
+- `apps/web/e2e/shadowing.e2e.ts` — the new `sr-only` status `<p>` renders
+  `"Looping off. In caption gap."`, so the substring locator
+  `getByText("In caption gap")` matched both it and the visible chip and failed
+  in strict mode. Reproduced on a fresh dedicated Vite server (port 5277), then
+  scoped the locator with `{ exact: true }`, which matches only the chip. The
+  real behavior assertion (gap chip visible, sentence stays at 2 of 3) is
+  unchanged.
+- `apps/web/e2e/vocabulary-study.e2e.ts` — `measuredAudioErrorContrast` no longer
+  parses computed color strings as RGB; Chromium composites them through a 1x1
+  canvas, yielding the same 5.53:1 as Layer 2 (the old parser reported 5.16:1).
+  The AA `> 4.5` assertion is unchanged.
+
+Final verification used fresh isolated ports 5279 (Shadowing) and 5239
+(Vocabulary); none of 5291/8091/8191, 5293/8093/8193 or the earlier verifier
+ports were reused. Temporary runner configs are verification-only and are not
+part of this change.

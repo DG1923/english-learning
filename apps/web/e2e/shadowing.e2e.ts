@@ -445,7 +445,9 @@ test.describe("Shadowing UI/FE fixture E2E", () => {
     await page.evaluate(() => {
       ;(window as unknown as { __YT_MOCK__: { setTime: (s: number) => void } }).__YT_MOCK__.setTime(9.5)
     })
-    await expect(page.getByText("In caption gap")).toBeVisible()
+    // Exact text targets the visible gap chip, not the new sr-only live status
+    // ("Looping off. In caption gap.") that carries the same phrase.
+    await expect(page.getByText("In caption gap", { exact: true })).toBeVisible()
     // Must stay on sentence 2, NOT jump back to sentence 1
     await expect(page.getByText("Sentence 2 of 3")).toBeVisible()
 

@@ -39,24 +39,35 @@ async function currentWord(page: Page) {
 /** WCAG ratio of the rendered error text over its composited ancestor backgrounds. */
 async function measuredAudioErrorContrast(page: Page) {
   return page.getByTestId("vocab-audio-error").evaluate((element) => {
-    type C = { r: number; g: number; b: number; a: number }
-    const channels = (value: string): C => {
-      const n = (value.match(/[\d.]+/g) ?? []).map(Number)
-      return { r: n[0] ?? 0, g: n[1] ?? 0, b: n[2] ?? 0, a: n[3] ?? 1 }
+    // Let Chromium convert and composite the colors. getComputedStyle may
+    // serialize them as oklab()/color(srgb ...), which a numeric RGB regex
+    // misreads; a 1x1 canvas accepts those strings and getImageData gives the
+    // actual composited sRGB pixels in DOM paint order.
+    const canvas = document.createElement("canvas")
+    canvas.width = 1
+    canvas.height = 1
+    const ctx = canvas.getContext("2d")
+    if (!ctx) throw new Error("2D canvas context unavailable")
+
+    const paint = (color: string): [number, number, number] => {
+      ctx.fillStyle = color
+      ctx.fillRect(0, 0, 1, 1)
+      const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
+      return [r, g, b]
     }
-    const over = (fg: C, bg: { r: number; g: number; b: number }) => ({
-      r: fg.r * fg.a + bg.r * (1 - fg.a),
-      g: fg.g * fg.a + bg.g * (1 - fg.a),
-      b: fg.b * fg.a + bg.b * (1 - fg.a),
-    })
-    const layers: C[] = []
+
+    ctx.fillStyle = "#ffffff" // sheet behind the card
+    ctx.fillRect(0, 0, 1, 1)
+    const backgrounds: string[] = []
     for (let node: HTMLElement | null = element; node; node = node.parentElement) {
-      layers.push(channels(getComputedStyle(node).backgroundColor))
+      backgrounds.push(getComputedStyle(node).backgroundColor)
     }
-    let bg = { r: 255, g: 255, b: 255 }
-    for (let i = layers.length - 1; i >= 0; i -= 1) bg = over(layers[i], bg)
-    const text = over(channels(getComputedStyle(element).color), bg)
-    const luminance = ({ r, g, b }: { r: number; g: number; b: number }) => {
+    // Outermost ancestor first so alpha layers stack in paint order.
+    let bg: [number, number, number] = [255, 255, 255]
+    for (let i = backgrounds.length - 1; i >= 0; i -= 1) bg = paint(backgrounds[i])
+    const text = paint(getComputedStyle(element).color)
+
+    const luminance = ([r, g, b]: [number, number, number]) => {
       const channel = (v: number) => {
         const c = v / 255
         return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
