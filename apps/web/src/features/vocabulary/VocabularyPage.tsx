@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { LOGIN_HREF } from "../identity/api"
+import { rememberReturnTarget } from "../identity/returnTarget"
 import type { IdentitySession } from "../identity/types"
 import { fetchCatalogPage, CatalogApiError } from "./api"
 import {
@@ -661,6 +662,7 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
                       <a
                         data-testid="vocab-review-signin"
                         href={LOGIN_HREF}
+                        onClick={() => rememberReturnTarget(window.location.pathname)}
                         className="inline-flex min-h-10 items-center rounded-lg border border-[var(--vocab-rule)] px-3 text-[13px] font-medium text-[var(--vocab-olive)]"
                       >
                         Sign in to save

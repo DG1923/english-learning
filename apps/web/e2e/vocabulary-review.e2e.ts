@@ -11,18 +11,72 @@ async function openVocabulary(page: Page) {
   await expect(page.getByTestId("vocab-card")).toBeVisible()
 }
 
-async function signIn(page: Page, account: "a" | "b") {
-  await page.goto("/api/v1/auth/login")
-  await expect(page.locator(`#login-${account}`)).toBeVisible()
-  await page.locator(`#login-${account}`).click()
-  await page.waitForURL("http://127.0.0.1:5251/")
+/** Reach a control with real Tab presses, as in the reported reproduction. */
+async function focusViaTab(page: Page, testId: string, maxTabs = 30) {
+  const target = page.getByTestId(testId)
+  for (let step = 0; step < maxTabs; step += 1) {
+    await page.keyboard.press("Tab")
+    if (await target.evaluate((el) => el === document.activeElement)) return
+  }
+  throw new Error(`could not reach ${testId} with Tab in ${maxTabs} presses`)
+}
+
+/** The only goto is the starting page; the return from sign-in is automatic. */
+async function signIn(
+  page: Page,
+  account: "a" | "b",
+  activation: "click" | "keyboard" = "click",
+) {
   await openVocabulary(page)
+  await expect(page.getByTestId("identity-signin")).toBeVisible()
+
+  const signInLink = page.getByTestId("identity-signin")
+  if (activation === "keyboard") {
+    await focusViaTab(page, "identity-signin")
+    await expect(signInLink).toBeFocused()
+    await page.keyboard.press("Enter")
+  } else {
+    await signInLink.click()
+  }
+
+  const accountLink = page.locator(`#login-${account}`)
+  await expect(accountLink).toBeVisible()
+  if (activation === "keyboard") {
+    await accountLink.focus()
+    await expect(accountLink).toBeFocused()
+    await page.keyboard.press("Enter")
+  } else {
+    await accountLink.click()
+  }
+
+  // Direct return: the callback's fixed landing is "/", but the one-time
+  // non-sensitive marker brings the user straight back to the starting page.
+  await expect(page).toHaveURL(/\/vocabulary$/)
+  await expect(page.getByTestId("vocab-page")).toBeVisible()
   await expect(page.getByTestId("identity-owner")).toBeVisible()
 }
 
 async function signOut(page: Page) {
   await page.getByTestId("identity-signout").click()
   await expect(page.getByTestId("identity-signin")).toBeVisible()
+}
+
+/** Assert the element at the link's center really is the link, not an overlay. */
+async function expectRealHitTarget(page: Page, testId: string) {
+  const locator = page.getByTestId(testId)
+  await locator.scrollIntoViewIfNeeded()
+  await expect(locator).toBeVisible()
+  const box = await locator.boundingBox()
+  expect(box, `${testId} must have a layout box`).not.toBeNull()
+  const topmostIsTarget = await page.evaluate(
+    ({ id, x, y }) => {
+      const target = document.querySelector(`[data-testid="${id}"]`)
+      const hit = document.elementFromPoint(x, y)
+      return !!target && !!hit && (hit === target || target.contains(hit))
+    },
+    { id: testId, x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 },
+  )
+  expect(topmostIsTarget, `${testId} center must be the real hit target`).toBe(true)
 }
 
 /** Move to a card this account has never reviewed in this run. */
@@ -73,6 +127,55 @@ test("signed-out state is honest while catalog filtering, real audio and 390px l
   )
   expect(overflow).toBeLessThanOrEqual(0)
   await page.screenshot({ path: "test-results/vocabulary-live-signed-out-390.png" })
+})
+
+test("click sign-in returns directly to Vocabulary and nav/identity have real hit targets at 390px", async ({
+  page,
+}) => {
+  await openVocabulary(page)
+  await expectRealHitTarget(page, "identity-signin")
+  await expectRealHitTarget(page, "nav-voice")
+  await expectRealHitTarget(page, "nav-vocabulary")
+
+  await signIn(page, "a")
+  await expect(page.getByTestId("vocab-account")).toContainText(/^own_/)
+  await expectRealHitTarget(page, "identity-owner")
+  await expectRealHitTarget(page, "identity-signout")
+  await expectRealHitTarget(page, "nav-voice")
+  await expectRealHitTarget(page, "nav-vocabulary")
+
+  // Reproduce the blocker: reach the signed-in root through the normal nav,
+  // where the old fixed overlay used to cover Voice and Vocabulary.
+  await page.getByTestId("nav-shadowing").click()
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/")
+  await expectRealHitTarget(page, "nav-voice")
+  await expectRealHitTarget(page, "nav-vocabulary")
+  await expectRealHitTarget(page, "identity-signout")
+
+  // Keyboard activation from the root still reaches Vocabulary.
+  const vocabLink = page.getByTestId("nav-vocabulary")
+  await vocabLink.focus()
+  await expect(vocabLink).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/vocabulary")
+  await expect(page.getByTestId("vocab-page")).toBeVisible()
+  await expectRealHitTarget(page, "vocab-got-it")
+})
+
+test("keyboard sign-in returns directly to Vocabulary and sign-out is keyboard accessible", async ({
+  page,
+}) => {
+  await signIn(page, "a", "keyboard")
+  await expect(page).toHaveURL(/\/vocabulary$/)
+  await expect(page.getByTestId("identity-owner")).toBeVisible()
+  await expectRealHitTarget(page, "identity-signout")
+
+  const signOutButton = page.getByTestId("identity-signout")
+  await signOutButton.focus()
+  await expect(signOutButton).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(page.getByTestId("identity-signin")).toBeVisible()
+  await expectRealHitTarget(page, "identity-signin")
 })
 
 test("saves through the real API and restores the server word id and due date after reload", async ({

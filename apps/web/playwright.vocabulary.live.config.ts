@@ -15,8 +15,9 @@ const DB_PATH = join(
   `review-live-${Date.now()}-${process.pid}.db`,
 ).replaceAll("\\", "/")
 
-const FRONTEND = "http://127.0.0.1:5251"
-const ISSUER = "http://127.0.0.1:8117"
+// Separate ports from the 5251/8027/8117 reservation used by other workers.
+const FRONTEND = "http://127.0.0.1:5252"
+const ISSUER = "http://127.0.0.1:8118"
 const REDIRECT_URI = `${FRONTEND}/api/v1/auth/callback`
 
 export default defineConfig({
@@ -43,14 +44,14 @@ export default defineConfig({
       timeout: 90_000,
       env: {
         S04_ISSUER_URL: ISSUER,
-        S04_ISSUER_PORT: "8117",
+        S04_ISSUER_PORT: "8118",
         S04_REDIRECT_URI: REDIRECT_URI,
       },
     },
     {
       command:
-        "uv --directory ../backend run python -m uvicorn english_learning_api.api.main:app --host 127.0.0.1 --port 8027",
-      url: "http://127.0.0.1:8027/api/v1/auth/config",
+        "uv --directory ../backend run python -m uvicorn english_learning_api.api.main:app --host 127.0.0.1 --port 8028",
+      url: "http://127.0.0.1:8028/api/v1/auth/config",
       reuseExistingServer: false,
       timeout: 90_000,
       env: {
@@ -67,7 +68,7 @@ export default defineConfig({
     },
     {
       command:
-        "corepack pnpm exec vite --config vite.vocabulary.live.config.ts --host 127.0.0.1 --port 5251 --strictPort",
+        "corepack pnpm exec vite --config vite.vocabulary.live.config.ts --host 127.0.0.1 --port 5252 --strictPort",
       url: FRONTEND,
       reuseExistingServer: false,
       timeout: 90_000,
