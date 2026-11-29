@@ -1,0 +1,288 @@
+{
+  "contract_version": "1.0.0",
+  "owner_issue": 35,
+  "contract_issue": 61,
+  "catalog_dependency_issue": 33,
+  "shared_with": ["S01#23"],
+  "shared_auth_prerequisite_issue": 72,
+  "auth_blocked": true,
+  "auth_block_reason": "No reusable trusted caller authentication primitive exists in apps/backend or libs/db. Shared app-auth prerequisite #72 is planning-only; #62 and #64 stay parked. See s04-review.md §6.",
+  "endpoint_enabled_in_production": false,
+  "executor_authorized": false,
+  "scope_note": "Fixture expectations only. These are contract-shape assertions, not runtime proof: no endpoint is enabled, no auth provider is implemented, and no HTTP call is made.",
+  "credential_transport": {
+    "requirement": "server-verified application credential/principal resolving the owner",
+    "status": "OPEN — #72 has not selected a credential transport",
+    "bearer_examples_are_illustrative": true,
+    "same_origin_secure_session_cookie_not_excluded": true
+  },
+
+  "word_id_pattern": "^s04-b[12]-[a-z0-9-]+$",
+  "word_id_pattern_note": "Fixture-level seed detail only. The client contract treats word_id as an opaque stable catalog ID.",
+  "fixture_word_ids_verified_against_seed": [
+    "s04-b1-agenda",
+    "s04-b1-confirm",
+    "s04-b1-deadline",
+    "s04-b2-allocate",
+    "s04-b2-mitigate",
+    "s04-b2-consensus"
+  ],
+  "catalog_total_cards": 24,
+  "catalog_seed_commit": "8cbc723f2fac5f36adb3a946a72bb9f4a134c603",
+
+  "ratings": ["again", "got_it"],
+
+  "sample_requests": {
+    "again": {
+      "method": "POST",
+      "path": "/api/v1/vocabulary/review",
+      "note": "owner resolved server-side from verified application credential/principal (transport pending #72); not supplied in body",
+      "body": {
+        "word_id": "s04-b1-agenda",
+        "rating": "again",
+        "idempotency_key": "00000000-0000-4000-8000-000000000001"
+      }
+    },
+    "got_it": {
+      "method": "POST",
+      "path": "/api/v1/vocabulary/review",
+      "note": "owner resolved server-side from verified application credential/principal (transport pending #72); not supplied in body",
+      "body": {
+        "word_id": "s04-b1-agenda",
+        "rating": "got_it",
+        "idempotency_key": "00000000-0000-4000-8000-000000000002"
+      }
+    },
+    "exact_retry_same_key": {
+      "method": "POST",
+      "path": "/api/v1/vocabulary/review",
+      "note": "identical body as got_it; 200 with original reviewed_at and due_at, no update",
+      "body": {
+        "word_id": "s04-b1-agenda",
+        "rating": "got_it",
+        "idempotency_key": "00000000-0000-4000-8000-000000000002"
+      }
+    },
+    "same_key_different_payload": {
+      "method": "POST",
+      "path": "/api/v1/vocabulary/review",
+      "note": "same key as got_it but a different rating; 409",
+      "body": {
+        "word_id": "s04-b1-agenda",
+        "rating": "again",
+        "idempotency_key": "00000000-0000-4000-8000-000000000002"
+      }
+    }
+  },
+
+  "sample_responses": {
+    "created_201": {
+      "status": 201,
+      "body": {
+        "saved": true,
+        "idempotency_key": "00000000-0000-4000-8000-000000000002",
+        "word_id": "s04-b1-agenda",
+        "rating": "got_it",
+        "reviewed_at": "2026-11-29T01:06:00Z",
+        "due_at": "2026-12-02T01:06:00Z"
+      }
+    },
+    "idempotent_replay_200": {
+      "status": 200,
+      "note": "exact retry: original reviewed_at and due_at returned; no update",
+      "body": {
+        "saved": true,
+        "idempotency_key": "00000000-0000-4000-8000-000000000002",
+        "word_id": "s04-b1-agenda",
+        "rating": "got_it",
+        "reviewed_at": "2026-11-29T01:06:00Z",
+        "due_at": "2026-12-02T01:06:00Z"
+      }
+    },
+    "conflict_same_key_different_payload_409": {
+      "status": 409,
+      "body": {
+        "detail": "idempotency_key already used with different payload"
+      }
+    },
+    "unknown_word_404": {
+      "status": 404,
+      "note": "owner-scoped lookup; word_id value is not echoed",
+      "body": {
+        "detail": "word_id not found in catalog"
+      }
+    },
+    "owner_field_422": {
+      "status": 422,
+      "note": "single deterministic rule applied before any other validation",
+      "body": {
+        "detail": "request body must not contain owner identity fields"
+      }
+    },
+    "validation_error_422": {
+      "status": 422,
+      "note": "malformed rating, missing field, or bad idempotency_key format",
+      "body": {
+        "detail": [
+          {
+            "type": "enum",
+            "loc": ["body", "rating"],
+            "msg": "Input should be 'again' or 'got_it'",
+            "input": "perfect"
+          }
+        ]
+      }
+    },
+    "unauthenticated_401": {
+      "status": 401,
+      "note": "missing or invalid verified application credential; transport pending #72; raised via UnauthorizedException",
+      "body": {
+        "detail": "Not authenticated"
+      }
+    }
+  },
+
+  "owner_field_rejection": {
+    "forbidden_fields": ["user_id", "owner", "subject", "account_id"],
+    "request_body": {
+      "word_id": "s04-b1-agenda",
+      "rating": "got_it",
+      "idempotency_key": "00000000-0000-4000-8000-000000000003",
+      "user_id": "caller-claimed-owner"
+    },
+    "rule": "reject every caller-supplied identity field with one deterministic 422; never silently ignore it",
+    "response": "owner_field_422"
+  },
+
+  "idempotency_scope": {
+    "key_pair": ["verified_owner", "idempotency_key"],
+    "owner_source": "verified application credential/principal; transport pending #72; never the request body",
+    "global_key_lookup": false,
+    "key_format": "UUID v4 (RFC 4122); generated by client via crypto.randomUUID()",
+    "scenarios": {
+      "same_key_same_payload_same_owner": "200 OK — original reviewed_at and due_at returned; no update",
+      "same_key_different_payload_same_owner": "409 Conflict — key committed with different word_id or rating",
+      "same_key_different_owner": "two independent 201 Created responses; no disclosure that the other owner used the key",
+      "different_key_same_word": "201 Created per request — independent keys",
+      "concurrent_same_key_same_payload": "exactly one commit wins; loser receives 200 OK idempotent replay; no duplicate rows",
+      "concurrent_same_key_different_payload": "one commit wins; the other receives 409 Conflict",
+      "future_owner_scoped_resource_lookup": "404 Not Found for another owner's resource; never 403, never discloses existence"
+    },
+    "retention_policy": {
+      "proposal": "24-hour minimum window",
+      "alternative": "retain receipts alongside review history indefinitely so an old retry cannot silently mutate state",
+      "status": "OPEN — owner decision D1",
+      "old_retry_must_not_mutate_state": true
+    }
+  },
+
+  "scheduling_proposal": {
+    "status": "PROPOSAL — Stitch-based; flagged until evidence confirms it",
+    "intervals": {
+      "again": "+10 minutes from reviewed_at",
+      "got_it": "+3 days from reviewed_at"
+    },
+    "advanced_adaptive_scheduling": "deferred to a future ticket (D5); basic fixed scheduling is in #35 scope and must not be deferred"
+  },
+
+  "clock_rules": {
+    "authority": "server UTC only",
+    "format": "ISO 8601 with Z suffix",
+    "reviewed_at_assigned_by": "server at commit time",
+    "due_at_assigned_by": "server at commit time from reviewed_at + rating interval",
+    "client_time_accepted": false,
+    "stable_across_reload": true
+  },
+
+  "progress_reads": {
+    "motivation": "#35 expressly requires due dates stable across page reload",
+    "single_word": {
+      "method": "GET",
+      "path": "/api/v1/vocabulary/review/{word_id}",
+      "owner_selector_accepted": false,
+      "success_status": 200,
+      "not_reviewed_status": 404,
+      "not_reviewed_detail": "no review found",
+      "response_fields": ["word_id", "rating", "reviewed_at", "due_at"]
+    },
+    "bounded_list": {
+      "method": "GET",
+      "path": "/api/v1/vocabulary/review",
+      "query": "word_ids=s04-b1-agenda,s04-b1-confirm&limit=50",
+      "max_limit": 50,
+      "owner_selector_accepted": false,
+      "success_status": 200,
+      "response_fields": ["items", "total"]
+    },
+    "reload_acceptance": "reload re-reads due_at from the stored record; it does not recompute or change the value"
+  },
+
+  "auth_infrastructure_audit": {
+    "UnauthorizedException": {
+      "location": "apps/backend/src/english_learning_api/shared/exception/exceptions.py",
+      "maps_to_http": 401,
+      "via": "apps/backend/src/english_learning_api/api/helpers/exception_handler.py",
+      "reusable_for_review": true,
+      "note": "error class only; no verified principal/credential transport mechanism present"
+    },
+    "livekit_router_user_id": {
+      "location": "apps/backend/src/english_learning_api/api/routers/v1/livekit_router.py",
+      "trusted": false,
+      "note": "caller-supplied user_id from JSON body; explicitly marked No auth by design in LK-1"
+    },
+    "voice_router_user_id": {
+      "location": "apps/backend/src/english_learning_api/api/routers/v1/voice_router.py",
+      "trusted": false,
+      "note": "reads user_id from body, falls back to 'default'; same antipattern"
+    },
+    "db_user_id_column": {
+      "location": "libs/db/src/db/datatypes.py and apps/backend/src/english_learning_api/infra/memory/memory_sqlite.py",
+      "trusted": false,
+      "note": "schema-level owner keying and filtering only; no verification"
+    },
+    "verdict": "NO trusted principal exists. #62 and #64 stay parked and are not unblocking authorities; production review endpoint waits on #72 supplying Depends(get_current_user_id) with a verified application credential/principal; transport undecided pending #72."
+  },
+
+  "block_status": {
+    "#72": "BLOCKED — planning only; shared app-auth prerequisite, no provider implemented",
+    "#62": "PARKED — own scope; not a unblocking authority for #35",
+    "#64": "PARKED — own scope; not a unblocking authority for #35",
+    "#35": "BLOCKED on app-auth prerequisite",
+    "#61": "CONTRACT DEFINED — no executor work, no schema change",
+    "endpoint": "NOT enabled in production",
+    "executor": "NOT authorized"
+  },
+
+  "open_decisions": [
+    {
+      "id": "D1",
+      "topic": "Idempotency retention policy (24 h floor vs indefinite with review history)",
+      "assumption": "24 h minimum floor",
+      "status": "OPEN"
+    },
+    {
+      "id": "D2",
+      "topic": "Confirm again = +10 min, got_it = +3 days scheduling intervals",
+      "assumption": "Stitch-based proposal; not finalized",
+      "status": "OPEN"
+    },
+    {
+      "id": "D3",
+      "topic": "Credential type for #72 app-auth prerequisite",
+      "assumption": "Not assumed; tracked in #72 (planning only)",
+      "status": "OPEN"
+    },
+    {
+      "id": "D4",
+      "topic": "Bounded progress-list endpoint in #35 scope?",
+      "assumption": "Assumed in-scope; see s04-review.md §4.3",
+      "status": "OPEN"
+    },
+    {
+      "id": "D5",
+      "topic": "Advanced adaptive scheduling (SM-2 / Leitner) ticket number",
+      "assumption": "Deferred until D2 is confirmed",
+      "status": "OPEN"
+    }
+  ]
+}
