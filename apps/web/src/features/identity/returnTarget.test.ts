@@ -36,6 +36,13 @@ describe("post-login return marker", () => {
     expect(storage.getItem("el_post_login_return")).toBe("/voice")
   })
 
+  it("returns a learner who signs in from the Shadowing Library to that page", () => {
+    rememberReturnTarget("/shadowing/library")
+    expect(storage.getItem("el_post_login_return")).toBe("/shadowing/library")
+    expect(consumeReturnTarget()).toBe("/shadowing/library")
+    expect(consumeReturnTarget()).toBeNull()
+  })
+
   it("keeps the fixed safe default and rejects open redirects", () => {
     for (const path of [
       "/",
@@ -44,6 +51,9 @@ describe("post-login return marker", () => {
       "/vocabulary?next=https://evil.test",
       "/voice#fragment",
       "/admin",
+      "//shadowing/library",
+      "/shadowing/library?next=https://evil.test",
+      "/shadowing/library/extra",
     ]) {
       rememberReturnTarget(path)
       expect(storage.getItem("el_post_login_return")).toBeNull()

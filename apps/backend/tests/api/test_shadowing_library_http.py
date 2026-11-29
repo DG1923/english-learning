@@ -197,6 +197,29 @@ def test_line_retries_converge_and_progress_is_real(harness) -> None:
     assert _line(client, VIDEO_A, "abc").status_code == 422
 
 
+def test_revisiting_a_counted_line_moves_resume_and_survives_reopen(harness) -> None:
+    app, issuer, _ = harness
+    client = _client(app)
+    _login(client, issuer, "a")
+    assert _save(client).status_code == 201
+
+    assert _line(client, VIDEO_A, "2").status_code == 201
+    assert _line(client, VIDEO_A, "5").status_code == 201
+    revisit = _line(client, VIDEO_A, "2")
+    assert revisit.status_code == 200
+    assert revisit.json()["replayed"] is True
+
+    progress = client.get(f"{PATH}/{VIDEO_A}/progress").json()
+    assert progress["lines_practiced"] == 2
+    assert progress["last_line_id"] == "2"
+    assert client.get(PATH).json()["items"][0]["last_line_id"] == "2"
+
+    # A fresh client with the same verified cookie sees the persisted cursor.
+    reopened = _client(app)
+    reopened.cookies.update(client.cookies)
+    assert reopened.get(f"{PATH}/{VIDEO_A}/progress").json() == progress
+
+
 # --- referential integrity -------------------------------------------------
 
 

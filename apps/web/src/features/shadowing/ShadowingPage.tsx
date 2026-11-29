@@ -9,6 +9,7 @@ import {
 import { Button } from "@/components/ui/button"
 import type { IdentitySession } from "@/features/identity/types"
 import { recordLineProgress, saveSavedVideo } from "@/features/shadowing-library/api"
+import { isShadowingLibraryEnabled } from "@/lib/features"
 import { parseYouTubeId } from "@/lib/youtube"
 import { parseShadowingDeepLink } from "./shadowingDeepLink"
 import {
@@ -50,6 +51,7 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
   const initialVideoId = initialLink.videoId
   const resumeLineId = initialLink.lineId
   const authenticated = identityEnabled && session?.authenticated === true
+  const libraryEnabled = isShadowingLibraryEnabled()
 
   const [urlInput, setUrlInput] = useState("")
   const [submittedUrl, setSubmittedUrl] = useState(
@@ -174,14 +176,15 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
     player.seekTo(sentence.startMs / 1000, true)
   }, [player, sentences, resumeLineId])
 
-  // A signed-in learner's Studio activity is what the Library lists. URLs are
-  // normalized above; no audio, transcript text or caller owner is sent.
+  // A signed-in learner's Studio activity is what the Library lists, but only
+  // when the additive flag is on. URLs are normalized above; no audio,
+  // transcript text or caller owner is sent.
   useEffect(() => {
-    if (!authenticated || !videoId) return
+    if (!libraryEnabled || !authenticated || !videoId) return
     void saveSavedVideo(videoId).catch(() => {
       // The Studio remains usable when persistence is unavailable.
     })
-  }, [authenticated, videoId])
+  }, [authenticated, libraryEnabled, videoId])
 
   const sentenceIndexMap = useMemo(() => {
     const map = new Map<string, number>()
@@ -445,13 +448,13 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
         return
       }
       seekAndPlaySentence(sentence, { keepLoop: false, play: true })
-      if (authenticated && videoIdRef.current) {
+      if (libraryEnabled && authenticated && videoIdRef.current) {
         void recordLineProgress(videoIdRef.current, id).catch(() => {
           // Playback stays the primary action; a save failure is non-fatal.
         })
       }
     },
-    [authenticated, seekAndPlaySentence],
+    [authenticated, libraryEnabled, seekAndPlaySentence],
   )
 
   const handlePrevious = useCallback(() => {
@@ -618,13 +621,15 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
           Paste a YouTube URL. Timed EN (+ VI if available) loads from the
           backend via yt-dlp.
         </p>
-        <a
-          data-testid="shadowing-library-link"
-          href="/shadowing/library"
-          className="inline-flex min-h-11 items-center rounded-lg text-sm text-active underline decoration-rule underline-offset-4 hover:bg-active-tint"
-        >
-          Saved videos
-        </a>
+        {libraryEnabled ? (
+          <a
+            data-testid="shadowing-library-link"
+            href="/shadowing/library"
+            className="inline-flex min-h-11 items-center rounded-lg text-sm text-active underline decoration-rule underline-offset-4 hover:bg-active-tint"
+          >
+            Saved videos
+          </a>
+        ) : null}
       </header>
 
       <form

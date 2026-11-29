@@ -36,7 +36,8 @@ class ShadowingLibraryStore(Protocol):
         sentence_id: str,
         updated_at: datetime,
     ) -> tuple[LineProgress, bool]:
-        """Record one practiced line for this owner's saved video."""
+        """Record one practiced line; a retry refreshes the newest-selection
+        cursor without adding a row or accepting an older delayed timestamp."""
         ...
 
     def get_progress(

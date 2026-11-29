@@ -3,12 +3,15 @@
 Follows the S04 #35 review-store boundary: owner is an injected verified
 value, every lookup and write is scoped by ``owner_id``, and natural-key
 inserts rely on UNIQUE constraints so retries converge without a
-check-then-insert race. No audio, transcript text or caller owner is stored.
+check-then-insert race. An exact retry refreshes that row's timestamp so the
+Resume cursor follows the newest purposeful selection; a stale request cannot
+rewind it. No audio, transcript text or caller owner is stored.
 """
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from sqlalchemy import (
@@ -18,6 +21,8 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     select,
+    text,
+    update,
 )
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Mapped, Session, mapped_column, sessionmaker
@@ -95,7 +100,10 @@ def _line(row: ShadowingLineProgressRow) -> LineProgress:
 
 
 def _summary(video_id: str, rows: list[ShadowingLineProgressRow]) -> ProgressSummary:
-    newest = max(rows, key=lambda row: row.id)
+    # Distinct rows are the real practiced-line count. The cursor follows the
+    # newest purposeful selection (its refreshed timestamp), not insert order:
+    # revisiting an already counted line must become Resume's target.
+    newest = max(rows, key=lambda row: (row.updated_at, row.id))
     return ProgressSummary(
         video_id=video_id,
         lines_practiced=len(rows),
@@ -109,13 +117,27 @@ class SqliteShadowingLibraryStore:
     def __init__(self, session_factory: sessionmaker[Session]) -> None:
         self._session_factory = session_factory
 
+    @contextmanager
+    def _session(self) -> Iterator[Session]:
+        """Yield this adapter's session with SQLite FK checks enabled.
+
+        The pragma is set on the checked-out connection before any statement,
+        so the declared composite FK (and its cascade) is enforced at runtime.
+        This is scoped to this store only; the shared engine and other features
+        keep their existing behavior.
+        """
+        with self._session_factory() as session:
+            if session.get_bind().dialect.name == "sqlite":
+                session.connection().exec_driver_sql("PRAGMA foreign_keys=ON")
+            yield session
+
     def save_video(
         self, owner: LibraryOwner, video_id: str, saved_at: datetime
     ) -> tuple[SavedVideo, bool]:
         self._require_owner(owner)
         canonical = self._canonical(video_id)
         try:
-            with self._session_factory() as session:
+            with self._session() as session:
                 row = SavedVideoRow(
                     owner_id=owner.owner_id,
                     video_id=canonical,
@@ -148,7 +170,7 @@ class SqliteShadowingLibraryStore:
     ) -> tuple[tuple[SavedVideo, ...], Mapping[str, ProgressSummary]]:
         self._require_owner(owner)
         try:
-            with self._session_factory() as session:
+            with self._session() as session:
                 rows = session.scalars(
                     select(SavedVideoRow)
                     .where(SavedVideoRow.owner_id == owner.owner_id)
@@ -187,8 +209,14 @@ class SqliteShadowingLibraryStore:
         self._require_owner(owner)
         canonical = self._canonical(video_id)
         line = self._line_id(sentence_id)
+        practiced_at = updated_at.astimezone(timezone.utc)
+        line_key = (
+            ShadowingLineProgressRow.owner_id == owner.owner_id,
+            ShadowingLineProgressRow.video_id == canonical,
+            ShadowingLineProgressRow.sentence_id == line,
+        )
         try:
-            with self._session_factory() as session:
+            with self._session() as session:
                 parent = session.scalar(
                     select(SavedVideoRow).where(
                         SavedVideoRow.owner_id == owner.owner_id,
@@ -201,19 +229,26 @@ class SqliteShadowingLibraryStore:
                     owner_id=owner.owner_id,
                     video_id=canonical,
                     sentence_id=line,
-                    updated_at=updated_at.astimezone(timezone.utc),
+                    updated_at=practiced_at,
                 )
                 session.add(row)
                 try:
                     session.commit()
                 except IntegrityError:
                     session.rollback()
+                    # An exact retry refreshes the cursor without inserting a
+                    # second row. The conditional update is atomic and refuses
+                    # an older delayed request, so a stale PUT cannot move
+                    # Resume behind a newer purposeful selection.
+                    session.execute(
+                        update(ShadowingLineProgressRow)
+                        .where(*line_key)
+                        .where(ShadowingLineProgressRow.updated_at < practiced_at)
+                        .values(updated_at=practiced_at)
+                    )
+                    session.commit()
                     existing = session.scalar(
-                        select(ShadowingLineProgressRow).where(
-                            ShadowingLineProgressRow.owner_id == owner.owner_id,
-                            ShadowingLineProgressRow.video_id == canonical,
-                            ShadowingLineProgressRow.sentence_id == line,
-                        )
+                        select(ShadowingLineProgressRow).where(*line_key)
                     )
                     if existing is None:
                         raise LibraryStoreError(
@@ -232,7 +267,7 @@ class SqliteShadowingLibraryStore:
         self._require_owner(owner)
         canonical = self._canonical(video_id)
         try:
-            with self._session_factory() as session:
+            with self._session() as session:
                 parent = session.scalar(
                     select(SavedVideoRow).where(
                         SavedVideoRow.owner_id == owner.owner_id,
@@ -259,7 +294,7 @@ class SqliteShadowingLibraryStore:
         self._require_owner(owner)
         canonical = self._canonical(video_id)
         try:
-            with self._session_factory() as session:
+            with self._session() as session:
                 rows = session.scalars(
                     select(ShadowingLineProgressRow.sentence_id)
                     .where(ShadowingLineProgressRow.owner_id == owner.owner_id)
