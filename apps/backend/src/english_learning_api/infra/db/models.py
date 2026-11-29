@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -83,6 +83,43 @@ class IdentityPendingRow(Base):
     code_verifier: Mapped[str] = mapped_column(String(256), nullable=False)
     created_at: Mapped[int] = mapped_column(Integer, nullable=False)
     expires_at: Mapped[int] = mapped_column(Integer, nullable=False)
+    consumed_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class UserProfileRow(Base):
+    """#95 — one stable account profile keyed by the shared owner id."""
+
+    __tablename__ = "user_profiles"
+
+    owner_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class LocalAuthIdentityRow(Base):
+    """#95 — separate local provider identity; password hash stays server-side."""
+
+    __tablename__ = "local_auth_identities"
+    __table_args__ = (
+        UniqueConstraint("username_norm", name="uq_local_identity_username_norm"),
+    )
+
+    owner_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("user_profiles.owner_id", ondelete="CASCADE"), primary_key=True
+    )
+    username_norm: Mapped[str] = mapped_column(String(128), nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class GuestTransferRow(Base):
+    """#95 — one-time guest link slot; no guest records are moved by this slice."""
+
+    __tablename__ = "guest_transfers"
+    __table_args__ = (Index("ix_guest_transfers_dest", "dest_owner_id"),)
+
+    guest_owner_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    dest_owner_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[int] = mapped_column(Integer, nullable=False)
     consumed_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
