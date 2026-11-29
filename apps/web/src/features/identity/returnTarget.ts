@@ -8,7 +8,7 @@
  * and no caller-controlled URL (only an exact allowlisted path is accepted).
  */
 const STORAGE_KEY = "el_post_login_return"
-const ALLOWED_PATHS = new Set(["/voice", "/vocabulary", "/shadowing/library"])
+const ALLOWED_PATHS = new Set(["/voice", "/vocabulary", "/shadowing", "/shadowing/library"])
 
 export function rememberReturnTarget(pathname: string): void {
   try {

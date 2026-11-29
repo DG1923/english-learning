@@ -36,10 +36,10 @@ describe("post-login return marker", () => {
     expect(storage.getItem("el_post_login_return")).toBe("/voice")
   })
 
-  it("returns a learner who signs in from the Shadowing Library to that page", () => {
-    rememberReturnTarget("/shadowing/library")
-    expect(storage.getItem("el_post_login_return")).toBe("/shadowing/library")
-    expect(consumeReturnTarget()).toBe("/shadowing/library")
+  it.each(["/shadowing", "/shadowing/library"])("returns to %s after sign-in", (path) => {
+    rememberReturnTarget(path)
+    expect(storage.getItem("el_post_login_return")).toBe(path)
+    expect(consumeReturnTarget()).toBe(path)
     expect(consumeReturnTarget()).toBeNull()
   })
 
@@ -52,6 +52,7 @@ describe("post-login return marker", () => {
       "/voice#fragment",
       "/admin",
       "//shadowing/library",
+      "/shadowing?next=https://evil.test",
       "/shadowing/library?next=https://evil.test",
       "/shadowing/library/extra",
     ]) {
