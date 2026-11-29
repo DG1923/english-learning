@@ -113,6 +113,19 @@ def test_login_sets_opaque_cookie_without_any_provider_token() -> None:
         assert leaked not in cookie_header
 
 
+def test_secure_cookie_attributes_are_emitted_when_configured() -> None:
+    client, issuer_client, *_ = _harness(cookie_secure=True)
+    # A Secure cookie is only replayed by the browser over https; use an
+    # https base URL so the pending cookie survives the callback round trip.
+    secure_client = TestClient(client.app, base_url="https://testserver", follow_redirects=False)
+    response, _, _ = _login(secure_client, issuer_client, "a")
+    assert response.status_code == 302
+    header = response.headers.get("set-cookie", "")
+    assert "Secure" in header
+    assert "HttpOnly" in header
+    assert "SameSite=lax" in header
+
+
 def test_two_synthetic_accounts_are_stable_and_isolated() -> None:
     client_a, issuer_a, app_a, _, _ = _harness()
     result_a, _, _ = _login(client_a, issuer_a, "a")

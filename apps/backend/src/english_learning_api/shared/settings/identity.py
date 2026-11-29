@@ -104,10 +104,27 @@ class IdentitySetting(BaseSettings):
         _require_absolute_url("redirect_uri", self.redirect_uri, allow_loopback_http=True)
         if not self.allowed_origin:
             raise ValueError("redirect_uri must contain an origin")
+        # Insecure cookies are a fixture-only concession: a real HTTPS app
+        # origin must never be configured with Secure=false.
+        if not self.cookie_secure and not _is_loopback_dev_origin(self.allowed_origin):
+            raise ValueError(
+                "IDENTITY_COOKIE_SECURE=false is only allowed for a loopback "
+                "development origin"
+            )
         if not self.post_login_path.startswith("/") or self.post_login_path.startswith("//"):
             raise ValueError("post_login_path must be a same-origin absolute path")
         if not self.post_logout_path.startswith("/") or self.post_logout_path.startswith("//"):
             raise ValueError("post_logout_path must be a same-origin absolute path")
+
+
+def _is_loopback_dev_origin(origin: str) -> bool:
+    """Only literal http loopback origins may opt out of Secure cookies."""
+    parts = urlsplit(origin)
+    if parts.scheme != "http" or not parts.netloc:
+        return False
+    if parts.path not in ("", "/") or parts.query or parts.fragment:
+        return False
+    return (parts.hostname or "").lower() in ("127.0.0.1", "localhost", "::1")
 
 
 def _require_absolute_url(name: str, value: str, *, allow_loopback_http: bool) -> None:

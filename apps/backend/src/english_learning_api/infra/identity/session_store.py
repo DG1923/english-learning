@@ -11,6 +11,8 @@ import secrets
 import time
 from typing import Callable
 
+from sqlalchemy import update
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from english_learning_api.domain.identity.models import (
@@ -54,24 +56,37 @@ class SqlAlchemyIdentityStore:
     def consume_pending(self, handle: str, now: int) -> PendingLogin:
         if not handle:
             raise UnauthorizedException("missing pending login")
-        with self._factory() as session:
-            row = (
-                session.query(IdentityPendingRow)
-                .filter(IdentityPendingRow.handle_hash == _digest(handle))
-                .first()
+        digest = _digest(handle)
+        # One atomic conditional claim: only one transaction can set
+        # consumed_at from NULL, so exactly one caller wins the login.
+        claim = (
+            update(IdentityPendingRow)
+            .where(
+                IdentityPendingRow.handle_hash == digest,
+                IdentityPendingRow.consumed_at.is_(None),
+                IdentityPendingRow.expires_at > now,
             )
-            if row is None or row.consumed_at is not None or row.expires_at <= now:
+            .values(consumed_at=now)
+            .returning(
+                IdentityPendingRow.state,
+                IdentityPendingRow.nonce,
+                IdentityPendingRow.code_verifier,
+                IdentityPendingRow.created_at,
+                IdentityPendingRow.expires_at,
+            )
+        )
+        with self._factory() as session:
+            row = session.execute(claim).mappings().one_or_none()
+            if row is None:
                 raise UnauthorizedException("invalid, expired or reused login")
-            # Single use: consume before any token exchange (RFC 9700 §2.1.1).
-            row.consumed_at = now
             session.commit()
             return PendingLogin(
                 handle=handle,
-                state=row.state,
-                nonce=row.nonce,
-                code_verifier=row.code_verifier,
-                created_at=row.created_at,
-                expires_at=row.expires_at,
+                state=row["state"],
+                nonce=row["nonce"],
+                code_verifier=row["code_verifier"],
+                created_at=row["created_at"],
+                expires_at=row["expires_at"],
             )
 
     def resolve_owner(self, issuer: str, subject: str) -> str:
@@ -88,17 +103,38 @@ class SqlAlchemyIdentityStore:
             )
             if row is not None:
                 return row.owner_id
-            owner_id = "own_" + secrets.token_hex(16)
-            session.add(
-                IdentityOwnerRow(
-                    owner_id=owner_id,
-                    issuer=issuer,
-                    subject=subject,
-                    created_at=int(time.time()),
-                )
-            )
-            session.commit()
-            return owner_id
+        owner_id = "own_" + secrets.token_hex(16)
+        for attempt in range(3):
+            try:
+                with self._factory() as session:
+                    session.add(
+                        IdentityOwnerRow(
+                            owner_id=owner_id,
+                            issuer=issuer,
+                            subject=subject,
+                            created_at=int(time.time()),
+                        )
+                    )
+                    session.commit()
+                    return owner_id
+            except IntegrityError:
+                # A concurrent first login won UNIQUE(issuer, subject). Read
+                # its committed owner rather than surfacing a 500.
+                with self._factory() as session:
+                    winner = (
+                        session.query(IdentityOwnerRow)
+                        .filter(
+                            IdentityOwnerRow.issuer == issuer,
+                            IdentityOwnerRow.subject == subject,
+                        )
+                        .one_or_none()
+                    )
+                    if winner is not None:
+                        return winner.owner_id
+            except OperationalError as exc:
+                if "locked" not in str(exc).lower() or attempt == 2:
+                    raise
+        raise UnauthorizedException("could not resolve a stable owner")
 
     def create_session(
         self, owner_id: str, issuer: str, subject: str, ttl: int, now: int
@@ -152,24 +188,46 @@ class SqlAlchemyIdentityStore:
                 owner_id=row.owner_id, issuer=row.issuer, subject=row.subject
             )
 
-    def revoke_session(self, token: str, now: int) -> bool:
+    def revoke_session(self, token: str | None, now: int) -> bool:
+        if not token:
+            return False
+        revoke = (
+            update(IdentitySessionRow)
+            .where(
+                IdentitySessionRow.token_hash == _digest(token),
+                IdentitySessionRow.revoked_at.is_(None),
+                IdentitySessionRow.expires_at > now,
+            )
+            .values(revoked_at=now)
+        )
         with self._factory() as session:
-            row = self._active_row(session, token, now)
-            if row is None:
+            result = session.execute(revoke)
+            if result.rowcount != 1:
                 return False
-            row.revoked_at = now
             session.commit()
             return True
 
-    def rotate_session(self, token: str, now: int, ttl: int) -> str | None:
+    def rotate_session(self, token: str | None, now: int, ttl: int) -> str | None:
+        if not token:
+            return None
+        new_token = secrets.token_urlsafe(48)
+        rotate = (
+            update(IdentitySessionRow)
+            .where(
+                IdentitySessionRow.token_hash == _digest(token),
+                IdentitySessionRow.revoked_at.is_(None),
+                IdentitySessionRow.expires_at > now,
+            )
+            .values(
+                token_hash=_digest(new_token),
+                issued_at=now,
+                expires_at=now + ttl,
+                rotated_at=now,
+            )
+        )
         with self._factory() as session:
-            row = self._active_row(session, token, now)
-            if row is None:
+            result = session.execute(rotate)
+            if result.rowcount != 1:
                 return None
-            new_token = secrets.token_urlsafe(48)
-            row.token_hash = _digest(new_token)
-            row.issued_at = now
-            row.expires_at = now + ttl
-            row.rotated_at = now
             session.commit()
             return new_token

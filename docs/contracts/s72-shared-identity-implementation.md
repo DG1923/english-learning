@@ -24,7 +24,8 @@ Security properties (OIDC Core §2/§3.1.3.7; RFC 9700 §2.1.1/§2.1/§2.3/§2.4
 - Authorization Code + **S256 PKCE**, per-login `state` and `nonce`, single-use pending transaction.
 - Fixed callback: exact redirect URI from config; derived `allowed_origin`; same-origin `Origin`/`Sec-Fetch-Site` guard on state-changing requests.
 - ID token: RS256/ES/PS/EdDSA only (no `none`/HMAC), `iss` exact match, `aud` contains `client_id`, `exp`/`iat` with bounded skew, `nonce` equality, `azp` handling via Authlib.
-- Opaque server-side sessions: only SHA-256 digests stored; rotate/revoke/expire; HttpOnly always, Secure by default, SameSite `lax` default.
+- Opaque server-side sessions: only SHA-256 digests stored; rotate/revoke/expire; HttpOnly always, Secure by default, SameSite `lax` default. `cookie_secure=false` is accepted **only** for a literal http loopback dev origin (`127.0.0.1`, `localhost`, `[::1]`); any non-loopback HTTPS app origin fails closed at startup.
+- Single-use pending login and session revoke/rotate are atomic conditional writes (`UPDATE … WHERE` with active/expiry guards and affected-row check / `RETURNING`), so concurrent callers get one consume winner, at most one rotation winner, and the replaced token is invalid immediately. Concurrent first-owner resolution converges on the `UNIQUE(issuer, subject)` row instead of an integrity error.
 - No ID/access/refresh token, credential or caller-selected owner in cookies, request bodies used as identity, or trace logs.
 - Enabled-but-misconfigured startup raises `ValueError` (fail closed); default-off app starts and public Shadowing/catalog routes are unchanged.
 
@@ -69,11 +70,11 @@ corepack pnpm --filter web exec vite --port 5174 --strictPort --host 127.0.0.1
 
 ```
 uv --directory apps/backend run --frozen --group dev pytest -q \
-  tests/test_identity_settings.py tests/test_identity_flow.py
-# 23 passed
+  tests/test_identity_settings.py tests/test_identity_concurrency.py tests/test_identity_flow.py
+# 37 passed
 ```
 
-The flow suite uses the real local issuer (RS256-signed claims) and the real Authlib client; coverage: two-account isolation and stable owner across reload, logout, rotation, expiry/revocation, caller-supplied owner ignored, wrong `state`/`nonce`/audience/issuer/expired claims, origin guard, cookie flags, no tokens in cookies/logs, default-off startup, fail-closed startup.
+The flow suite uses the real local issuer (RS256-signed claims) and the real Authlib client; coverage: two-account isolation and stable owner across reload, logout, rotation, expiry/revocation, caller-supplied owner ignored, wrong `state`/`nonce`/audience/issuer/expired claims, origin guard, cookie flags, no tokens in cookies/logs, default-off startup, fail-closed startup, non-loopback `Secure=false` rejection and default `Secure` cookie attributes. The concurrency suite uses real file-backed SQLite and threads for one consume winner, one rotation winner with old-token invalidation, revoke/rotate ordering and four-way owner-resolution convergence.
 
 Frontend client tests: `corepack pnpm --filter web run test` (60 passed overall), covering config/session/logout calls.
 
