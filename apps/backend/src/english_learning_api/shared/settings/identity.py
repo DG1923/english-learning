@@ -26,6 +26,11 @@ class IdentitySetting(BaseSettings):
     )
 
     enabled: bool = False
+    # #95 — default OFF. Local username/password account routes are mounted
+    # only when this is explicitly enabled; enabling it is an owner decision.
+    local_enabled: bool = False
+    # Explicit same-origin allowlist for local-account (non-OIDC) deployments.
+    app_origin: str = ""
     issuer: str = ""
     client_id: str = ""
     client_secret: str = ""
@@ -49,7 +54,9 @@ class IdentitySetting(BaseSettings):
 
     @property
     def allowed_origin(self) -> str:
-        """The single fixed browser origin, derived from the callback URI."""
+        """The single fixed browser origin (explicit, else from callback URI)."""
+        if self.app_origin:
+            return self.app_origin.rstrip("/")
         parts = urlsplit(self.redirect_uri)
         return f"{parts.scheme}://{parts.netloc}" if parts.netloc else ""
 
@@ -66,6 +73,7 @@ class IdentitySetting(BaseSettings):
         """Non-sensitive view safe for a status endpoint, UI or docs."""
         return {
             "enabled": self.enabled,
+            "local_enabled": self.local_enabled,
             "issuer": self.issuer,
             "client_id": self.client_id,
             "redirect_uri": self.redirect_uri,
@@ -80,6 +88,13 @@ class IdentitySetting(BaseSettings):
 
     def validate_configuration(self) -> None:
         """Raise ``ValueError`` when enabled with an unusable configuration."""
+        if self.app_origin:
+            _require_absolute_url("app_origin", self.app_origin, allow_loopback_http=True)
+            if urlsplit(self.app_origin).path not in ("", "/"):
+                raise ValueError("app_origin must be an origin, not a URL with a path")
+        if self.local_enabled and not self.allowed_origin:
+            # CSRF guard has a single fixed origin to compare against.
+            raise ValueError("local accounts enabled but no app_origin is configured")
         if not self.enabled:
             return
         if self.cookie_samesite not in ("lax", "strict", "none"):

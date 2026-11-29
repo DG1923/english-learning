@@ -6,10 +6,12 @@ Downstream #23/#35 depend on :func:`get_current_principal` (or the thin
 from __future__ import annotations
 
 from fastapi import Depends, Request
+from fastapi.responses import Response
 
 from english_learning_api.application.identity_application import IdentityApplication
 from english_learning_api.domain.identity.models import Principal
 from english_learning_api.shared.exception.exceptions import UnauthorizedException
+from english_learning_api.shared.settings.identity import IdentitySetting
 
 
 def _application(request: Request) -> IdentityApplication:
@@ -28,6 +30,19 @@ def get_current_principal(request: Request) -> Principal:
 def get_current_owner_id(principal: Principal = Depends(get_current_principal)) -> str:
     """Convenience adapter matching the historical ``get_current_user_id`` shape."""
     return principal.owner_id
+
+
+def set_session_cookie(response: Response, setting: IdentitySetting, token: str) -> None:
+    """Shared #72/#95 opaque session cookie writer (flags are never caller-set)."""
+    response.set_cookie(
+        setting.cookie_name,
+        token,
+        httponly=setting.cookie_httponly,
+        secure=setting.cookie_secure,
+        samesite=setting.cookie_samesite,
+        path="/",
+        max_age=setting.session_ttl_seconds,
+    )
 
 
 def verify_same_origin(request: Request) -> None:

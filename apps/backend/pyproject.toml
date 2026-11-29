@@ -20,6 +20,7 @@ dependencies = [
   "db",
   "fsrs>=6.3.2",
   "livekit-agents[openai,silero]>=1.8,<2",
+  "argon2-cffi>=25.1.0",
 ]
 
 [tool.uv.sources]

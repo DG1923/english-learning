@@ -7,6 +7,9 @@ from typing import Any, Callable
 from sqlalchemy.orm import Session, sessionmaker
 
 from english_learning_api.application.identity_application import IdentityApplication
+from english_learning_api.application.local_account_application import (
+    LocalAccountApplication,
+)
 from english_learning_api.application.review_application import ApplicationReview
 from english_learning_api.application.shadowing_library_application import (
     ApplicationShadowingLibrary,
@@ -33,6 +36,10 @@ from english_learning_api.infra.db.shadowing_library_store import (
 from english_learning_api.infra.ipa.ipa_g2p import g2p as _g2p
 from english_learning_api.infra.identity.oidc_client import AuthlibOidcClient
 from english_learning_api.infra.identity.session_store import SqlAlchemyIdentityStore
+from english_learning_api.infra.local_account.argon2_hasher import Argon2PasswordHasher
+from english_learning_api.infra.local_account.local_account_store import (
+    SqlAlchemyLocalAccountStore,
+)
 from english_learning_api.infra.llm.llm_langchain import LangChainLlm
 from english_learning_api.infra.memory.memory_sqlite import SqliteMemory
 from english_learning_api.infra.tts.tts_http import HttpTts
@@ -103,6 +110,7 @@ class AppContainer:
     voice_application: ApplicationVoice = field(init=False)
     xray_application: ApplicationXray = field(init=False)
     identity_application: IdentityApplication = field(init=False)
+    local_account_application: LocalAccountApplication = field(init=False)
     review_application: ApplicationReview = field(init=False)
     shadowing_library_application: ApplicationShadowingLibrary = field(init=False)
     audio_store: AudioStore = field(init=False)
@@ -158,6 +166,14 @@ class AppContainer:
             settings=identity_settings,
             store=identity_store,
             oidc_client=oidc_client,
+        )
+        # #95 — same settings/session store; routes are mounted only when the
+        # default-off local flag is explicitly enabled.
+        self.local_account_application = LocalAccountApplication(
+            settings=identity_settings,
+            accounts=SqlAlchemyLocalAccountStore(factory),
+            hasher=Argon2PasswordHasher(),
+            sessions=identity_store,
         )
         self.review_application = ApplicationReview(
             session_factory=factory,
