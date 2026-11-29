@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { LOGIN_HREF } from "./api"
+import { rememberReturnTarget } from "./returnTarget"
 import type { IdentityConfig, IdentitySession } from "./types"
 
 interface IdentityControlProps {
@@ -48,6 +49,7 @@ export function IdentityControl({ config, session, onSignOut }: IdentityControlP
       <a
         data-testid="identity-signin"
         href={LOGIN_HREF}
+        onClick={() => rememberReturnTarget(window.location.pathname)}
         className="rounded-md border px-2 py-1 text-xs hover:bg-accent"
       >
         Sign in

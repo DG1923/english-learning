@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { LOGIN_HREF } from "../identity/api"
+import { rememberReturnTarget } from "../identity/returnTarget"
+import type { IdentitySession } from "../identity/types"
 import { fetchCatalogPage, CatalogApiError } from "./api"
 import {
   DEFAULT_FILTERS,
@@ -10,12 +13,12 @@ import {
 import { createPronunciationPlayer, type PronunciationPlayer } from "./pronunciation"
 import { createRequestGate, type RequestGate } from "./requestGate"
 import {
-  createReviewSubmission,
   resolveReviewGateway,
   type ReviewGateway,
   type ReviewRating,
   type ReviewResult,
 } from "./review"
+import { createReviewSession } from "./reviewSession"
 import type { CatalogCard } from "./types"
 import "./vocabulary.css"
 
@@ -40,7 +43,12 @@ interface LoadOptions {
   focus?: "first" | "last"
 }
 
-export function VocabularyPage() {
+interface VocabularyPageProps {
+  identityEnabled: boolean
+  session: IdentitySession | null
+}
+
+export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps) {
   const [filters, setFilters] = useState<CatalogFilters>(DEFAULT_FILTERS)
   const [items, setItems] = useState<CatalogCard[]>([])
   const [total, setTotal] = useState(0)
@@ -54,6 +62,9 @@ export function VocabularyPage() {
   const [audioState, setAudioState] = useState<AudioState>("idle")
   const [reviewNotice, setReviewNotice] = useState<string | null>(null)
   const [reviewing, setReviewing] = useState(false)
+  const [progressLoading, setProgressLoading] = useState(false)
+  const [reviewState] = useState(() => createReviewSession())
+  const [reviewSnapshot, setReviewSnapshot] = useState(() => reviewState.snapshot())
 
   const gateRef = useRef<RequestGate | null>(null)
   gateRef.current ??= createRequestGate()
@@ -62,10 +73,38 @@ export function VocabularyPage() {
   playerRef.current ??= createPronunciationPlayer(
     () => audioRef.current as HTMLAudioElement,
   )
-  const reviewToken = useRef(0)
+  const reviewControllers = useRef<Map<string, AbortController>>(new Map())
+  const cardRef = useRef<CatalogCard | null>(null)
   const reviewGateway = useMemo<ReviewGateway>(() => resolveReviewGateway(), [])
 
   const card = items[index] ?? null
+
+  const ownerId = session?.authenticated ? session.owner_id : null
+  // The explicit dev fixture may be practised without an account; the real API
+  // never submits on behalf of a signed-out browser.
+  const canReview = reviewGateway.mode === "fixture" || ownerId !== null
+  const currentProgress = card ? reviewSnapshot.progress[card.word_id] ?? null : null
+  const currentPending = card ? reviewSnapshot.pending[card.word_id] ?? null : null
+  const noticeText =
+    reviewNotice ??
+    (progressLoading
+      ? "Loading your saved progress…"
+      : canReview
+        ? "Rate this card to save your progress."
+        : identityEnabled
+          ? "Sign in to rate and save your progress."
+          : "Review isn't connected. Sign-in is unavailable — nothing is saved.")
+
+  const syncReviewSnapshot = useCallback(() => {
+    setReviewSnapshot(reviewState.snapshot())
+  }, [reviewState])
+
+  const abortReviewRequests = useCallback(() => {
+    for (const controller of reviewControllers.current.values()) {
+      controller.abort()
+    }
+    reviewControllers.current.clear()
+  }, [])
 
   const stopAudio = useCallback(() => {
     playerRef.current?.stop()
@@ -128,12 +167,50 @@ export function VocabularyPage() {
     return () => gateRef.current?.cancel()
   }, [loadPage])
 
+  // Pronunciation is card-scoped: changing cards stops and clears the old clip.
   useEffect(() => {
     stopAudio()
     setAudioState("idle")
-    reviewToken.current += 1
-    setReviewing(false)
   }, [card?.word_id, stopAudio])
+
+  // A verified-account change (including sign-out) discards every in-memory
+  // review value and pending command, and invalidates in-flight responses.
+  useEffect(() => {
+    reviewState.setOwner(ownerId)
+    abortReviewRequests()
+    setReviewNotice(null)
+    setReviewing(false)
+    setProgressLoading(false)
+    syncReviewSnapshot()
+  }, [abortReviewRequests, ownerId, reviewState, syncReviewSnapshot])
+
+  const pageWordIds = useMemo(() => items.map((item) => item.word_id), [items])
+  const pageWordKey = pageWordIds.join("|")
+
+  useEffect(() => {
+    if (!ownerId || reviewGateway.mode === "fixture") {
+      return
+    }
+    const generation = reviewState.generation
+    const controller = new AbortController()
+    setProgressLoading(true)
+
+    void reviewGateway
+      .loadProgress(pageWordIds, { signal: controller.signal })
+      .then((records) => {
+        if (generation !== reviewState.generation) return
+        reviewState.recordProgressList(records)
+        syncReviewSnapshot()
+      })
+      .catch(() => {
+        // A transient progress-read failure must not invent or clear saved state.
+      })
+      .finally(() => {
+        if (generation === reviewState.generation) setProgressLoading(false)
+      })
+
+    return () => controller.abort()
+  }, [ownerId, pageWordKey, pageWordIds, reviewGateway, reviewState, syncReviewSnapshot])
 
   const advance = useCallback(() => {
     if (index < items.length - 1) {
@@ -150,29 +227,75 @@ export function VocabularyPage() {
       if (!card || reviewing) {
         return
       }
+      if (!canReview) {
+        setReviewNotice(
+          identityEnabled
+            ? "Not saved — sign in to rate and save your progress."
+            : "Not saved — review isn't connected.",
+        )
+        return
+      }
+
+      const wordId = card.word_id
+      cardRef.current = card
+      const submission = reviewState.begin(wordId, rating)
+      const generation = reviewState.generation
+      const controller = new AbortController()
+      reviewControllers.current.set(wordId, controller)
 
       setReviewing(true)
-      const token = reviewToken.current + 1
-      reviewToken.current = token
+      setReviewNotice(null)
 
       let result: ReviewResult
       try {
-        result = await reviewGateway.submit(
-          createReviewSubmission(card.word_id, rating),
-        )
+        result = await reviewGateway.submit(submission, {
+          signal: controller.signal,
+        })
       } catch {
         result = { saved: false, reason: "error" }
       }
 
-      if (token !== reviewToken.current) {
+      if (reviewControllers.current.get(wordId) === controller) {
+        reviewControllers.current.delete(wordId)
+      }
+      // Sign-out/account switch invalidates this response entirely.
+      if (generation !== reviewState.generation) {
+        return
+      }
+      setReviewing(false)
+
+      if (result.saved) {
+        if (!result.fixture) {
+          // Accept the server's word ID and due date verbatim; never the client's.
+          reviewState.recordProgress({
+            wordId: result.wordId,
+            rating: result.rating,
+            reviewedAt: result.reviewedAt,
+            dueAt: result.dueAt,
+          })
+        }
+        reviewState.settle(wordId)
+        syncReviewSnapshot()
+        setReviewNotice(reviewMessage(result))
+        if (cardRef.current?.word_id === wordId) advance()
         return
       }
 
+      reviewState.fail(wordId, result.reason === "error")
+      syncReviewSnapshot()
       setReviewNotice(reviewMessage(result))
-      setReviewing(false)
-      advance()
+      // A failed review never advances the card and never claims a save.
     },
-    [advance, card, reviewGateway, reviewing],
+    [
+      advance,
+      canReview,
+      card,
+      identityEnabled,
+      reviewGateway,
+      reviewState,
+      reviewing,
+      syncReviewSnapshot,
+    ],
   )
 
   useEffect(() => {
@@ -357,9 +480,21 @@ export function VocabularyPage() {
                       Card {offset + index + 1} of {total}
                     </span>
                   </div>
-                  <span className="text-[13px] text-[var(--vocab-muted)]">
-                    {card.topic.replaceAll("_", " ")}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[13px] text-[var(--vocab-muted)]">
+                      {card.topic.replaceAll("_", " ")}
+                    </span>
+                    {currentProgress ? (
+                      <span
+                        data-testid="vocab-due"
+                        data-word-id={currentProgress.wordId}
+                        data-due-at={currentProgress.dueAt}
+                        className="rounded bg-[var(--vocab-soft-olive)] px-2 py-1 text-[12px] font-medium text-[var(--vocab-olive)]"
+                      >
+                        Saved · due {formatDueDate(currentProgress.dueAt)}
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
 
                 <div className="p-4 sm:p-6 lg:p-8">
@@ -477,7 +612,7 @@ export function VocabularyPage() {
                       data-testid="vocab-again"
                       aria-keyshortcuts="1"
                       onClick={() => void handleReview("again")}
-                      disabled={reviewing}
+                      disabled={reviewing || !canReview}
                       className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--vocab-surface)] px-4 text-sm font-medium text-[var(--vocab-muted)] transition-colors hover:bg-[#fdf1ef] hover:text-[var(--vocab-clay)] disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       <span aria-hidden="true">↺</span>
@@ -491,7 +626,7 @@ export function VocabularyPage() {
                       data-testid="vocab-got-it"
                       aria-keyshortcuts="2"
                       onClick={() => void handleReview("got_it")}
-                      disabled={reviewing}
+                      disabled={reviewing || !canReview}
                       className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--vocab-olive)] px-4 text-sm font-medium text-white transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       <span aria-hidden="true">✓</span>
@@ -508,9 +643,32 @@ export function VocabularyPage() {
                     aria-live="polite"
                     className="mt-3 min-h-5 text-center text-[13px] text-[var(--vocab-muted)]"
                   >
-                    {reviewNotice ??
-                      "Practice only. Review progress is not saved yet."}
+                    {noticeText}
                   </p>
+                  <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
+                    {currentPending?.status === "retryable-error" &&
+                    !reviewing &&
+                    canReview ? (
+                      <button
+                        type="button"
+                        data-testid="vocab-review-retry"
+                        onClick={() => void handleReview(currentPending.submission.rating)}
+                        className="inline-flex min-h-10 items-center rounded-lg border border-[var(--vocab-rule)] px-3 text-[13px] font-medium text-[var(--vocab-ink)] transition-colors hover:bg-[var(--vocab-surface)]"
+                      >
+                        Retry save
+                      </button>
+                    ) : null}
+                    {!canReview && identityEnabled ? (
+                      <a
+                        data-testid="vocab-review-signin"
+                        href={LOGIN_HREF}
+                        onClick={() => rememberReturnTarget(window.location.pathname)}
+                        className="inline-flex min-h-10 items-center rounded-lg border border-[var(--vocab-rule)] px-3 text-[13px] font-medium text-[var(--vocab-olive)]"
+                      >
+                        Sign in to save
+                      </a>
+                    ) : null}
+                  </div>
                 </div>
 
                 <div className="flex flex-col gap-3 border-t border-[var(--vocab-rule)] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
@@ -635,10 +793,26 @@ export function VocabularyPage() {
               >
                 Practice note
               </h2>
-              <p className="mt-2 text-sm leading-6 text-[var(--vocab-muted)]">
-                Review isn&apos;t connected yet. Again and Got it move you
-                through the cards, but nothing is saved to an account.
+              <p
+                data-testid="vocab-practice-note"
+                className="mt-2 text-sm leading-6 text-[var(--vocab-muted)]"
+              >
+                {reviewGateway.mode === "fixture"
+                  ? "Dev fixture is on. Ratings stay in memory for this session and are not persisted."
+                  : ownerId
+                    ? `Ratings are saved to ${ownerId} through the authenticated review API. Due dates come from the server.`
+                    : identityEnabled
+                      ? "Sign in to rate and save cards. Nothing is stored while signed out."
+                      : "Review isn't connected. Nothing is saved to an account."}
               </p>
+              {ownerId ? (
+                <p
+                  data-testid="vocab-account"
+                  className="vocab-mono mt-2 text-xs text-[var(--vocab-olive)]"
+                >
+                  {ownerId}
+                </p>
+              ) : null}
             </section>
 
             {tagPolicy ? (
@@ -808,18 +982,31 @@ function EmptyState({
 
 function reviewMessage(result: ReviewResult): string {
   if (result.saved) {
-    return "Dev fixture only: this choice is kept in memory for this session and is not persisted."
+    return result.fixture
+      ? "Dev fixture only: this choice is kept in memory for this session and is not persisted."
+      : `Saved to your account. Next review due ${formatDueDate(result.dueAt)}.`
   }
   switch (result.reason) {
     case "unauthenticated":
-      return "Not saved — sign-in isn't available yet."
+      return "Not saved — your session has ended. Sign in again."
+    case "conflict":
+      return "Not saved — that review was already recorded with different details. Start a new review."
     case "cancelled":
       return "Not saved — the review request was cancelled."
     case "error":
-      return "Not saved — the review service didn't respond."
+      return "Not saved — the review service didn't respond. Retry when ready."
     default:
-      return "Not saved — the review service isn't connected yet."
+      return "Not saved — the review service isn't connected."
   }
+}
+
+function formatDueDate(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(date)
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {

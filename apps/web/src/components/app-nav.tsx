@@ -1,5 +1,9 @@
+import type { ReactNode } from "react"
+
 interface AppNavProps {
   currentPath: string
+  /** Normal-flow slot for the identity control (renders nothing when off). */
+  children?: ReactNode
 }
 
 const LINKS = [
@@ -18,7 +22,7 @@ function currentSection(path: string): string {
   return "shadowing"
 }
 
-export function AppNav({ currentPath }: AppNavProps) {
+export function AppNav({ currentPath, children }: AppNavProps) {
   const active = currentSection(currentPath)
 
   return (
@@ -42,6 +46,7 @@ export function AppNav({ currentPath }: AppNavProps) {
             return (
               <a
                 key={link.href}
+                data-testid={`nav-${link.match}`}
                 href={link.href}
                 aria-current={isActive ? "page" : undefined}
                 className={
@@ -55,6 +60,7 @@ export function AppNav({ currentPath }: AppNavProps) {
             )
           })}
         </nav>
+        {children && <div className="ml-auto flex items-center">{children}</div>}
       </div>
     </header>
   )
