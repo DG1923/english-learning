@@ -43,7 +43,8 @@ The mapping itself is the owner choice in §8 (issuer allowlist, subject stabili
 
 ## 4. Fail-closed behavior (required in any option)
 
-- Missing, malformed, expired, wrong-audience, wrong-issuer or replayed credential → `UnauthorizedException` → HTTP `401`; no anonymous/"default" fallback, no token mint, no session start.
+- Missing, malformed, expired, wrong-audience or wrong-issuer credential → `UnauthorizedException` → HTTP `401`; no anonymous/"default" fallback, no token mint, no session start.
+- Single-use artifacts only: a reused authorization code or ID-token `nonce` is rejected (OIDC Core §3.1; RFC 9700 §2.1.1). **Valid application sessions and bearer credentials are intentionally reusable until expiration or revocation**; presenting a valid token twice is not by itself a replay. No arbitrary bearer-replay detection is promised unless a sender-constraining mechanism (RFC 9700 §2.2) is selected — that remains an owner choice (§8), not an assumption here.
 - Caller-supplied owner fields in a request body (`user_id`, `owner`, `subject`, `account_id`) → deterministic `422`; never silently ignored, never used as owner (matches `#61` §1.1/§3.6).
 - Cross-account read/write of another owner's record → owner-scoped `404` (existence not disclosed); cross-account room/token use → denied.
 - Verification or mapping failure outranks all business validation; the request does not proceed to a write, a review commit, or a LiveKit join.
@@ -51,7 +52,7 @@ The mapping itself is the owner choice in §8 (issuer allowlist, subject stabili
 
 ## 5. Session / claims lifecycle
 
-- Verify `iss` against the chosen allowlist, `aud` against this relying party, `exp`/`iat` with a small documented clock skew, and ID-token `nonce` for replay (OIDC Core §2); honor `auth_time`/`max_age` if the owner requires re-authentication.
+- Verify `iss` against the chosen allowlist, `aud` against this relying party, `exp`/`iat` with a small documented clock skew, and the **single-use** authorization code / ID-token `nonce` (OIDC Core §2, §3.1; RFC 9700 §2.1.1); honor `auth_time`/`max_age` if the owner requires re-authentication. An otherwise valid application session or bearer token stays reusable until `exp` or revocation and is not treated as replayed merely because it is presented again.
 - Map verified `(iss, sub)` to the internal owner once; derive all ownership checks from that value, never from request text.
 - Short-lived application session/credential and refresh policy are **owner choices** (§8). Existing LiveKit `TOKEN_TTL_SECONDS = 6*3600` is dev evidence only, not an approved production TTL.
 - Reconnect/resume stays inside the existing 5 s grace contract in the canonical spec; identity and room ownership must be re-verified, not inferred from a prior connection.
@@ -64,11 +65,12 @@ The mapping itself is the owner choice in §8 (issuer allowlist, subject stabili
 | A and B both verified; same `idempotency_key` value | Two independent `201` commits, scoped per owner |
 | A retries own exact key/payload | `200` replay, original timestamps, no write |
 | A reuses own key with different payload | `409` |
-| A reads B's `word_id` review | `404` (non-disclosing), never `403` |
+| Shared catalog word `s04-b1-agenda`: only B has progress; A reads | `404` (owner-scoped, non-disclosing), never `403` |
+| Same shared catalog word, both A and B have progress; A reads | A receives only A's own `rating`/`reviewed_at`/`due_at`; B's record is never returned |
 | A uses B's room or join identity | Denied; no LiveKit join |
 | Body carries `user_id`/`owner`/`subject`/`account_id` | `422`, no owner derived from body |
 | Missing / invalid / expired token | `401`, no session, no token minted |
-| Wrong `iss` / wrong `aud` / replayed nonce | `401` |
+| Wrong `iss` / wrong `aud` / reused single-use authorization code or nonce | `401` |
 | No credential, direct backend request | `401` (and gateway bypass denied if option B chosen) |
 
 All rows are planned negative/positive acceptance cases. Execution is **NOT RUN**; independent QA sign-off required.
@@ -83,7 +85,7 @@ All rows are planned negative/positive acceptance cases. Execution is **NOT RUN*
 
 1. **Credential option** A / B / C above. If A: provider + tenant/project and redirect/callback origin. If B: owner-supplied proof of signed validation and no backend bypass. If C: issuer of the app credential and recovery/rotation authority.
 2. Issuer allowlist values and `aud`/client ID; whether subject IDs are pairwise or stable; the never-reassigned internal owner ID format.
-3. Application session/credential TTL, refresh and revocation policy; LiveKit join-token TTL and room-mapping authority (the 6 h dev value is not approved).
+3. Application session/credential TTL, refresh and revocation policy; whether any bearer sender-constraining / anti-replay mechanism is selected (RFC 9700 §2.2; **none assumed**); LiveKit join-token TTL and room-mapping authority (the 6 h dev value is not approved).
 4. Whether the 24 h idempotency-retention floor and scheduling intervals proposed in `#61`/`#35` are accepted (their D1/D2 remain OPEN there).
 5. Staging evidence acceptance: who signs off the cross-account matrix and independent security/privacy review. Provider legal/service terms and retention claims remain OPEN; none are resolved or asserted here.
 
