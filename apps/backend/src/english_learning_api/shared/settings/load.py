@@ -61,6 +61,7 @@ class YamlConfigSettingsSource(PydanticBaseSettingsSource):
                     "model": (voice.get("tts", {}) or {}).get("model", ""),
                 }
             ),
+            "identity": _nonempty(raw.get("identity", {}) or {}),
             "database_url": (raw.get("database", {}) or {}).get("url", ""),
         }
 
