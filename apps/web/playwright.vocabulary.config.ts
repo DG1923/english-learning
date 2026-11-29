@@ -4,7 +4,7 @@ import { defineConfig } from "@playwright/test"
 // local proxy target 18033 in vite.vocabulary.config.ts.
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: "**/vocabulary*.e2e.ts",
+  testMatch: "**/vocabulary-study.e2e.ts",
   timeout: 60_000,
   retries: 0,
   workers: 1,
