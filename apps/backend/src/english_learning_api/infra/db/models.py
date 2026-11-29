@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -43,6 +43,47 @@ class TranslationCacheRow(Base):
     target: Mapped[str] = mapped_column(String(16), nullable=False)
     text_en: Mapped[str] = mapped_column(Text, nullable=False)
     text_vi: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class IdentityOwnerRow(Base):
+    """#72 — stable, never-reassigned internal owner for a verified (iss, sub)."""
+
+    __tablename__ = "identity_owners"
+    __table_args__ = (UniqueConstraint("issuer", "subject", name="uq_identity_owner_subject"),)
+
+    owner_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    issuer: Mapped[str] = mapped_column(String(512), nullable=False, index=True)
+    subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class IdentitySessionRow(Base):
+    """#72 — opaque server-side session; the token itself is never stored."""
+
+    __tablename__ = "identity_sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    issuer: Mapped[str] = mapped_column(String(512), nullable=False)
+    subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    issued_at: Mapped[int] = mapped_column(Integer, nullable=False)
+    expires_at: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    rotated_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    revoked_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class IdentityPendingRow(Base):
+    """#72 — single-use authorization attempt (state, nonce, PKCE verifier)."""
+
+    __tablename__ = "identity_pending_logins"
+
+    handle_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    state: Mapped[str] = mapped_column(String(128), nullable=False)
+    nonce: Mapped[str] = mapped_column(String(128), nullable=False)
+    code_verifier: Mapped[str] = mapped_column(String(256), nullable=False)
+    created_at: Mapped[int] = mapped_column(Integer, nullable=False)
+    expires_at: Mapped[int] = mapped_column(Integer, nullable=False)
+    consumed_at: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class CatalogWordRow(Base):

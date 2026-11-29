@@ -4,6 +4,7 @@ from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings
 from pydantic_settings import SettingsConfigDict
 
+from english_learning_api.shared.settings.identity import IdentitySetting
 from english_learning_api.shared.settings.vocabulary_catalog import (
     VocabularyCatalogSetting,
 )
@@ -112,6 +113,7 @@ class Settings(BaseSettings):
     vocabulary_catalog: VocabularyCatalogSetting = Field(
         default_factory=VocabularyCatalogSetting
     )
+    identity: IdentitySetting = Field(default_factory=IdentitySetting)
     database_url: str = Field(
         default="sqlite:///./english_learning.db",
         validation_alias=AliasChoices("database_url", "url", "DATABASE_URL"),

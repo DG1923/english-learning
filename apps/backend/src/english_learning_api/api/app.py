@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from english_learning_api.api.helpers.exception_handler import register_exception_handlers
 from english_learning_api.api.routers.v1 import (
+    auth_router,
     health_router,
     livekit_router,
     transcripts_router,
@@ -39,6 +40,7 @@ def create_app() -> FastAPI:
     app.state.application_vocabulary_catalog = container.vocabulary_catalog_application
     app.state.application_voice = container.voice_application
     app.state.application_xray = container.xray_application
+    app.state.identity_application = container.identity_application
     app.state.audio_store = container.audio_store
     purge_expired_audio(app.state.audio_store.root_dir, app.state.audio_store.retention_days)
     app.state.active_session_id = None
@@ -53,6 +55,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(health_router.router)
+    app.include_router(auth_router.router)
     app.include_router(livekit_router.router)
     app.include_router(transcripts_router.router)
     app.include_router(translate_router.router)
