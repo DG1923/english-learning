@@ -3,7 +3,7 @@ const MAX_WORDS = 120
 
 type WordFeedback =
   | { kind: "matched" | "extra"; text: string }
-  | { kind: "missing"; mask: string }
+  | { kind: "missing"; mask: string; hint: string }
   | { kind: "incorrect"; text: string; hint: string; nearMatch: boolean }
 
 export type DictationResult =
@@ -69,7 +69,7 @@ export function matchDictation(reference: string, input: string): DictationResul
       i -= 1
       j -= 1
     } else if (i && costs[i][j] === costs[i - 1][j] + 1) {
-      words.push({ kind: "missing", mask: "***" })
+      words.push({ kind: "missing", mask: "***", hint: `${target[0]}…` })
       i -= 1
     } else {
       words.push({ kind: "extra", text: answer })

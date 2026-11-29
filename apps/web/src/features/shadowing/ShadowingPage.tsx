@@ -30,6 +30,7 @@ import {
   type PendingSeek,
 } from "./playbackSync"
 import { ShadowingControls } from "./ShadowingControls"
+import { DictationPane } from "./DictationPane"
 import { TranscriptPane } from "./TranscriptPane"
 import { VideoPane, type YouTubePlayerApi } from "./VideoPane"
 import type { Sentence } from "./types"
@@ -78,6 +79,7 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
   const [librarySaveError, setLibrarySaveError] = useState<string | null>(null)
 
   const [isPlaying, setIsPlaying] = useState(false)
+  const [dictating, setDictating] = useState(false)
   const [isLooping, setIsLooping] = useState(false)
   const [inGap, setInGap] = useState(false)
   const [playbackRate, setPlaybackRate] = useState<number>(1)
@@ -95,6 +97,8 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
   const pendingSeekRef = useRef<PendingSeek | null>(null)
   const lastTimeMsRef = useRef<number | null>(null)
   const resumeAppliedRef = useRef(false)
+  const dictatingRef = useRef(false)
+  const dictationClipEndRef = useRef<number | null>(null)
 
   const videoId = useMemo(
     () => parseYouTubeId(submittedUrl),
@@ -226,9 +230,9 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
   const seekAndPlaySentence = useCallback(
     (
       sentence: Sentence,
-      options: { keepLoop?: boolean; play?: boolean; isLoopWrap?: boolean } = {},
+      options: { keepLoop?: boolean; play?: boolean; isLoopWrap?: boolean; startMs?: number } = {},
     ) => {
-      const { keepLoop = false, play = true, isLoopWrap = false } = options
+      const { keepLoop = false, play = true, isLoopWrap = false, startMs = sentence.startMs } = options
       if (!keepLoop) {
         isLoopingRef.current = false
         setIsLooping(false)
@@ -239,16 +243,16 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
       setInGap(false)
 
       pendingSeekRef.current = {
-        targetMs: sentence.startMs,
+        targetMs: startMs,
         sentenceId: sentence.id,
         issuedAtMs: Date.now(),
         isLoopWrap,
       }
-      lastTimeMsRef.current = sentence.startMs
+      lastTimeMsRef.current = startMs
 
       const activePlayer = playerRef.current
       if (activePlayer) {
-        activePlayer.seekTo(sentence.startMs / 1000, true)
+        activePlayer.seekTo(startMs / 1000, true)
         if (play) {
           activePlayer.playVideo?.()
         }
@@ -256,6 +260,33 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
     },
     [],
   )
+
+  const clearDictationPlayback = useCallback(() => {
+    dictationClipEndRef.current = null
+    pendingSeekRef.current = null
+    playerRef.current?.pauseVideo?.()
+    setIsPlaying(false)
+  }, [])
+
+  const replayDictation = useCallback((index: number) => {
+    const list = sentencesRef.current
+    const sentence = list[index]
+    if (!sentence || !playerRef.current || !dictatingRef.current) return
+    const previousEnd = list[index - 1]?.endMs ?? 0
+    const nextStart = list[index + 1]?.startMs ?? sentence.endMs + 250
+    const startMs = Math.min(sentence.startMs, Math.max(0, sentence.startMs - 150, previousEnd))
+    dictationClipEndRef.current = Math.max(sentence.endMs, Math.min(sentence.endMs + 250, nextStart))
+    seekAndPlaySentence(sentence, { startMs })
+  }, [seekAndPlaySentence])
+
+  function changePracticeMode(next: boolean) {
+    if (next === dictatingRef.current) return
+    dictatingRef.current = next
+    clearDictationPlayback()
+    isLoopingRef.current = false
+    setIsLooping(false)
+    setDictating(next)
+  }
 
   const handleReady = useCallback((api: YouTubePlayerApi) => {
     playerRef.current = api
@@ -314,6 +345,14 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
       const previousTimeMs = lastTimeMsRef.current
       const externalJump = isExternalSeekJump(previousTimeMs, timeMs)
       lastTimeMsRef.current = timeMs
+
+      if (dictatingRef.current) {
+        const clipEnd = dictationClipEndRef.current
+        if (clipEnd !== null && !isBufferingOrUnstarted && timeMs >= clipEnd) {
+          clearDictationPlayback()
+        }
+        return
+      }
 
       const currentActiveId = activeIdRef.current
       const loopedSentence = isLoopingRef.current
@@ -378,7 +417,7 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
         }
       }
     },
-    [seekAndPlaySentence],
+    [clearDictationPlayback, seekAndPlaySentence],
   )
 
   const handleStateChange = useCallback(
@@ -397,6 +436,7 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
         return
       }
       if (state === YT_PLAYER_STATE.ENDED) {
+        dictationClipEndRef.current = null
         if (isLoopingRef.current && activeIdRef.current) {
           const sentence = sentencesRef.current.find(
             (item) => item.id === activeIdRef.current,
@@ -431,6 +471,7 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
 
   function handleLoad(event: FormEvent) {
     event.preventDefault()
+    if (dictatingRef.current) clearDictationPlayback()
     const nextVideoId = parseYouTubeId(urlInput)
     const isSameVideo = nextVideoId !== null && nextVideoId === videoId
     const shouldRecreatePlayer = !isSameVideo || playerError !== null
@@ -598,6 +639,7 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
   }, [])
 
   useEffect(() => {
+    if (dictating) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey) {
         return
@@ -628,7 +670,7 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
-  }, [handleNext, handlePrevious, handleReplay, handleToggleLoop])
+  }, [dictating, handleNext, handlePrevious, handleReplay, handleToggleLoop])
 
   const unavailableMessage =
     transcriptErrorCode === "VIDEO_UNAVAILABLE" ? transcriptError : playerError
@@ -693,6 +735,12 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
         </p>
       ) : null}
 
+      {transcriptStatus === "ready" && sentences.length ? (
+        <div role="group" aria-label="Practice mode" className="flex w-fit gap-1 rounded-lg border border-rule bg-sheet p-1">
+          <Button variant={!dictating ? "default" : "outline"} aria-pressed={!dictating} onClick={() => changePracticeMode(false)} className="min-h-11">Shadowing</Button>
+          <Button variant={dictating ? "default" : "outline"} aria-pressed={dictating} onClick={() => changePracticeMode(true)} className="min-h-11">Dictation</Button>
+        </div>
+      ) : null}
       {/* Two-pane studio: the URL field and transcript stay real-data driven;
           no design-sample café video or transcript is bundled here. */}
       <div className="grid w-full min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start lg:gap-6">
@@ -711,7 +759,14 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
             onPlaybackRateChange={handlePlayerRateChange}
             onError={handlePlayerError}
           />
-          <ShadowingControls
+          {dictating ? (
+            <fieldset className="flex flex-wrap items-center gap-2 rounded-xl border border-rule bg-sheet p-3">
+              <legend className="px-1 text-sm font-medium">Playback speed</legend>
+              {supportedRates.map((rate) => (
+                <Button key={rate} variant={rate === playbackRate ? "default" : "outline"} aria-pressed={rate === playbackRate} disabled={!player} onClick={() => handlePlaybackRateChange(rate)} className="min-h-11">{rate}×</Button>
+              ))}
+            </fieldset>
+          ) : <ShadowingControls
             activeSentence={activeSentence}
             activeIndex={activeIndex}
             totalSentences={sentences.length}
@@ -727,9 +782,18 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
             onTogglePlay={handleTogglePlay}
             onToggleLoop={handleToggleLoop}
             onPlaybackRateChange={handlePlaybackRateChange}
-          />
+          />}
         </div>
-        <div className="min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-11rem)] lg:self-start">
+        {dictating && transcriptStatus === "ready" && sentences.length ? (
+          <DictationPane
+            key={`${videoId}:${reloadKey}`}
+            sentences={sentences}
+            initialIndex={Math.max(activeIndex, 0)}
+            canPlay={player !== null && unavailableMessage === null}
+            onReplay={replayDictation}
+            onClearPlayback={clearDictationPlayback}
+          />
+        ) : <div className="min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-11rem)] lg:self-start">
           <TranscriptPane
             sentences={sentences}
             activeId={activeId}
@@ -741,7 +805,7 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
             status={transcriptStatus}
             errorMessage={transcriptError}
           />
-        </div>
+        </div>}
       </div>
     </div>
   )

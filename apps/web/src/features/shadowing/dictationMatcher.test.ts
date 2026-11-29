@@ -19,7 +19,7 @@ describe("dictation matching", () => {
     expect(matchDictation("I think I can", "I I can")).toEqual({
       kind: "checked",
       correct: false,
-      words: [{ kind: "matched", text: "i" }, { kind: "missing", mask: "***" }, { kind: "matched", text: "i" }, { kind: "matched", text: "can" }],
+      words: [{ kind: "matched", text: "i" }, { kind: "missing", mask: "***", hint: "t…" }, { kind: "matched", text: "i" }, { kind: "matched", text: "can" }],
     })
   })
 

@@ -241,6 +241,42 @@ async function mockTranscriptRoutes(page: Page) {
 }
 
 test.describe("Shadowing UI/FE fixture E2E", () => {
+  test("dictation masks answers, shares the player clock and safely exits mode", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await installMockYouTubePlayer(page)
+    await mockTranscriptRoutes(page)
+    await page.goto(`/shadowing?video=${VIDEO_A}`)
+    await page.getByRole("button", { name: "Dictation", exact: true }).click()
+    const answer = page.getByLabel("Type what you hear")
+    await expect(page.getByText(FIXTURE_SENTENCES[0].en, { exact: true })).toHaveCount(0)
+    await page.getByRole("button", { name: /^Replay/ }).click()
+    await page.evaluate(() => {
+      ;(window as unknown as { __YT_MOCK__: { setTime: (s: number) => void } }).__YT_MOCK__.setTime(4.05)
+    })
+    await expect.poll(() => page.evaluate(() => {
+      const mock = (window as unknown as { __YT_MOCK__: { players: Array<{ state: number }>; getPollingIntervalCount: () => number } }).__YT_MOCK__
+      return [mock.players.at(-1)?.state, mock.getPollingIntervalCount()]
+    })).toEqual([2, 1])
+    await answer.fill("Welcome to sentence")
+    await answer.dispatchEvent("keydown", { key: "Enter", isComposing: true })
+    await expect(page.getByRole("list", { name: "Word feedback" })).toHaveCount(0)
+    await answer.press("Enter")
+    await expect(page.getByLabel("Missing word").first()).toBeVisible()
+    await page.getByRole("button", { name: "Hint" }).click()
+    await expect(page.getByText(/first missing word starts with/)).toBeVisible()
+    await answer.fill(FIXTURE_SENTENCES[0].en)
+    await answer.press("Enter")
+    await expect(page.getByText("Correct", { exact: true })).toBeVisible()
+    await answer.press("Enter")
+    await expect(page.getByRole("heading", { name: "Sentence 2 of 3" })).toBeVisible()
+    await page.getByRole("button", { name: "Full transcript" }).click()
+    await expect(page.getByText(FIXTURE_SENTENCES[0].en, { exact: true })).toBeVisible()
+    await expect(page.getByText(FIXTURE_SENTENCES[1].en, { exact: true })).toHaveCount(0)
+    await page.getByRole("button", { name: "Shadowing", exact: true }).click()
+    await expect(page.getByRole("button", { name: "Loop", exact: true })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  })
+
   test("a legacy homepage video bookmark opens the requested Studio line", async ({ page }) => {
     await installMockYouTubePlayer(page)
     await mockTranscriptRoutes(page)
