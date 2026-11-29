@@ -23,7 +23,12 @@ export default function App() {
 
   let page = <ShadowingPage />
   if (path.startsWith("/vocabulary") && vocabularyEnabled) {
-    page = <VocabularyPage />
+    page = (
+      <VocabularyPage
+        identityEnabled={identity.config?.enabled ?? false}
+        session={identity.session}
+      />
+    )
   } else if (path.startsWith("/voice")) {
     page = <VoicePage />
   }
