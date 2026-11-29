@@ -6,6 +6,7 @@ from typing import Any, Callable
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from english_learning_api.application.identity_application import IdentityApplication
 from english_learning_api.application.translate_application import ApplicationTranslate
 from english_learning_api.application.vocabulary_catalog_application import (
     ApplicationVocabularyCatalog,
@@ -21,6 +22,8 @@ from english_learning_api.infra.db.crud.vocabulary_catalog import (
     SqliteVocabularyCatalogRepository,
 )
 from english_learning_api.infra.ipa.ipa_g2p import g2p as _g2p
+from english_learning_api.infra.identity.oidc_client import AuthlibOidcClient
+from english_learning_api.infra.identity.session_store import SqlAlchemyIdentityStore
 from english_learning_api.infra.llm.llm_langchain import LangChainLlm
 from english_learning_api.infra.memory.memory_sqlite import SqliteMemory
 from english_learning_api.infra.tts.tts_http import HttpTts
@@ -90,6 +93,7 @@ class AppContainer:
     vocabulary_catalog_application: ApplicationVocabularyCatalog = field(init=False)
     voice_application: ApplicationVoice = field(init=False)
     xray_application: ApplicationXray = field(init=False)
+    identity_application: IdentityApplication = field(init=False)
     audio_store: AudioStore = field(init=False)
 
     def __post_init__(self) -> None:
@@ -132,6 +136,17 @@ class AppContainer:
             session_factory=factory,
             g2p=_g2p,
             memory=memory,
+        )
+        identity_settings = self.settings.identity
+        identity_settings.validate_configuration()
+        identity_store = SqlAlchemyIdentityStore(factory)
+        oidc_client = (
+            AuthlibOidcClient(identity_settings) if identity_settings.enabled else None
+        )
+        self.identity_application = IdentityApplication(
+            settings=identity_settings,
+            store=identity_store,
+            oidc_client=oidc_client,
         )
         self.audio_store = AudioStore(root_dir="./audio_store", retention_days=7)
 
