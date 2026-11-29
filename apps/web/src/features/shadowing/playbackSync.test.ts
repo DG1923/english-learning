@@ -8,6 +8,8 @@ import {
   isOutsideLoopWindow,
   normalizeCaptionText,
   resolveAdjacentIndex,
+  resolveEndOfCueAction,
+  type EndOfCueInput,
 } from "./playbackSync"
 import type { Sentence } from "./types"
 
@@ -123,5 +125,64 @@ describe("playbackSync helpers", () => {
     ])
     expect(rates).not.toContain(0.9)
     expect(rates).toEqual([0.5, 0.75, 1, 1.25, 1.5, 2])
+  })
+})
+
+describe("resolveEndOfCueAction", () => {
+  // Active cue 2 spans 4000–7500ms; the gap before cue 3 is 7500–10000ms.
+  function at(overrides: Partial<EndOfCueInput> = {}): EndOfCueInput {
+    return {
+      sentence: SAMPLE_SENTENCES[1],
+      timeMs: 7600,
+      isLooping: false,
+      autoPauseArmed: true,
+      seekPending: false,
+      isPlaying: true,
+      externallySeeked: false,
+      ...overrides,
+    }
+  }
+
+  it("pauses on the first poll past cue end even though the time is in a caption gap", () => {
+    expect(findSentenceIndexAtTime(SAMPLE_SENTENCES, 7600)).toEqual({
+      activeIndex: null,
+      nearestIndex: 1,
+      inGap: true,
+    })
+    expect(resolveEndOfCueAction(at({ timeMs: 7499 }))).toBe("none")
+    expect(resolveEndOfCueAction(at({ timeMs: 7500 }))).toBe("pause")
+    expect(resolveEndOfCueAction(at())).toBe("pause")
+  })
+
+  it("gives Loop priority over auto-pause at the cue boundary", () => {
+    expect(resolveEndOfCueAction(at({ isLooping: true }))).toBe("loop")
+    expect(
+      resolveEndOfCueAction(at({ isLooping: true, autoPauseArmed: false })),
+    ).toBe("loop")
+    expect(resolveEndOfCueAction(at({ isLooping: true, timeMs: 5000 }))).toBe(
+      "none",
+    )
+    expect(resolveEndOfCueAction(at({ isLooping: true, seekPending: true }))).toBe(
+      "none",
+    )
+  })
+
+  it("does nothing after a seek, on an external scrub, when disabled, or with no active cue", () => {
+    expect(resolveEndOfCueAction(at({ seekPending: true }))).toBe("none")
+    expect(resolveEndOfCueAction(at({ externallySeeked: true }))).toBe("none")
+    expect(resolveEndOfCueAction(at({ autoPauseArmed: false }))).toBe("none")
+    expect(resolveEndOfCueAction(at({ isPlaying: false }))).toBe("none")
+    expect(resolveEndOfCueAction(at({ sentence: undefined }))).toBe("none")
+    // A seek back into the cue is not an end-of-cue crossing.
+    expect(resolveEndOfCueAction(at({ timeMs: 4500 }))).toBe("none")
+  })
+
+  it("handles a crossing once until the caller re-arms", () => {
+    expect(resolveEndOfCueAction(at())).toBe("pause")
+    // The caller pauses and consumes the armed flag; later polls in the same
+    // gap must not pause again or announce a second time.
+    const consumed = at({ autoPauseArmed: false })
+    expect(resolveEndOfCueAction(consumed)).toBe("none")
+    expect(resolveEndOfCueAction(consumed)).toBe("none")
   })
 })

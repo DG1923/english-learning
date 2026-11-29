@@ -17,6 +17,7 @@ type ShadowingControlsProps = {
   hasPlayer: boolean
   isPlaying: boolean
   isLooping: boolean
+  isAutoPauseOn: boolean
   inGap: boolean
   playbackRate: number
   supportedRates: readonly number[]
@@ -25,6 +26,7 @@ type ShadowingControlsProps = {
   onReplay: () => void
   onTogglePlay: () => void
   onToggleLoop: () => void
+  onToggleAutoPause: () => void
   onPlaybackRateChange: (rate: number) => void
 }
 
@@ -35,6 +37,7 @@ export function ShadowingControls({
   hasPlayer,
   isPlaying,
   isLooping,
+  isAutoPauseOn,
   inGap,
   playbackRate,
   supportedRates,
@@ -43,6 +46,7 @@ export function ShadowingControls({
   onReplay,
   onTogglePlay,
   onToggleLoop,
+  onToggleAutoPause,
   onPlaybackRateChange,
 }: ShadowingControlsProps) {
   const hasSentences = totalSentences > 0 && activeSentence !== null
@@ -64,7 +68,7 @@ export function ShadowingControls({
     ? "Load a video with captions to practice sentences."
     : `${isLooping ? "Looping on." : "Looping off."}${
         inGap ? " In caption gap." : ""
-      }`
+      }${isAutoPauseOn ? isLooping ? " Auto-pause waits while looping." : " Auto-pause on." : ""}`
 
   return (
     <section
@@ -120,7 +124,7 @@ export function ShadowingControls({
         </div>
 
         {/* Speed and loop stay together beside the active line, compact on mobile. */}
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <label
             htmlFor="shadowing-speed"
             className="text-xs font-medium text-muted-foreground"
@@ -158,6 +162,17 @@ export function ShadowingControls({
           >
             <Repeat className="size-4" aria-hidden="true" />
             <span>{isLooping ? "Stop loop" : "Loop"}</span>
+          </Button>
+          <Button
+            type="button"
+            variant={isAutoPauseOn ? "default" : "outline"}
+            aria-pressed={isAutoPauseOn}
+            disabled={!canReplayOrLoop}
+            onClick={onToggleAutoPause}
+            className="min-h-11 gap-1.5 px-2.5 text-xs"
+          >
+            <Pause className="size-4" aria-hidden="true" />
+            <span>Auto-pause</span>
           </Button>
         </div>
       </div>

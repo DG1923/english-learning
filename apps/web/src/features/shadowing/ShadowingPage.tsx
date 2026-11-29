@@ -26,6 +26,7 @@ import {
   isOutsideLoopWindow,
   normalizeCaptionText,
   resolveAdjacentIndex,
+  resolveEndOfCueAction,
   SUPPORTED_PLAYBACK_RATES,
   YT_PLAYER_STATE,
   type PendingSeek,
@@ -84,6 +85,7 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
   const [openedDictation, setOpenedDictation] = useState(false)
   const [dictationPlaybackNotice, setDictationPlaybackNotice] = useState<string | null>(null)
   const [isLooping, setIsLooping] = useState(false)
+  const [isAutoPauseOn, setIsAutoPauseOn] = useState(false)
   const [inGap, setInGap] = useState(false)
   const [playbackRate, setPlaybackRate] = useState<number>(1)
   const [supportedRates, setSupportedRates] = useState<number[]>([
@@ -93,6 +95,9 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
   const sentencesRef = useRef<Sentence[]>(sentences)
   const activeIdRef = useRef<string | null>(activeId)
   const isLoopingRef = useRef<boolean>(isLooping)
+  const autoPauseEnabledRef = useRef(false)
+  const autoPauseCueRef = useRef<Sentence | null>(null)
+  const autoPausedAtRef = useRef<number | null>(null)
   const inGapRef = useRef<boolean>(inGap)
   const playerRef = useRef<YouTubePlayerApi | null>(player)
   const videoIdRef = useRef<string | null>(null)
@@ -136,6 +141,8 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
   }, [sentences, activeId, isLooping, inGap, player, videoId, playbackRate])
 
   const resetPlaybackTracking = useCallback(() => {
+    autoPauseCueRef.current = null
+    autoPausedAtRef.current = null
     pendingSeekRef.current = null
     lastTimeMsRef.current = null
     setIsLooping(false)
@@ -240,6 +247,8 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
       options: { keepLoop?: boolean; play?: boolean; isLoopWrap?: boolean; startMs?: number } = {},
     ) => {
       const { keepLoop = false, play = true, isLoopWrap = false, startMs = sentence.startMs } = options
+      autoPausedAtRef.current = null
+      autoPauseCueRef.current = autoPauseEnabledRef.current && play && !dictatingRef.current ? sentence : null
       if (!keepLoop) {
         isLoopingRef.current = false
         setIsLooping(false)
@@ -300,6 +309,8 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
   function changePracticeMode(next: boolean) {
     if (next === dictatingRef.current) return
     dictatingRef.current = next
+    autoPauseCueRef.current = null
+    autoPausedAtRef.current = null
     clearDictationPlayback()
     setDictationPlaybackNotice(null)
     isLoopingRef.current = false
@@ -378,6 +389,16 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
 
       if (dictatingRef.current) return
 
+      const playbackActive = playerState === YT_PLAYER_STATE.PLAYING
+      const pausedAt = autoPausedAtRef.current
+      if (pausedAt !== null) {
+        // Keep the just-finished cue selected while the pause holds, even if
+        // the player sampled the start of its neighbor at the boundary.
+        if (!playbackActive && Math.abs(timeMs - pausedAt) <= 150) return
+        autoPausedAtRef.current = null
+      }
+      if (externalJump) autoPauseCueRef.current = null
+
       const currentActiveId = activeIdRef.current
       const loopedSentence = isLoopingRef.current
         ? list.find((s) => s.id === currentActiveId)
@@ -390,6 +411,7 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
         if (isOutsideLoopWindow(timeMs, loopedSentence)) {
           // User scrubbed outside the looped sentence: cancel loop and resync.
           isLoopingRef.current = false
+          autoPauseCueRef.current = null
           setIsLooping(false)
         } else if (timeMs >= loopedSentence.endMs) {
           seekAndPlaySentence(loopedSentence, {
@@ -406,6 +428,22 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
           }
           return
         }
+      }
+
+      if (resolveEndOfCueAction({
+        sentence: autoPauseCueRef.current ?? undefined,
+        timeMs,
+        isLooping: false,
+        autoPauseArmed: autoPauseCueRef.current !== null,
+        seekPending: false,
+        isPlaying: playbackActive,
+        externallySeeked: externalJump,
+      }) === "pause") {
+        autoPauseCueRef.current = null
+        autoPausedAtRef.current = timeMs
+        playerRef.current?.pauseVideo?.()
+        setIsPlaying(false)
+        return
       }
 
       const match = findSentenceIndexAtTime(list, timeMs)
@@ -434,7 +472,11 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
         setInGap(false)
       }
       if (match.activeIndex !== null) {
-        const matchedId = list[match.activeIndex].id
+        const matchedSentence = list[match.activeIndex]
+        const matchedId = matchedSentence.id
+        if (autoPauseEnabledRef.current && playbackActive && !externalJump) {
+          autoPauseCueRef.current = matchedSentence
+        }
         if (activeIdRef.current !== matchedId) {
           activeIdRef.current = matchedId
           setActiveId(matchedId)
@@ -461,6 +503,8 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
       }
       if (state === YT_PLAYER_STATE.ENDED) {
         dictationClipRef.current = null
+        autoPauseCueRef.current = null
+        autoPausedAtRef.current = null
         if (isLoopingRef.current && activeIdRef.current) {
           const sentence = sentencesRef.current.find(
             (item) => item.id === activeIdRef.current,
@@ -485,6 +529,8 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
   }, [])
 
   const handlePlayerError = useCallback((_code: number, message: string) => {
+    autoPauseCueRef.current = null
+    autoPausedAtRef.current = null
     setPlayerError(message)
     setPlayer(null)
     playerRef.current = null
@@ -622,6 +668,13 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
       seekAndPlaySentence(current, { keepLoop: true, play: true })
     }
   }, [seekAndPlaySentence])
+
+  const handleToggleAutoPause = useCallback(() => {
+    const enabled = !autoPauseEnabledRef.current
+    autoPauseEnabledRef.current = enabled
+    autoPauseCueRef.current = null
+    setIsAutoPauseOn(enabled)
+  }, [])
 
   const handlePlaybackRateChange = useCallback((rate: number) => {
     setPlaybackRate(rate)
@@ -768,8 +821,8 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
       ) : null}
       {/* Two-pane studio: the URL field and transcript stay real-data driven;
           no design-sample café video or transcript is bundled here. */}
-      <div className="grid w-full min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start lg:gap-6">
-        <div className="flex min-w-0 flex-col gap-3 sm:gap-4">
+      <div className={`grid w-full min-w-0 grid-cols-1 gap-4 lg:items-start lg:gap-6 ${dictating ? "lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]" : "lg:grid-cols-[minmax(0,45fr)_minmax(0,55fr)]"}`}>
+        <div className={`flex min-w-0 flex-col gap-3 sm:gap-4 ${dictating ? "" : "lg:sticky lg:top-20"}`}>
           <VideoPane
             key={playerResetKey}
             videoId={videoId}
@@ -798,6 +851,7 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
             hasPlayer={player !== null && unavailableMessage === null}
             isPlaying={isPlaying}
             isLooping={isLooping}
+            isAutoPauseOn={isAutoPauseOn}
             inGap={inGap}
             playbackRate={playbackRate}
             supportedRates={supportedRates}
@@ -806,6 +860,7 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
             onReplay={handleReplay}
             onTogglePlay={handleTogglePlay}
             onToggleLoop={handleToggleLoop}
+            onToggleAutoPause={handleToggleAutoPause}
             onPlaybackRateChange={handlePlaybackRateChange}
           />}
           {dictating && dictationPlaybackNotice ? <p role="status" className="text-sm text-ink-secondary">{dictationPlaybackNotice}</p> : null}
@@ -824,7 +879,7 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
         {dictating && transcriptStatus === "ready" && dictationSentences.length === 0 ? (
           <p role="status" className="rounded-xl border border-rule bg-card p-5">No speech captions are available for dictation.</p>
         ) : null}
-        {!dictating || transcriptStatus !== "ready" ? <div className="min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-11rem)] lg:self-start">
+        {!dictating || transcriptStatus !== "ready" ? <div className="min-w-0 lg:h-[min(70dvh,42rem)] lg:self-start">
           <TranscriptPane
             sentences={sentences}
             activeId={activeId}

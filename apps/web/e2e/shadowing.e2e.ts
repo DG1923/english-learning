@@ -241,6 +241,38 @@ async function mockTranscriptRoutes(page: Page) {
 }
 
 test.describe("Shadowing UI/FE fixture E2E", () => {
+  test("Auto-pause stops at the selected cue and lets Loop take priority", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await installMockYouTubePlayer(page)
+    await mockTranscriptRoutes(page)
+    await page.goto(`/shadowing?video=${VIDEO_A}`)
+    const autoPause = page.getByRole("button", { name: "Auto-pause" })
+    await autoPause.click()
+    await expect(autoPause).toHaveAttribute("aria-pressed", "true")
+    await page.getByRole("button", { name: "Replay", exact: true }).click()
+
+    const setTime = (seconds: number) => page.evaluate((time) => {
+      const player = (window as unknown as { __YT_MOCK__: { setTime: (value: number) => void } }).__YT_MOCK__
+      player.setTime(time)
+    }, seconds)
+    const state = () => page.evaluate(() => {
+      const player = (window as unknown as { __YT_MOCK__: { players: Array<{ currentTime: number; state: number; pauses: number }> } }).__YT_MOCK__.players.at(-1)
+      return [player?.currentTime, player?.state, player?.pauses]
+    })
+
+    for (const time of [2, 3, 4.02]) {
+      await setTime(time)
+      // The mock clock must advance at least one VideoPane polling tick.
+      await page.waitForTimeout(125)
+    }
+    await expect.poll(state).toEqual([4.02, 2, 1])
+    await page.getByRole("button", { name: "Loop", exact: true }).click()
+    await expect(page.getByTestId("shadowing-status-live")).toContainText("Auto-pause waits while looping.")
+    await setTime(4.02)
+    await expect.poll(state).toEqual([1, 1, 1])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  })
+
   test("dictation masks answers, shares the player clock and safely exits mode", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await installMockYouTubePlayer(page)
