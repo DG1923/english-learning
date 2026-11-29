@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react"
+import { AppNav } from "@/components/app-nav"
 import { ShadowingPage } from "@/features/shadowing/ShadowingPage"
+import { VocabularyPage } from "@/features/vocabulary/VocabularyPage"
 import { VoicePage } from "@/features/voice/VoicePage"
+import { isVocabularyEnabled } from "@/lib/features"
 
 export default function App() {
   const [path, setPath] = useState(
@@ -13,8 +16,23 @@ export default function App() {
     return () => window.removeEventListener("popstate", onPop)
   }, [])
 
-  if (path.startsWith("/voice")) {
-    return <VoicePage />
+  const vocabularyEnabled = isVocabularyEnabled()
+
+  let page = <ShadowingPage />
+  if (path.startsWith("/vocabulary") && vocabularyEnabled) {
+    page = <VocabularyPage />
+  } else if (path.startsWith("/voice")) {
+    page = <VoicePage />
   }
-  return <ShadowingPage />
+
+  if (!vocabularyEnabled) {
+    return page
+  }
+
+  return (
+    <>
+      <AppNav currentPath={path} />
+      {page}
+    </>
+  )
 }
