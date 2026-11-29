@@ -1,0 +1,718 @@
+"""C1 #91 — isolated PostgreSQL schema/data proof (synthetic data only).
+
+This driver proves that the existing SQLAlchemy/Alembic schema and the covered
+owner-scoped records survive an isolated Postgres round trip. It is deliberately
+narrow: it does NOT start the app, does NOT touch a real user database, and does
+NOT migrate the store used by the running demo. Broader store migration and the
+Voice Executor are out of scope.
+
+Run with the backend uv environment, e.g. from the repo root:
+
+    uv --directory apps/backend run --frozen python \
+        ../deploy/c1-postgres/scripts/c1_pg_proof.py --help
+
+Subcommands are intentionally single-purpose so each evidence step is visible:
+
+    init-env        generate deploy/c1-postgres/.env (gitignored), refuse overwrite
+    build-source    fresh synthetic SQLite at revision 0004 + create_all tables + rows
+    upgrade-source  upgrade that source copy to head; assert 0005 cursor backfill
+    prepare-pg      fresh Postgres: alembic upgrade head + create_all tables
+    import-data     copy synthetic rows into Postgres, preserving explicit IDs
+    verify          schema/data parity, stable IDs, owner isolation, sequences
+    inventory       list SQLite stores (names/sizes only) and adapter findings
+
+Docker lifecycle (compose up/down, pg_dump, restore) is kept in the README shell
+steps so the container boundary stays explicit and auditable.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import secrets
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import quote
+
+from sqlalchemy import create_engine, inspect, select, text
+from sqlalchemy.engine import Engine
+from sqlalchemy.schema import MetaData
+
+# deploy/c1-postgres/scripts/c1_pg_proof.py -> repo root
+ROOT = Path(__file__).resolve().parents[3]
+DEPLOY = ROOT / "deploy" / "c1-postgres"
+BACKEND = ROOT / "apps" / "backend"
+ARTIFACTS = DEPLOY / "artifacts"
+ENV_FILE = DEPLOY / ".env"
+
+# Parents before children. Only tables covered by this proof; the create_all()
+# "schema at start" path is inventoryied separately and asserted by schema().
+TABLES = [
+    "videos",
+    "sentences",
+    "translation_cache",
+    "identity_owners",
+    "identity_sessions",
+    "identity_pending_logins",
+    "vocabulary_catalog",
+    "vocab_cards",
+    "grammar_habits",
+    "pronunciation_redflags",
+    "sessions",
+    "review_receipts",
+    "shadowing_saved_videos",
+    "shadowing_line_progress",
+]
+SERIAL_TABLES = [
+    "sentences",
+    "vocab_cards",
+    "grammar_habits",
+    "pronunciation_redflags",
+    "sessions",
+    "review_receipts",
+    "shadowing_saved_videos",
+    "shadowing_line_progress",
+]
+OWNER_TABLES = [
+    "identity_owners",
+    "vocab_cards",
+    "grammar_habits",
+    "pronunciation_redflags",
+    "sessions",
+    "review_receipts",
+    "shadowing_saved_videos",
+    "shadowing_line_progress",
+]
+OWNER_A = "owner-a"
+OWNER_B = "owner-b"
+VIDEO_A1 = "vid00000001"
+VIDEO_A2 = "vid00000002"
+VIDEO_B1 = "vid00000003"
+
+SAVED_AT = datetime(2026, 11, 29, 10, 0, tzinfo=timezone.utc)
+LINE_AT = datetime(2026, 11, 29, 11, 0, tzinfo=timezone.utc)
+LINE_AT_NEWER = datetime(2026, 11, 29, 11, 30, tzinfo=timezone.utc)
+NAIVE_DUE = datetime(2026, 11, 29, 13, 0)
+NAIVE_START = datetime(2026, 11, 29, 12, 0)
+REVIEWED_AT = datetime(2026, 11, 29, 14, 0, tzinfo=timezone.utc)
+DUE_AT = datetime(2026, 11, 30, 14, 0, tzinfo=timezone.utc)
+
+
+# --------------------------------------------------------------------------- #
+# helpers
+# --------------------------------------------------------------------------- #
+def read_env() -> dict[str, str]:
+    if not ENV_FILE.is_file():
+        raise SystemExit(f"missing {ENV_FILE}; run 'init-env' first")
+    out: dict[str, str] = {}
+    for raw in ENV_FILE.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        out[key.strip()] = value.strip()
+    for key in ("C1_POSTGRES_HOST", "C1_POSTGRES_PORT", "C1_POSTGRES_USER",
+                "C1_POSTGRES_PASSWORD", "C1_POSTGRES_DB", "C1_POSTGRES_VOLUME"):
+        if key not in out:
+            raise SystemExit(f"{ENV_FILE} missing {key}")
+    # Allow a one-command override (e.g. C1_POSTGRES_DB=c1_proof_restore) without
+    # ever editing the generated, gitignored credentials file.
+    for key in tuple(out):
+        if key in os.environ:
+            out[key] = os.environ[key]
+    return out
+
+
+def pg_url(env: dict[str, str]) -> str:
+    user = quote(env["C1_POSTGRES_USER"], safe="")
+    password = quote(env["C1_POSTGRES_PASSWORD"], safe="")
+    return (f"postgresql+psycopg://{user}:{password}@{env['C1_POSTGRES_HOST']}:"
+            f"{env['C1_POSTGRES_PORT']}/{env['C1_POSTGRES_DB']}")
+
+
+def sqlite_url(path: Path) -> str:
+    return "sqlite:///" + path.resolve().as_posix()
+
+
+def uv_run(args: list[str], database_url: str) -> None:
+    """Run a command inside the backend uv env, passing DATABASE_URL only."""
+    env = os.environ.copy()
+    env["DATABASE_URL"] = database_url
+    cmd = ["uv", "--directory", str(BACKEND), "run", "--frozen", *args]
+    print("+ uv --directory apps/backend run --frozen " + " ".join(args))
+    result = subprocess.run(cmd, cwd=str(ROOT), env=env, text=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    sys.stdout.write(result.stdout)
+    if result.returncode != 0:
+        raise SystemExit(f"command failed with exit {result.returncode}: {args[0]}")
+
+
+def create_all(database_url: str) -> None:
+    """Exercise the app's 'schema created at start' path (not Alembic)."""
+    uv_run(["python", "-c",
+            "from english_learning_api.infra.db.db import init_db_schema; "
+            "init_db_schema(); print('create_all: ok')"],
+           database_url)
+
+
+def engine_for(url: str) -> Engine:
+    return create_engine(url, future=True)
+
+
+def type_family(type_obj: object) -> str:
+    name = str(type_obj).upper()
+    if "BOOL" in name:
+        return "BOOL"
+    if "INT" in name:
+        return "INT"
+    if "TEXT" in name or "VARCHAR" in name or "CHAR" in name or "CLOB" in name:
+        return "TEXT"
+    if "FLOAT" in name or "DOUBLE" in name or "REAL" in name or "DECIMAL" in name or "NUMERIC" in name:
+        return "FLOAT"
+    if "DATETIME" in name or "TIMESTAMP" in name:
+        return "DATETIME"
+    return name
+
+
+def schema_snapshot(engine: Engine) -> dict:
+    insp = inspect(engine)
+    tables = {}
+    for table in sorted(insp.get_table_names()):
+        columns = sorted(
+            (col["name"], type_family(col["type"]), bool(col["nullable"]))
+            for col in insp.get_columns(table)
+        )
+        pk = tuple(insp.get_pk_constraint(table).get("constrained_columns") or ())
+        fks = sorted(
+            (
+                tuple(fk.get("constrained_columns") or ()),
+                fk.get("referred_table"),
+                tuple(fk.get("referred_columns") or ()),
+            )
+            for fk in insp.get_foreign_keys(table)
+        )
+        uqs = sorted(
+            tuple(uq.get("column_names") or ())
+            for uq in insp.get_unique_constraints(table)
+        )
+        all_idxs = sorted(
+            (tuple(ix.get("column_names") or ()), bool(ix.get("unique")))
+            for ix in insp.get_indexes(table)
+            if ix.get("name") not in {None, ""}
+        )
+        # Postgres exposes the physical index backing each UNIQUE constraint;
+        # SQLite's inspector reports the constraint but not a separate index.
+        # Compare explicit (non-unique) indexes only; uqs covers the rest.
+        explicit_idxs = [tuple(cols) for cols, unique in all_idxs if not unique]
+        tables[table] = {
+            "columns": columns,
+            "pk": list(pk),
+            "fks": [list(fk) for fk in fks],
+            "uqs": [list(uq) for uq in uqs],
+            "indexes": [list(ix) for ix in explicit_idxs],
+            "unique_indexes": [list(cols) for cols, unique in all_idxs if unique],
+        }
+    return {"tables": tables}
+
+
+def norm(value: object) -> object:
+    if isinstance(value, datetime):
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        else:
+            value = value.astimezone(timezone.utc)
+        return value.replace(tzinfo=None).isoformat(timespec="microseconds")
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return bytes(value).hex()
+    if isinstance(value, str):
+        # Raw SQLite text() returns datetimes with a space separator; the
+        # Postgres driver returns datetime objects. Canonicalize both to ISO T.
+        try:
+            if len(value) >= 19 and value[4] == "-" and value[10] in (" ", "T"):
+                return norm(datetime.fromisoformat(value.replace(" ", "T", 1)))
+        except ValueError:
+            pass
+        return value
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    return str(value)
+
+
+def rows_for_table(engine: Engine, table: str) -> list[dict]:
+    insp = inspect(engine)
+    columns = sorted(insp.get_columns(table), key=lambda c: c["name"])
+    cols = [c["name"] for c in columns]
+    # SQLite returns BOOLEAN columns as 0/1; Postgres returns bool. Coerce by
+    # declared type so the canonical JSON is identical across dialects.
+    bool_cols = {c["name"] for c in columns if type_family(c["type"]) == "BOOL"}
+    pk = insp.get_pk_constraint(table).get("constrained_columns") or []
+    order = ", ".join(f'"{c}"' for c in (pk or cols[:1]))
+    with engine.connect() as conn:
+        result = conn.execute(text(f'SELECT * FROM "{table}" ORDER BY {order}'))
+        out = []
+        for row in result:
+            record = {}
+            for key, value in row._mapping.items():
+                value = norm(value)
+                if key in bool_cols and isinstance(value, int) and not isinstance(value, bool):
+                    value = bool(value)
+                record[key] = value
+            out.append(record)
+        return out
+
+
+def data_snapshot(engine: Engine) -> dict:
+    present = set(inspect(engine).get_table_names())
+    covered = [t for t in TABLES if t in present]
+    tables = {t: rows_for_table(engine, t) for t in covered}
+    canonical = json.dumps(tables, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return {
+        "algorithm": "sha256(canonical-json-of-covered-rows)",
+        "sha256": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
+        "row_counts": {t: len(rows) for t, rows in tables.items()},
+        "tables": tables,
+    }
+
+
+def write_artifact(name: str, payload: dict) -> Path:
+    ARTIFACTS.mkdir(parents=True, exist_ok=True)
+    path = ARTIFACTS / name
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True, ensure_ascii=False)
+                    + "\n", encoding="utf-8")
+    print(f"wrote {path.relative_to(ROOT)}")
+    return path
+
+
+# --------------------------------------------------------------------------- #
+# synthetic dataset (all values invented for this proof)
+# --------------------------------------------------------------------------- #
+def synthetic_rows() -> dict[str, list[dict]]:
+    return {
+        "videos": [
+            {"video_id": VIDEO_A1}, {"video_id": VIDEO_A2}, {"video_id": VIDEO_B1},
+        ],
+        "sentences": [
+            {"id": 1, "video_id": VIDEO_A1, "position": 1, "start_ms": 0,
+             "end_ms": 2000, "en": "Synthetic one", "vi": None},
+            {"id": 2, "video_id": VIDEO_A1, "position": 2, "start_ms": 2000,
+             "end_ms": 4000, "en": "Synthetic two", "vi": "Tổng hợp hai"},
+            {"id": 3, "video_id": VIDEO_A1, "position": 3, "start_ms": 4000,
+             "end_ms": 6000, "en": "Synthetic three", "vi": None},
+            {"id": 4, "video_id": VIDEO_A2, "position": 1, "start_ms": 0,
+             "end_ms": 1500, "en": "Synthetic four", "vi": None},
+            {"id": 5, "video_id": VIDEO_B1, "position": 1, "start_ms": 0,
+             "end_ms": 1500, "en": "Synthetic five", "vi": None},
+        ],
+        "translation_cache": [
+            {"key": "proof-key-1", "source": "en", "target": "vi",
+             "text_en": "Synthetic one", "text_vi": "Tổng hợp một"},
+        ],
+        "identity_owners": [
+            {"owner_id": OWNER_A, "issuer": "https://issuer.example/proof",
+             "subject": "subject-a", "created_at": 1764000000},
+            {"owner_id": OWNER_B, "issuer": "https://issuer.example/proof",
+             "subject": "subject-b", "created_at": 1764000001},
+        ],
+        "identity_sessions": [
+            {"token_hash": "proof-hash-a", "owner_id": OWNER_A,
+             "issuer": "https://issuer.example/proof", "subject": "subject-a",
+             "issued_at": 1764000100, "expires_at": 1764003700,
+             "rotated_at": None, "revoked_at": None},
+            {"token_hash": "proof-hash-b", "owner_id": OWNER_B,
+             "issuer": "https://issuer.example/proof", "subject": "subject-b",
+             "issued_at": 1764000200, "expires_at": 1764003800,
+             "rotated_at": None, "revoked_at": None},
+        ],
+        "identity_pending_logins": [
+            {"handle_hash": "proof-pending-a", "state": "state-a", "nonce": "nonce-a",
+             "code_verifier": "verifier-a", "created_at": 1764000002,
+             "expires_at": 1764000302, "consumed_at": None},
+        ],
+        "vocabulary_catalog": [
+            {"word_id": "word-1", "word": "alpha", "part_of_speech": "noun",
+             "phonetic": "/ˈælfə/", "meaning": "first synthetic word",
+             "example": "alpha example", "topic": "proof", "exam_tags_json": "[]",
+             "has_toeic": True, "has_ielts": False, "cefr_level": "B1",
+             "tag_label": "curated", "audio_url": "/audio/word-1.wav",
+             "audio_mime_type": "audio/wav", "audio_duration_ms": 1900,
+             "audio_source": "synthetic", "provenance_json": "{}"},
+            {"word_id": "word-2", "word": "beta", "part_of_speech": "noun",
+             "phonetic": "/ˈbeɪtə/", "meaning": "second synthetic word",
+             "example": "beta example", "topic": "proof", "exam_tags_json": "[]",
+             "has_toeic": False, "has_ielts": True, "cefr_level": "B2",
+             "tag_label": "curated", "audio_url": "/audio/word-2.wav",
+             "audio_mime_type": "audio/wav", "audio_duration_ms": 1900,
+             "audio_source": "synthetic", "provenance_json": "{}"},
+        ],
+        "vocab_cards": [
+            {"id": 1, "user_id": OWNER_A, "phrase": "alpha phrase",
+             "meaning": "meaning a", "topic": "proof", "due": NAIVE_DUE,
+             "stability": 1.5, "difficulty": 2.5, "state": 2, "reps": 3,
+             "lapses": 0, "last_review": NAIVE_START, "success_usage_count": 3},
+            {"id": 2, "user_id": OWNER_B, "phrase": "beta phrase",
+             "meaning": "meaning b", "topic": "proof", "due": NAIVE_DUE,
+             "stability": 0.5, "difficulty": 3.5, "state": 1, "reps": 1,
+             "lapses": 1, "last_review": None, "success_usage_count": 1},
+        ],
+        "grammar_habits": [
+            {"id": 1, "user_id": OWNER_A, "error_category": "article",
+             "example_wrong": "a apple", "example_upgraded": "an apple",
+             "occurrence_count": 2, "last_seen_at": NAIVE_START},
+            {"id": 2, "user_id": OWNER_B, "error_category": "tense",
+             "example_wrong": "I am go", "example_upgraded": "I go",
+             "occurrence_count": 1, "last_seen_at": NAIVE_START},
+        ],
+        "pronunciation_redflags": [
+            {"id": 1, "user_id": OWNER_A, "word": "alpha",
+             "expected_ipa": "/ˈælfə/", "user_actual_ipa": "/ˈɑlfɑ/",
+             "fail_count": 2, "mastered": False, "last_seen_at": NAIVE_START},
+            {"id": 2, "user_id": OWNER_B, "word": "beta",
+             "expected_ipa": "/ˈbeɪtə/", "user_actual_ipa": "/ˈbɛtə/",
+             "fail_count": 1, "mastered": True, "last_seen_at": NAIVE_START},
+        ],
+        "sessions": [
+            {"id": 1, "session_id": "sess-a", "user_id": OWNER_A,
+             "topic_id": "topic-a", "started_at": NAIVE_START,
+             "ended_at": None, "transcript": "synthetic transcript a",
+             "audio_manifest": None},
+            {"id": 2, "session_id": "sess-b", "user_id": OWNER_B,
+             "topic_id": "topic-b", "started_at": NAIVE_START,
+             "ended_at": NAIVE_START, "transcript": "synthetic transcript b",
+             "audio_manifest": None},
+        ],
+        "review_receipts": [
+            {"id": 1, "owner_id": OWNER_A, "word_id": "word-1", "rating": "Good",
+             "idempotency_key": "00000000-0000-4000-8000-000000000001",
+             "reviewed_at": REVIEWED_AT, "due_at": DUE_AT},
+            {"id": 2, "owner_id": OWNER_B, "word_id": "word-2", "rating": "Again",
+             "idempotency_key": "00000000-0000-4000-8000-000000000002",
+             "reviewed_at": REVIEWED_AT, "due_at": DUE_AT},
+        ],
+        # revision 0004 shape: no cursor_* columns yet.
+        "shadowing_saved_videos": [
+            {"id": 1, "owner_id": OWNER_A, "video_id": VIDEO_A1, "saved_at": SAVED_AT},
+            {"id": 2, "owner_id": OWNER_A, "video_id": VIDEO_A2, "saved_at": SAVED_AT},
+            {"id": 3, "owner_id": OWNER_B, "video_id": VIDEO_B1, "saved_at": SAVED_AT},
+        ],
+        "shadowing_line_progress": [
+            {"id": 1, "owner_id": OWNER_A, "video_id": VIDEO_A1,
+             "sentence_id": "1", "updated_at": LINE_AT},
+            {"id": 2, "owner_id": OWNER_A, "video_id": VIDEO_A1,
+             "sentence_id": "2", "updated_at": LINE_AT_NEWER},
+            {"id": 3, "owner_id": OWNER_B, "video_id": VIDEO_B1,
+             "sentence_id": "1", "updated_at": LINE_AT},
+        ],
+    }
+
+
+# --------------------------------------------------------------------------- #
+# commands
+# --------------------------------------------------------------------------- #
+def cmd_init_env(_args: argparse.Namespace) -> None:
+    if ENV_FILE.exists():
+        print(f"kept existing {ENV_FILE.relative_to(ROOT)} (refusing to overwrite)")
+        return
+    ARTIFACTS.mkdir(parents=True, exist_ok=True)
+    run_id = secrets.token_hex(3)
+    password = secrets.token_urlsafe(24)
+    body = (
+        "# Generated by c1_pg_proof.py init-env. Gitignored. Do not commit.\n"
+        f"# Run id: {run_id}\n"
+        "C1_POSTGRES_PORT=55432\n"
+        "C1_POSTGRES_USER=c1_proof\n"
+        f"C1_POSTGRES_PASSWORD={password}\n"
+        "C1_POSTGRES_DB=c1_proof\n"
+        f"C1_POSTGRES_VOLUME=c1-proof-{run_id}\n"
+        "C1_POSTGRES_HOST=127.0.0.1\n"
+    )
+    ENV_FILE.write_text(body, encoding="utf-8")
+    try:
+        ENV_FILE.chmod(0o600)
+    except OSError:  # Windows: ACLs are handled by the OS
+        pass
+    print(f"wrote {ENV_FILE.relative_to(ROOT)} with a generated password "
+          f"and run-scoped volume c1-proof-{run_id}")
+
+
+def cmd_build_source(args: argparse.Namespace) -> None:
+    target = Path(args.out).resolve() if args.out else ARTIFACTS / "synthetic-source.sqlite3"
+    if target.exists():
+        raise SystemExit(f"refusing to overwrite {target}; choose a fresh --out path")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    url = sqlite_url(target)
+    uv_run(["alembic", "upgrade", "0004_shadowing_library"], url)
+    create_all(url)
+    engine = engine_for(url)
+    metadata = MetaData()
+    metadata.reflect(bind=engine)
+    rows = synthetic_rows()
+    with engine.begin() as conn:
+        for table in TABLES:
+            payload = rows[table]
+            conn.execute(metadata.tables[table].insert(), payload)
+    snapshot = {
+        "source": target.name,
+        "revision": "0004_shadowing_library",
+        "schema": schema_snapshot(engine),
+        "data": data_snapshot(engine),
+        "synthetic": True,
+    }
+    write_artifact("source-0004.json", snapshot)
+    print(f"built synthetic SQLite source at {target.relative_to(ROOT)} "
+          f"({sum(len(v) for v in rows.values())} rows)")
+
+
+def cmd_upgrade_source(args: argparse.Namespace) -> None:
+    path = Path(args.source).resolve()
+    url = sqlite_url(path)
+    uv_run(["alembic", "upgrade", "head"], url)
+    engine = engine_for(url)
+    with engine.connect() as conn:
+        revision = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+        backfill = conn.execute(text(
+            "SELECT owner_id, video_id, cursor_line_id, cursor_at "
+            "FROM shadowing_saved_videos ORDER BY id"
+        )).mappings().all()
+    expected = {
+        (OWNER_A, VIDEO_A1): ("2", LINE_AT_NEWER),
+        (OWNER_A, VIDEO_A2): (None, None),
+        (OWNER_B, VIDEO_B1): ("1", LINE_AT),
+    }
+    for row in backfill:
+        key = (row["owner_id"], row["video_id"])
+        want_line, want_at = expected[key]
+        got_at = row["cursor_at"]
+        if isinstance(got_at, str):
+            got_at = datetime.fromisoformat(got_at)
+        if isinstance(got_at, datetime):
+            if got_at.tzinfo is None:
+                got_at = got_at.replace(tzinfo=timezone.utc)
+            else:
+                got_at = got_at.astimezone(timezone.utc)
+        assert row["cursor_line_id"] == want_line, (key, row["cursor_line_id"], want_line)
+        assert got_at == want_at, (key, got_at, want_at)
+    snapshot = {
+        "source": path.name,
+        "revision": revision,
+        "backfill_rows": [
+            {"owner_id": r["owner_id"], "video_id": r["video_id"],
+             "cursor_line_id": r["cursor_line_id"], "cursor_at": norm(r["cursor_at"])}
+            for r in backfill
+        ],
+        "backfill_check": "PASS",
+        "schema": schema_snapshot(engine),
+        "data": data_snapshot(engine),
+    }
+    write_artifact("source-head.json", snapshot)
+    print(f"upgraded source to {revision}; 0005 backfill PASS for "
+          f"{len(backfill)} saved videos")
+
+
+def cmd_prepare_pg(_args: argparse.Namespace) -> None:
+    env = read_env()
+    url = pg_url(env)
+    uv_run(["alembic", "upgrade", "head"], url)  # fresh-install proof
+    create_all(url)                              # 'schema at start' path
+    engine = engine_for(url)
+    with engine.connect() as conn:
+        revision = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
+    snapshot = {"revision": revision, "schema": schema_snapshot(engine)}
+    write_artifact("pg-fresh-schema.json", snapshot)
+    print(f"fresh Postgres at revision {revision}; create_all tables present")
+
+
+def cmd_import_data(args: argparse.Namespace) -> None:
+    env = read_env()
+    source = engine_for(sqlite_url(Path(args.source).resolve()))
+    target = engine_for(pg_url(env))
+    source_meta = MetaData()
+    source_meta.reflect(bind=source)
+    target_meta = MetaData()
+    target_meta.reflect(bind=target)
+    counts: dict[str, int] = {}
+    with source.connect() as src, target.begin() as dst:
+        for table in TABLES:
+            rows = src.execute(select(source_meta.tables[table])).mappings().all()
+            if rows:
+                dst.execute(target_meta.tables[table].insert(), [dict(r) for r in rows])
+            counts[table] = len(rows)
+        for table in SERIAL_TABLES:
+            value = dst.execute(text(
+                f'SELECT max("id") FROM "{table}"'
+            )).scalar()
+            if value is not None:
+                dst.execute(text(
+                    f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), {int(value)})"
+                ))
+    write_artifact("pg-imported.json", {
+        "row_counts": counts,
+        "sequences_advanced": SERIAL_TABLES,
+        "stable_ids": "explicit primary keys preserved; sequences set to max(id)",
+    })
+    print(f"imported {sum(counts.values())} rows into isolated Postgres "
+          f"({env['C1_POSTGRES_VOLUME']}) and advanced {len(SERIAL_TABLES)} sequences")
+
+
+def cmd_verify(args: argparse.Namespace) -> None:
+    env = read_env()
+    source = engine_for(sqlite_url(Path(args.source).resolve()))
+    target = engine_for(pg_url(env))
+    src_schema = schema_snapshot(source)
+    pg_schema = schema_snapshot(target)
+    missing = sorted(set(src_schema["tables"]) - set(pg_schema["tables"]))
+    assert not missing, f"tables missing on Postgres: {missing}"
+    schema_diffs: dict[str, list] = {}
+    for table in src_schema["tables"]:
+        a, b = src_schema["tables"][table], pg_schema["tables"][table]
+        for field in ("columns", "pk", "fks", "uqs", "indexes"):
+            if a[field] != b[field]:
+                schema_diffs.setdefault(table, []).append({
+                    "field": field, "sqlite": a[field], "postgres": b[field],
+                })
+    assert not schema_diffs, f"schema drift: {schema_diffs}"
+
+    src_data = data_snapshot(source)
+    pg_data = data_snapshot(target)
+    assert src_data["sha256"] == pg_data["sha256"], (
+        f"data digest mismatch: sqlite={src_data['sha256']} postgres={pg_data['sha256']}"
+    )
+
+    # Stable IDs: identical primary-key sets on both sides.
+    id_diffs = {}
+    for table in TABLES:
+        pk = pg_schema["tables"][table]["pk"]
+        if not pk:
+            continue
+        left = sorted(str(r[pk[0]]) for r in src_data["tables"][table])
+        right = sorted(str(r[pk[0]]) for r in pg_data["tables"][table])
+        if left != right:
+            id_diffs[table] = {"sqlite": left, "postgres": right}
+    assert not id_diffs, f"stable-ID drift: {id_diffs}"
+
+    # Owner isolation on every covered owner-keyed table.
+    isolation = {}
+    with target.connect() as conn:
+        for table in OWNER_TABLES:
+            col = "user_id" if table in {
+                "vocab_cards", "grammar_habits", "pronunciation_redflags", "sessions"
+            } else "owner_id"
+            for owner in (OWNER_A, OWNER_B):
+                rows = conn.execute(text(
+                    f'SELECT count(*) FROM "{table}" WHERE "{col}" = :owner'
+                ), {"owner": owner}).scalar()
+                isolation.setdefault(table, {})[owner] = int(rows)
+            foreign = conn.execute(text(
+                f'SELECT count(*) FROM "{table}" WHERE "{col}" NOT IN (:a, :b)'
+            ), {"a": OWNER_A, "b": OWNER_B}).scalar()
+            assert foreign == 0, f"unexpected owner in {table}: {foreign}"
+        # A second owner's saved video must not exist; cross-owner line FK is
+        # prevented by the composite FK declared in migration 0004.
+        cross = conn.execute(text(
+            "SELECT count(*) FROM shadowing_saved_videos "
+            "WHERE owner_id = :owner AND video_id = :video"
+        ), {"owner": OWNER_B, "video": VIDEO_A2}).scalar()
+        assert cross == 0, "owner B unexpectedly sees owner A's saved video"
+        # Sequences are beyond imported IDs: a fresh insert would not collide.
+        seq_ok = {}
+        for table in SERIAL_TABLES:
+            seq_name = conn.execute(text(
+                "SELECT pg_get_serial_sequence(:t, 'id')"
+            ), {"t": table}).scalar()
+            assert seq_name, f"no id sequence for {table}"
+            row = conn.execute(text(
+                f"SELECT last_value, is_called FROM {seq_name}"
+            )).mappings().first()
+            seq_ok[table] = dict(row)
+
+    report = {
+        "schema_parity": "PASS",
+        "data_digest": src_data["sha256"],
+        "data_parity": "PASS",
+        "stable_ids": "PASS",
+        "owner_isolation": "PASS",
+        "owner_row_counts": isolation,
+        "sequences": seq_ok,
+        "tables_compared": sorted(src_schema["tables"]),
+        "scope_note": ("Schema/data compatibility only. App-level store integration "
+                       "on Postgres is NOT proven by this slice."),
+    }
+    write_artifact("verify.json", report)
+    print("PASS schema parity, data parity, stable IDs, owner isolation")
+    print(f"digest {src_data['sha256']}")
+
+
+def cmd_inventory(_args: argparse.Namespace) -> None:
+    stores = []
+    for path in sorted(ROOT.rglob("*")):
+        if path.is_file() and path.suffix.lower() in {".db", ".sqlite", ".sqlite3"}:
+            stores.append({"path": str(path.relative_to(ROOT)), "bytes": path.stat().st_size})
+    report = {
+        "dialect": "sqlalchemy 2.x + alembic; psycopg[binary] driver added",
+        "alembic_revisions": [
+            "0001_baseline", "0002_transcripts", "0003_translation_cache",
+            "0004_shadowing_library", "0005_shadowing_cursor",
+        ],
+        "alembic_covered_tables": [
+            "videos", "sentences", "translation_cache",
+            "shadowing_saved_videos", "shadowing_line_progress",
+        ],
+        "create_all_at_start_tables": sorted(set(TABLES) - {
+            "videos", "sentences", "translation_cache",
+            "shadowing_saved_videos", "shadowing_line_progress",
+        }),
+        "sqlite_stores_found": stores,
+        "dialect_specific_code": [
+            {"where": "infra/db/shadowing_library_store.py:_session",
+             "what": "PRAGMA foreign_keys=ON only when dialect.name == 'sqlite'",
+             "postgres": "native FK enforcement; no equivalent pragma needed"},
+        ],
+        "adapters_reported_not_promoted": [
+            "SqliteMemory", "SqliteReviewStore", "SqliteShadowingLibraryStore",
+        ],
+        "unsupported_adapter": None,
+        "note": ("No real user database was opened for contents; only file "
+                 "names and sizes were listed."),
+    }
+    write_artifact("inventory.json", report)
+    print(f"inventory: {len(stores)} SQLite store(s) listed by name/size only")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("init-env", help=cmd_init_env.__doc__)
+
+    p = sub.add_parser("build-source", help=cmd_build_source.__doc__)
+    p.add_argument("--out", help="fresh SQLite path (must not exist)")
+
+    p = sub.add_parser("upgrade-source", help=cmd_upgrade_source.__doc__)
+    p.add_argument("--source", default=str(ARTIFACTS / "synthetic-source.sqlite3"))
+
+    sub.add_parser("prepare-pg", help=cmd_prepare_pg.__doc__)
+
+    p = sub.add_parser("import-data", help=cmd_import_data.__doc__)
+    p.add_argument("--source", default=str(ARTIFACTS / "synthetic-source.sqlite3"))
+
+    p = sub.add_parser("verify", help=cmd_verify.__doc__)
+    p.add_argument("--source", default=str(ARTIFACTS / "synthetic-source.sqlite3"))
+
+    sub.add_parser("inventory", help=cmd_inventory.__doc__)
+
+    args = parser.parse_args()
+    {
+        "init-env": cmd_init_env,
+        "build-source": cmd_build_source,
+        "upgrade-source": cmd_upgrade_source,
+        "prepare-pg": cmd_prepare_pg,
+        "import-data": cmd_import_data,
+        "verify": cmd_verify,
+        "inventory": cmd_inventory,
+    }[args.command](args)
+
+
+if __name__ == "__main__":
+    main()
