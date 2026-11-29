@@ -1,0 +1,290 @@
+"""Independent durable adapter for S09 #86.
+
+Follows the S04 #35 review-store boundary: owner is an injected verified
+value, every lookup and write is scoped by ``owner_id``, and natural-key
+inserts rely on UNIQUE constraints so retries converge without a
+check-then-insert race. No audio, transcript text or caller owner is stored.
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Mapping
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    DateTime,
+    ForeignKeyConstraint,
+    Integer,
+    String,
+    UniqueConstraint,
+    select,
+)
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import Mapped, Session, mapped_column, sessionmaker
+
+from english_learning_api.domain.shadowing_library import (
+    InvalidLibraryInputError,
+    LibraryOwner,
+    LibraryStoreError,
+    LineProgress,
+    ProgressSummary,
+    SavedVideo,
+    VideoNotSavedError,
+    canonical_video_id,
+    valid_line_id,
+)
+from english_learning_api.infra.db.models import Base
+
+__all__ = ["SavedVideoRow", "ShadowingLineProgressRow", "SqliteShadowingLibraryStore"]
+
+
+class SavedVideoRow(Base):
+    """One canonical video per verified owner."""
+
+    __tablename__ = "shadowing_saved_videos"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "video_id", name="uq_shadowing_saved_owner_video"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    owner_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    video_id: Mapped[str] = mapped_column(String(11), nullable=False)
+    saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ShadowingLineProgressRow(Base):
+    """Practiced transcript lines, referentially tied to an owner's saved video."""
+
+    __tablename__ = "shadowing_line_progress"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_id", "video_id", "sentence_id", name="uq_shadowing_line_owner_video_line"
+        ),
+        ForeignKeyConstraint(
+            ["owner_id", "video_id"],
+            ["shadowing_saved_videos.owner_id", "shadowing_saved_videos.video_id"],
+            ondelete="CASCADE",
+            name="fk_shadowing_line_saved_video",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    owner_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    video_id: Mapped[str] = mapped_column(String(11), nullable=False)
+    sentence_id: Mapped[str] = mapped_column(String(16), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+def _from_storage(value: datetime) -> datetime:
+    """SQLite drops tzinfo; restore authoritative UTC on read."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _saved(row: SavedVideoRow) -> SavedVideo:
+    return SavedVideo(video_id=row.video_id, saved_at=_from_storage(row.saved_at))
+
+
+def _line(row: ShadowingLineProgressRow) -> LineProgress:
+    return LineProgress(
+        video_id=row.video_id,
+        sentence_id=row.sentence_id,
+        updated_at=_from_storage(row.updated_at),
+    )
+
+
+def _summary(video_id: str, rows: list[ShadowingLineProgressRow]) -> ProgressSummary:
+    newest = max(rows, key=lambda row: row.id)
+    return ProgressSummary(
+        video_id=video_id,
+        lines_practiced=len(rows),
+        last_line_id=newest.sentence_id,
+    )
+
+
+class SqliteShadowingLibraryStore:
+    """SQLAlchemy/SQLite adapter implementing ``ShadowingLibraryStore``."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._session_factory = session_factory
+
+    def save_video(
+        self, owner: LibraryOwner, video_id: str, saved_at: datetime
+    ) -> tuple[SavedVideo, bool]:
+        self._require_owner(owner)
+        canonical = self._canonical(video_id)
+        try:
+            with self._session_factory() as session:
+                row = SavedVideoRow(
+                    owner_id=owner.owner_id,
+                    video_id=canonical,
+                    saved_at=saved_at.astimezone(timezone.utc),
+                )
+                session.add(row)
+                try:
+                    session.commit()
+                except IntegrityError:
+                    session.rollback()
+                    existing = session.scalar(
+                        select(SavedVideoRow).where(
+                            SavedVideoRow.owner_id == owner.owner_id,
+                            SavedVideoRow.video_id == canonical,
+                        )
+                    )
+                    if existing is None:
+                        raise LibraryStoreError(
+                            "unique conflict without a committed saved video"
+                        )
+                    return _saved(existing), False
+                return _saved(row), True
+        except LibraryStoreError:
+            raise
+        except SQLAlchemyError as exc:
+            raise LibraryStoreError(f"failed to save video: {exc}") from exc
+
+    def list_videos(
+        self, owner: LibraryOwner, limit: int
+    ) -> tuple[tuple[SavedVideo, ...], Mapping[str, ProgressSummary]]:
+        self._require_owner(owner)
+        try:
+            with self._session_factory() as session:
+                rows = session.scalars(
+                    select(SavedVideoRow)
+                    .where(SavedVideoRow.owner_id == owner.owner_id)
+                    .order_by(SavedVideoRow.saved_at.desc(), SavedVideoRow.id.desc())
+                    .limit(limit)
+                ).all()
+                videos = tuple(_saved(row) for row in rows)
+                if not videos:
+                    return (), {}
+                ids = [video.video_id for video in videos]
+                line_rows = session.scalars(
+                    select(ShadowingLineProgressRow)
+                    .where(ShadowingLineProgressRow.owner_id == owner.owner_id)
+                    .where(ShadowingLineProgressRow.video_id.in_(ids))
+                    .order_by(ShadowingLineProgressRow.id.asc())
+                ).all()
+                grouped: dict[str, list[ShadowingLineProgressRow]] = defaultdict(list)
+                for line_row in line_rows:
+                    grouped[line_row.video_id].append(line_row)
+                summaries = {
+                    video_id: _summary(video_id, grouped[video_id])
+                    for video_id in ids
+                    if grouped.get(video_id)
+                }
+                return videos, summaries
+        except SQLAlchemyError as exc:
+            raise LibraryStoreError(f"failed to list saved videos: {exc}") from exc
+
+    def record_line(
+        self,
+        owner: LibraryOwner,
+        video_id: str,
+        sentence_id: str,
+        updated_at: datetime,
+    ) -> tuple[LineProgress, bool]:
+        self._require_owner(owner)
+        canonical = self._canonical(video_id)
+        line = self._line_id(sentence_id)
+        try:
+            with self._session_factory() as session:
+                parent = session.scalar(
+                    select(SavedVideoRow).where(
+                        SavedVideoRow.owner_id == owner.owner_id,
+                        SavedVideoRow.video_id == canonical,
+                    )
+                )
+                if parent is None:
+                    raise VideoNotSavedError("video is not saved for this owner")
+                row = ShadowingLineProgressRow(
+                    owner_id=owner.owner_id,
+                    video_id=canonical,
+                    sentence_id=line,
+                    updated_at=updated_at.astimezone(timezone.utc),
+                )
+                session.add(row)
+                try:
+                    session.commit()
+                except IntegrityError:
+                    session.rollback()
+                    existing = session.scalar(
+                        select(ShadowingLineProgressRow).where(
+                            ShadowingLineProgressRow.owner_id == owner.owner_id,
+                            ShadowingLineProgressRow.video_id == canonical,
+                            ShadowingLineProgressRow.sentence_id == line,
+                        )
+                    )
+                    if existing is None:
+                        raise LibraryStoreError(
+                            "unique conflict without a committed line progress row"
+                        )
+                    return _line(existing), False
+                return _line(row), True
+        except (LibraryStoreError, VideoNotSavedError):
+            raise
+        except SQLAlchemyError as exc:
+            raise LibraryStoreError(f"failed to record line progress: {exc}") from exc
+
+    def get_progress(
+        self, owner: LibraryOwner, video_id: str
+    ) -> ProgressSummary | None:
+        self._require_owner(owner)
+        canonical = self._canonical(video_id)
+        try:
+            with self._session_factory() as session:
+                parent = session.scalar(
+                    select(SavedVideoRow).where(
+                        SavedVideoRow.owner_id == owner.owner_id,
+                        SavedVideoRow.video_id == canonical,
+                    )
+                )
+                if parent is None:
+                    return None
+                rows = session.scalars(
+                    select(ShadowingLineProgressRow)
+                    .where(ShadowingLineProgressRow.owner_id == owner.owner_id)
+                    .where(ShadowingLineProgressRow.video_id == canonical)
+                    .order_by(ShadowingLineProgressRow.id.asc())
+                ).all()
+                if not rows:
+                    return ProgressSummary(
+                        video_id=canonical, lines_practiced=0, last_line_id=None
+                    )
+                return _summary(canonical, list(rows))
+        except SQLAlchemyError as exc:
+            raise LibraryStoreError(f"failed to read line progress: {exc}") from exc
+
+    def line_ids(self, owner: LibraryOwner, video_id: str) -> tuple[str, ...]:
+        self._require_owner(owner)
+        canonical = self._canonical(video_id)
+        try:
+            with self._session_factory() as session:
+                rows = session.scalars(
+                    select(ShadowingLineProgressRow.sentence_id)
+                    .where(ShadowingLineProgressRow.owner_id == owner.owner_id)
+                    .where(ShadowingLineProgressRow.video_id == canonical)
+                    .order_by(ShadowingLineProgressRow.id.asc())
+                ).all()
+                return tuple(rows)
+        except SQLAlchemyError as exc:
+            raise LibraryStoreError(f"failed to list practiced lines: {exc}") from exc
+
+    @staticmethod
+    def _require_owner(owner: LibraryOwner) -> None:
+        if not isinstance(owner, LibraryOwner):
+            raise InvalidLibraryInputError("owner must be a verified LibraryOwner")
+
+    @staticmethod
+    def _canonical(value: str) -> str:
+        try:
+            return canonical_video_id(value)
+        except ValueError as exc:
+            raise InvalidLibraryInputError(str(exc)) from exc
+
+    @staticmethod
+    def _line_id(value: str) -> str:
+        try:
+            return valid_line_id(value)
+        except ValueError as exc:
+            raise InvalidLibraryInputError(str(exc)) from exc

@@ -7,7 +7,10 @@ import {
   type FormEvent,
 } from "react"
 import { Button } from "@/components/ui/button"
+import type { IdentitySession } from "@/features/identity/types"
+import { recordLineProgress, saveSavedVideo } from "@/features/shadowing-library/api"
 import { parseYouTubeId } from "@/lib/youtube"
+import { parseShadowingDeepLink } from "./shadowingDeepLink"
 import {
   fetchTranscript,
   TranscriptApiError,
@@ -29,9 +32,29 @@ import { TranscriptPane } from "./TranscriptPane"
 import { VideoPane, type YouTubePlayerApi } from "./VideoPane"
 import type { Sentence } from "./types"
 
-export function ShadowingPage() {
+export interface ShadowingPageProps {
+  identityEnabled: boolean
+  session: IdentitySession | null
+}
+
+export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) {
+  // A deep link from the Library is read once. Without query parameters both
+  // `/` and `/shadowing` keep their original idle behavior.
+  const initialLink = useMemo(
+    () =>
+      parseShadowingDeepLink(
+        typeof window !== "undefined" ? window.location.search : undefined,
+      ),
+    [],
+  )
+  const initialVideoId = initialLink.videoId
+  const resumeLineId = initialLink.lineId
+  const authenticated = identityEnabled && session?.authenticated === true
+
   const [urlInput, setUrlInput] = useState("")
-  const [submittedUrl, setSubmittedUrl] = useState("")
+  const [submittedUrl, setSubmittedUrl] = useState(
+    initialVideoId ? `https://www.youtube.com/watch?v=${initialVideoId}` : "",
+  )
   const [sentences, setSentences] = useState<Sentence[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
   const [transcriptStatus, setTranscriptStatus] = useState<
@@ -67,6 +90,7 @@ export function ShadowingPage() {
   const playbackRateRef = useRef<number>(playbackRate)
   const pendingSeekRef = useRef<PendingSeek | null>(null)
   const lastTimeMsRef = useRef<number | null>(null)
+  const resumeAppliedRef = useRef(false)
 
   const videoId = useMemo(
     () => parseYouTubeId(submittedUrl),
@@ -108,7 +132,10 @@ export function ShadowingPage() {
           return
         }
         setSentences(payload.sentences)
-        setActiveId(payload.sentences[0]?.id ?? null)
+        const resumeSentence = resumeLineId
+          ? payload.sentences.find((item) => item.id === resumeLineId)
+          : undefined
+        setActiveId(resumeSentence?.id ?? payload.sentences[0]?.id ?? null)
         setInGap(false)
         setTranscriptStatus("ready")
         setTranscriptError(null)
@@ -136,7 +163,25 @@ export function ShadowingPage() {
     return () => {
       cancelled = true
     }
-  }, [videoId, reloadKey])
+  }, [videoId, reloadKey, resumeLineId])
+
+  // Resume seeks the player to the saved line but never autoplays audio.
+  useEffect(() => {
+    if (!player || !resumeLineId || resumeAppliedRef.current) return
+    const sentence = sentences.find((item) => item.id === resumeLineId)
+    if (!sentence) return
+    resumeAppliedRef.current = true
+    player.seekTo(sentence.startMs / 1000, true)
+  }, [player, sentences, resumeLineId])
+
+  // A signed-in learner's Studio activity is what the Library lists. URLs are
+  // normalized above; no audio, transcript text or caller owner is sent.
+  useEffect(() => {
+    if (!authenticated || !videoId) return
+    void saveSavedVideo(videoId).catch(() => {
+      // The Studio remains usable when persistence is unavailable.
+    })
+  }, [authenticated, videoId])
 
   const sentenceIndexMap = useMemo(() => {
     const map = new Map<string, number>()
@@ -400,8 +445,13 @@ export function ShadowingPage() {
         return
       }
       seekAndPlaySentence(sentence, { keepLoop: false, play: true })
+      if (authenticated && videoIdRef.current) {
+        void recordLineProgress(videoIdRef.current, id).catch(() => {
+          // Playback stays the primary action; a save failure is non-fatal.
+        })
+      }
     },
-    [seekAndPlaySentence],
+    [authenticated, seekAndPlaySentence],
   )
 
   const handlePrevious = useCallback(() => {
@@ -568,6 +618,13 @@ export function ShadowingPage() {
           Paste a YouTube URL. Timed EN (+ VI if available) loads from the
           backend via yt-dlp.
         </p>
+        <a
+          data-testid="shadowing-library-link"
+          href="/shadowing/library"
+          className="inline-flex min-h-11 items-center rounded-lg text-sm text-active underline decoration-rule underline-offset-4 hover:bg-active-tint"
+        >
+          Saved videos
+        </a>
       </header>
 
       <form
