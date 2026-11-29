@@ -47,6 +47,26 @@ describe("shadowing library API", () => {
     expect(await recordLineProgress("6C-xmYnZ_Rc", "5")).toBe(true)
   })
 
+  it("sends an additive per-session intent token with line progress", async () => {
+    const fetch = fetchMock(new Response("{}", { status: 201 }))
+    expect(
+      await recordLineProgress("6C-xmYnZ_Rc", "9", {
+        session_id: "sess-1",
+        sequence: 2,
+      }),
+    ).toBe(true)
+    expect(fetch.mock.calls[0][1].body).toEqual(
+      JSON.stringify({ session_id: "sess-1", sequence: 2 }),
+    )
+    expect(fetch.mock.calls[0][1].credentials).toBe("same-origin")
+  })
+
+  it("keeps the legacy empty body when no intent token is supplied", async () => {
+    const fetch = fetchMock(new Response("{}", { status: 200 }))
+    expect(await recordLineProgress("6C-xmYnZ_Rc", "2")).toBe(false)
+    expect(fetch.mock.calls[0][1].body).toBe("{}")
+  })
+
   it("maps failures to a typed error", async () => {
     fetchMock(
       new Response(JSON.stringify({ detail: "video is not saved for this account" }), {

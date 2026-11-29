@@ -6,6 +6,8 @@ credentials, learner data or audio; no persisted transcript text.
 from __future__ import annotations
 
 import sqlite3
+import threading
+import time
 from dataclasses import replace
 from typing import Any
 from urllib.parse import urlparse
@@ -83,11 +85,19 @@ def _save(client: TestClient, video_id: str = VIDEO_A, **headers: str):
     return client.put(f"{PATH}/{video_id}", headers=request_headers)
 
 
-def _line(client: TestClient, video_id: str, sentence_id: str, **headers: str):
+def _line(
+    client: TestClient,
+    video_id: str,
+    sentence_id: str,
+    body: dict[str, object] | None = None,
+    **headers: str,
+):
     request_headers = {"Origin": ORIGIN}
     request_headers.update(headers)
     return client.put(
-        f"{PATH}/{video_id}/lines/{sentence_id}", headers=request_headers
+        f"{PATH}/{video_id}/lines/{sentence_id}",
+        headers=request_headers,
+        json=body if body is not None else {},
     )
 
 
@@ -221,6 +231,69 @@ def test_revisiting_a_counted_line_moves_resume_and_survives_reopen(harness) -> 
 
 
 # --- referential integrity -------------------------------------------------
+
+
+def test_delayed_earlier_click_keeps_later_intent_as_resume(harness) -> None:
+    """Server arrival order is not client intent order.
+
+    Click A (line 2, sequence 1) is issued first and deliberately delayed past
+    click B (line 9, sequence 2). The recorded arrival log proves the inversion;
+    the persisted cursor must still follow B with no double count.
+    """
+    app, issuer, _ = harness
+    client = _client(app)
+    _login(client, issuer, "a")
+    assert _save(client).status_code == 201
+
+    arrivals: list[str] = []
+    application = app.state.shadowing_library_application
+    original_record_line = application.record_line
+
+    def traced(video_id, sentence_id, owner, *args, **kwargs):
+        arrivals.append(sentence_id)
+        return original_record_line(video_id, sentence_id, owner, *args, **kwargs)
+
+    application.record_line = traced  # type: ignore[method-assign]
+
+    result: list[int] = []
+
+    def delayed_earlier_click() -> None:
+        time.sleep(0.2)
+        result.append(
+            _line(client, VIDEO_A, "2", {"session_id": "sess-0001", "sequence": 1}).status_code
+        )
+
+    thread = threading.Thread(target=delayed_earlier_click)
+    thread.start()
+    later_click = _line(client, VIDEO_A, "9", {"session_id": "sess-0001", "sequence": 2})
+    thread.join()
+
+    assert later_click.status_code == 201
+    assert result == [201]
+    # Arrivals are inverted (9 before 2), so arrival order alone would pick 2.
+    assert arrivals == ["9", "2"]
+    progress = client.get(f"{PATH}/{VIDEO_A}/progress").json()
+    assert progress == {
+        "video_id": VIDEO_A,
+        "lines_practiced": 2,
+        "last_line_id": "9",
+    }
+    assert client.get(PATH).json()["items"][0]["last_line_id"] == "9"
+
+
+def test_sequence_tokens_are_validated_and_legacy_body_still_works(harness) -> None:
+    app, issuer, _ = harness
+    client = _client(app)
+    _login(client, issuer, "a")
+    assert _save(client).status_code == 201
+
+    assert _line(client, VIDEO_A, "1").status_code == 201  # legacy {} body
+    assert _line(
+        client, VIDEO_A, "2", {"session_id": "sess-0001", "sequence": 0}
+    ).status_code == 201
+    assert _line(client, VIDEO_A, "3", {"session_id": "sess-0001", "sequence": -1}).status_code == 422
+    assert _line(client, VIDEO_A, "4", {"sequence": 7}).status_code == 422
+    assert client.get(f"{PATH}/{VIDEO_A}/progress").json()["last_line_id"] == "2"
 
 
 def test_line_requires_saved_video_and_db_enforces_fk(harness) -> None:

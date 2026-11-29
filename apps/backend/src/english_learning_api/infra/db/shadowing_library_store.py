@@ -15,11 +15,14 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from sqlalchemy import (
+    ColumnElement,
     DateTime,
     ForeignKeyConstraint,
     Integer,
     String,
     UniqueConstraint,
+    and_,
+    or_,
     select,
     text,
     update,
@@ -44,7 +47,13 @@ __all__ = ["SavedVideoRow", "ShadowingLineProgressRow", "SqliteShadowingLibraryS
 
 
 class SavedVideoRow(Base):
-    """One canonical video per verified owner."""
+    """One canonical video per verified owner.
+
+    The four ``cursor_*`` columns are an additive, single-row Resume pointer.
+    Keeping the pointer beside the saved video (rather than deriving it from
+    line-row timestamps) lets one guarded UPDATE decide intent order atomically
+    and keeps an inverted-arrival retry from rewinding Resume.
+    """
 
     __tablename__ = "shadowing_saved_videos"
     __table_args__ = (
@@ -55,6 +64,12 @@ class SavedVideoRow(Base):
     owner_id: Mapped[str] = mapped_column(String(128), nullable=False)
     video_id: Mapped[str] = mapped_column(String(11), nullable=False)
     saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    cursor_line_id: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    cursor_session_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    cursor_sequence: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cursor_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 class ShadowingLineProgressRow(Base):
@@ -99,15 +114,27 @@ def _line(row: ShadowingLineProgressRow) -> LineProgress:
     )
 
 
-def _summary(video_id: str, rows: list[ShadowingLineProgressRow]) -> ProgressSummary:
+def _summary(
+    video_id: str,
+    rows: list[ShadowingLineProgressRow],
+    cursor_line_id: str | None = None,
+) -> ProgressSummary:
     # Distinct rows are the real practiced-line count. The cursor follows the
-    # newest purposeful selection (its refreshed timestamp), not insert order:
-    # revisiting an already counted line must become Resume's target.
-    newest = max(rows, key=lambda row: (row.updated_at, row.id))
+    # newest purposeful selection, not insert order: revisiting an already
+    # counted line must become Resume's target. A stored cursor is authoritative;
+    # the timestamp fallback only serves rows written before the additive
+    # cursor columns existed.
+    if cursor_line_id is not None:
+        last_line_id = cursor_line_id
+    elif rows:
+        newest = max(rows, key=lambda row: (row.updated_at, row.id))
+        last_line_id = newest.sentence_id
+    else:
+        last_line_id = None
     return ProgressSummary(
         video_id=video_id,
         lines_practiced=len(rows),
-        last_line_id=newest.sentence_id,
+        last_line_id=last_line_id,
     )
 
 
@@ -181,6 +208,7 @@ class SqliteShadowingLibraryStore:
                 if not videos:
                     return (), {}
                 ids = [video.video_id for video in videos]
+                cursors = {row.video_id: row.cursor_line_id for row in rows}
                 line_rows = session.scalars(
                     select(ShadowingLineProgressRow)
                     .where(ShadowingLineProgressRow.owner_id == owner.owner_id)
@@ -191,7 +219,9 @@ class SqliteShadowingLibraryStore:
                 for line_row in line_rows:
                     grouped[line_row.video_id].append(line_row)
                 summaries = {
-                    video_id: _summary(video_id, grouped[video_id])
+                    video_id: _summary(
+                        video_id, grouped[video_id], cursors.get(video_id)
+                    )
                     for video_id in ids
                     if grouped.get(video_id)
                 }
@@ -205,11 +235,16 @@ class SqliteShadowingLibraryStore:
         video_id: str,
         sentence_id: str,
         updated_at: datetime,
+        session_id: str | None = None,
+        sequence: int | None = None,
     ) -> tuple[LineProgress, bool]:
         self._require_owner(owner)
         canonical = self._canonical(video_id)
         line = self._line_id(sentence_id)
         practiced_at = updated_at.astimezone(timezone.utc)
+        # A partial token pair cannot express intent; treat it as legacy.
+        if session_id is None or sequence is None:
+            session_id, sequence = None, None
         line_key = (
             ShadowingLineProgressRow.owner_id == owner.owner_id,
             ShadowingLineProgressRow.video_id == canonical,
@@ -234,12 +269,12 @@ class SqliteShadowingLibraryStore:
                 session.add(row)
                 try:
                     session.commit()
+                    created = True
+                    stored = row
                 except IntegrityError:
                     session.rollback()
-                    # An exact retry refreshes the cursor without inserting a
-                    # second row. The conditional update is atomic and refuses
-                    # an older delayed request, so a stale PUT cannot move
-                    # Resume behind a newer purposeful selection.
+                    # An exact retry still refreshes the row's timestamp, but
+                    # distinct-line accounting and Resume are decided below.
                     session.execute(
                         update(ShadowingLineProgressRow)
                         .where(*line_key)
@@ -254,12 +289,86 @@ class SqliteShadowingLibraryStore:
                         raise LibraryStoreError(
                             "unique conflict without a committed line progress row"
                         )
-                    return _line(existing), False
-                return _line(row), True
+                    created, stored = False, existing
+                self._advance_cursor(
+                    session,
+                    owner.owner_id,
+                    canonical,
+                    line,
+                    practiced_at,
+                    session_id,
+                    sequence,
+                )
+                session.commit()
+                return _line(stored), created
         except (LibraryStoreError, VideoNotSavedError):
             raise
         except SQLAlchemyError as exc:
             raise LibraryStoreError(f"failed to record line progress: {exc}") from exc
+
+    @staticmethod
+    def _advance_cursor(
+        session: Session,
+        owner_id: str,
+        video_id: str,
+        line: str,
+        practiced_at: datetime,
+        session_id: str | None,
+        sequence: int | None,
+    ) -> None:
+        """Atomically advance Resume only when this write is not stale.
+
+        Within one page-load session the client's monotonically increasing
+        sequence is the authority, so a delayed earlier click cannot rewind the
+        cursor even though it arrives later. Across sessions (reload, another
+        device) or for legacy callers there is no shared click clock; arrival
+        order is the honest deterministic tie-break, and an older arrival
+        cannot rewind a newer one. The single guarded UPDATE is safe under
+        concurrent writes.
+        """
+        scope = (
+            SavedVideoRow.owner_id == owner_id,
+            SavedVideoRow.video_id == video_id,
+        )
+        conditions: list[ColumnElement[bool]] = [SavedVideoRow.cursor_line_id.is_(None)]
+        if session_id is not None and sequence is not None:
+            conditions.append(
+                and_(
+                    SavedVideoRow.cursor_session_id == session_id,
+                    SavedVideoRow.cursor_sequence.is_not(None),
+                    SavedVideoRow.cursor_sequence < sequence,
+                )
+            )
+            conditions.append(
+                and_(
+                    or_(
+                        SavedVideoRow.cursor_session_id.is_(None),
+                        SavedVideoRow.cursor_session_id != session_id,
+                    ),
+                    or_(
+                        SavedVideoRow.cursor_at.is_(None),
+                        SavedVideoRow.cursor_at <= practiced_at,
+                    ),
+                )
+            )
+        else:
+            conditions.append(
+                or_(
+                    SavedVideoRow.cursor_at.is_(None),
+                    SavedVideoRow.cursor_at <= practiced_at,
+                )
+            )
+        session.execute(
+            update(SavedVideoRow)
+            .where(*scope)
+            .where(or_(*conditions))
+            .values(
+                cursor_line_id=line,
+                cursor_session_id=session_id,
+                cursor_sequence=sequence,
+                cursor_at=practiced_at,
+            )
+        )
 
     def get_progress(
         self, owner: LibraryOwner, video_id: str
@@ -286,7 +395,7 @@ class SqliteShadowingLibraryStore:
                     return ProgressSummary(
                         video_id=canonical, lines_practiced=0, last_line_id=None
                     )
-                return _summary(canonical, list(rows))
+                return _summary(canonical, list(rows), parent.cursor_line_id)
         except SQLAlchemyError as exc:
             raise LibraryStoreError(f"failed to read line progress: {exc}") from exc
 

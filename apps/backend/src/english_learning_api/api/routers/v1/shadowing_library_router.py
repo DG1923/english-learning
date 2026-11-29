@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Body, Depends, Query, Request, Response
 
 from english_learning_api.api.helpers.identity_deps import (
     get_current_principal,
@@ -20,6 +20,7 @@ from english_learning_api.api.helpers.shadowing_library_deps import (
     verified_library_owner,
 )
 from english_learning_api.api.models.shadowing_library import (
+    LineProgressIn,
     LineProgressOut,
     ProgressOut,
     SavedVideoItemOut,
@@ -115,10 +116,19 @@ def record_line(
     request: Request,
     principal: Any = Depends(get_current_principal),
     _origin: None = Depends(verify_same_origin),
+    body: LineProgressIn = Body(default_factory=LineProgressIn),
 ) -> LineProgressOut:
-    """Record one explicitly selected transcript line, idempotently."""
+    """Record one explicitly selected transcript line, idempotently.
+
+    The additive ``session_id``/``sequence`` body fields carry click intent;
+    an empty body keeps the legacy arrival-ordered behavior for old clients.
+    """
     record, created = _application(request).record_line(
-        video_id, sentence_id, verified_library_owner(principal)
+        video_id,
+        sentence_id,
+        verified_library_owner(principal),
+        body.session_id,
+        body.sequence,
     )
     response.status_code = 201 if created else 200
     return LineProgressOut(

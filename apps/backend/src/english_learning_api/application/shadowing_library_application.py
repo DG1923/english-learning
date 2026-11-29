@@ -78,13 +78,25 @@ class ApplicationShadowingLibrary:
         return self._store.get_progress(owner, self._video_id(video_id))
 
     def record_line(
-        self, video_id: str, sentence_id: str, owner: LibraryOwner
+        self,
+        video_id: str,
+        sentence_id: str,
+        owner: LibraryOwner,
+        session_id: str | None = None,
+        sequence: int | None = None,
     ) -> tuple[LineProgress, bool]:
-        """Persist one explicitly selected line of an already saved video."""
+        """Persist one explicitly selected line of an already saved video.
+
+        ``session_id``/``sequence`` are additive click-intent tokens. They let
+        the store order two overlapping requests by the client's click order
+        instead of their arrival order; both are optional for legacy clients.
+        """
         canonical = self._video_id(video_id)
         line = self._line_id(sentence_id)
         try:
-            return self._store.record_line(owner, canonical, line, self._now())
+            return self._store.record_line(
+                owner, canonical, line, self._now(), session_id, sequence
+            )
         except VideoNotSavedError as exc:
             raise NotFoundException("video is not saved for this account") from exc
         except InvalidLibraryInputError as exc:

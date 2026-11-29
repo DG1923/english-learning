@@ -35,9 +35,16 @@ class ShadowingLibraryStore(Protocol):
         video_id: str,
         sentence_id: str,
         updated_at: datetime,
+        session_id: str | None = None,
+        sequence: int | None = None,
     ) -> tuple[LineProgress, bool]:
         """Record one practiced line; a retry refreshes the newest-selection
-        cursor without adding a row or accepting an older delayed timestamp."""
+        cursor without adding a row or accepting an older delayed timestamp.
+
+        The optional ``session_id``/``sequence`` pair is per-page-load client
+        intent order. Within a session a higher sequence wins even if it
+        arrives first; across sessions (or for legacy callers) the store uses
+        arrival order as its deterministic, honest tie-break."""
         ...
 
     def get_progress(

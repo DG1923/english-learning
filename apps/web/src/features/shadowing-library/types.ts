@@ -9,3 +9,9 @@ export type SavedVideoPage = {
   items: SavedVideoItem[]
   total: number
 }
+
+/** Additive per-page-load click intent; a relative sequence, never a wall clock. */
+export type SelectionOrder = {
+  session_id: string
+  sequence: number
+}

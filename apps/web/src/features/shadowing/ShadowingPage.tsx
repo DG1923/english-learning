@@ -9,6 +9,7 @@ import {
 import { Button } from "@/components/ui/button"
 import type { IdentitySession } from "@/features/identity/types"
 import { recordLineProgress, saveSavedVideo } from "@/features/shadowing-library/api"
+import { createStudioPersistence } from "@/features/shadowing-library/studioProgress"
 import { isShadowingLibraryEnabled } from "@/lib/features"
 import { parseYouTubeId } from "@/lib/youtube"
 import { parseShadowingDeepLink } from "./shadowingDeepLink"
@@ -74,6 +75,7 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
   const [translateErrors, setTranslateErrors] = useState<
     Record<string, string>
   >({})
+  const [librarySaveError, setLibrarySaveError] = useState<string | null>(null)
 
   const [isPlaying, setIsPlaying] = useState(false)
   const [isLooping, setIsLooping] = useState(false)
@@ -102,6 +104,19 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
     submittedUrl.trim().length > 0 && videoId === null
       ? "Could not parse a YouTube video id from that URL."
       : null
+
+  // One save-then-progress queue per video load. A reload or an explicit Load
+  // creates a fresh session token, so old in-flight clicks cannot masquerade
+  // as the new page's intent.
+  const persistence = useMemo(
+    () =>
+      createStudioPersistence({
+        save: (id, signal) => saveSavedVideo(id, signal),
+        record: (id, line, order, signal) =>
+          recordLineProgress(id, line, order, signal),
+      }),
+    [videoId, reloadKey],
+  )
 
   useEffect(() => {
     sentencesRef.current = sentences
@@ -178,13 +193,22 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
 
   // A signed-in learner's Studio activity is what the Library lists, but only
   // when the additive flag is on. URLs are normalized above; no audio,
-  // transcript text or caller owner is sent.
+  // transcript text or caller owner is sent. The save is shared with the click
+  // path, so the earliest valid click waits for setup instead of hitting a 404.
   useEffect(() => {
     if (!libraryEnabled || !authenticated || !videoId) return
-    void saveSavedVideo(videoId).catch(() => {
-      // The Studio remains usable when persistence is unavailable.
+    let active = true
+    persistence.ensureSetup(videoId).catch((error: unknown) => {
+      if (active) {
+        setLibrarySaveError(
+          error instanceof Error ? error.message : "Could not save video",
+        )
+      }
     })
-  }, [authenticated, libraryEnabled, videoId])
+    return () => {
+      active = false
+    }
+  }, [authenticated, libraryEnabled, videoId, persistence])
 
   const sentenceIndexMap = useMemo(() => {
     const map = new Map<string, number>()
@@ -412,6 +436,7 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
     const shouldRecreatePlayer = !isSameVideo || playerError !== null
 
     resetPlaybackTracking()
+    setLibrarySaveError(null)
     if (shouldRecreatePlayer) {
       setPlayer(null)
       playerRef.current = null
@@ -449,12 +474,12 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
       }
       seekAndPlaySentence(sentence, { keepLoop: false, play: true })
       if (libraryEnabled && authenticated && videoIdRef.current) {
-        void recordLineProgress(videoIdRef.current, id).catch(() => {
-          // Playback stays the primary action; a save failure is non-fatal.
-        })
+        // The queue captures this click's relative order now and flushes it
+        // after the one-time save; playback never waits on persistence.
+        void persistence.recordProgress(videoIdRef.current, id)
       }
     },
-    [authenticated, libraryEnabled, seekAndPlaySentence],
+    [authenticated, libraryEnabled, persistence, seekAndPlaySentence],
   )
 
   const handlePrevious = useCallback(() => {
@@ -656,6 +681,15 @@ export function ShadowingPage({ identityEnabled, session }: ShadowingPageProps) 
       {urlError ? (
         <p className="text-sm text-destructive" role="alert">
           {urlError}
+        </p>
+      ) : null}
+      {librarySaveError ? (
+        <p
+          data-testid="library-save-error"
+          className="text-sm text-destructive"
+          role="alert"
+        >
+          Progress saving is unavailable: {librarySaveError}
         </p>
       ) : null}
 

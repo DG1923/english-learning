@@ -16,8 +16,9 @@ Smallest clear semantics now:
 
 - distinct rows remain the real `lines_practiced` count (unique
   `(owner_id, video_id, sentence_id)`);
-- an exact retry refreshes that row's `updated_at` without inserting a row, and
-  the cursor is the row with the newest `(updated_at, id)`;
+- an exact retry refreshes that row's `updated_at` without inserting a row;
+  the cursor is now the additive single-row pointer described in section 5
+  (with a newest-`(updated_at, id)` fallback for pre-existing rows);
 - the refresh is an atomic conditional `UPDATE ... WHERE updated_at < new`, so
   a delayed older request cannot move Resume behind a newer selection;
 - a fresh client with the same verified cookie reads the same cursor (persistent
@@ -57,11 +58,52 @@ The adapter test proves the invariant through a real store session: an orphan
 owner or another owner's video cannot receive a line, and deleting the saved
 video cascades its line rows.
 
+## 5. Required races: arrival order vs click intent, and setup ordering
+
+Layer 2 found two residual races. Both are addressed additively; no owner rule,
+flag behavior, line accounting, FK scope or legacy route changed.
+
+**Client intent token.** `PUT .../lines/{sentence_id}` now accepts an optional
+body pair `{ "session_id": "...", "sequence": N }`. It is an opaque per-page-load
+session id plus a monotonically increasing click counter: a relative sequence,
+never a wall clock and never an owner selector. An empty `{}` body remains fully
+valid (legacy clients and all old verifiers). The pair is validated together at
+the API boundary (8-64 url-safe session id, `0 <= sequence <= 1000000`); a
+partial or invalid pair is rejected with 422.
+
+**Single guarded cursor.** `shadowing_saved_videos` gains four nullable additive
+columns (`cursor_line_id`, `cursor_session_id`, `cursor_sequence`, `cursor_at`)
+plus migration `0005_shadowing_cursor`, which backfills the cursor from the
+newest existing line row. Resume reads this one pointer; `lines_practiced` is
+still the distinct line-row count. One atomic conditional `UPDATE` advances it:
+
+- same session and higher sequence -> advance (a delayed earlier click cannot
+  rewind Resume, however late it arrives);
+- same session with an equal/older sequence -> stale, no advance;
+- different session (reload, another device) or a legacy caller -> there is no
+  global user click clock, so server arrival order is the honest deterministic
+  tie-break; an older arrival cannot rewind a newer one.
+
+`_summary` keeps a timestamp-based fallback only for rows written before the
+cursor columns existed. Product code stores no transcript text, audio or caller
+owner.
+
+**Setup ordering.** `ShadowingPage` now owns one `createStudioPersistence`
+queue per video load. The mount path starts the single save; a line click takes
+its sequence at click time and flushes after that same save promise settles, so
+the earliest valid action can no longer hit `404 video is not saved`. A genuine
+save failure is reported once via `library-save-error`, disables further writes
+for that load (no retry loop) and never fabricates progress. Playback remains
+the primary action and never awaits persistence. An explicit Load or reload
+creates a fresh session id, so stale in-flight clicks cannot masquerade as the
+new page's intent.
+
 ## Verification artifacts
 
 - Full gate: `make check` (Turbo check + `uv lock --check` + backend pytest).
-- Browser: `playwright.voice86-followup.config.ts` on 5291 (flag on), 5292
-  (unset) and 5293 (`false`); user demo 5252/8028/8118 and Layer 2
-  5286/8186/9186 are never used or modified.
-- Exact final SHA and command results are reported in the handoff, not claimed
-  by authoring this document.
+- Exact SHA head, focused pytest/vitest, and the new-port browser config
+  `playwright.voice86-races.config.ts` (5391 races, 5392 revisit, 5393 unset,
+  5394 false) are recorded in the handoff evidence, not claimed by this file.
+- User demo 5252/8028/8118, Layer 1 demo 5291/8291/9291, Layer 2
+  5286/8186/9186 and L2 recheck 5386-5388/8386-8388/9386-9388 are never used
+  or modified.

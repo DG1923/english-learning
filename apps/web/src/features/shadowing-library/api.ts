@@ -1,4 +1,4 @@
-import type { SavedVideoPage } from "./types"
+import type { SavedVideoPage, SelectionOrder } from "./types"
 
 const BASE = "/api/v1/shadowing/saved-videos"
 
@@ -33,12 +33,16 @@ export async function fetchSavedVideos(signal?: AbortSignal): Promise<SavedVideo
   return (await response.json()) as SavedVideoPage
 }
 
-export async function saveSavedVideo(videoId: string): Promise<boolean> {
+export async function saveSavedVideo(
+  videoId: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
   const response = await fetch(`${BASE}/${encodeURIComponent(videoId)}`, {
     method: "PUT",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },
     body: "{}",
+    signal,
   })
   if (!response.ok) {
     throw new LibraryApiError(
@@ -52,6 +56,8 @@ export async function saveSavedVideo(videoId: string): Promise<boolean> {
 export async function recordLineProgress(
   videoId: string,
   sentenceId: string,
+  order?: SelectionOrder,
+  signal?: AbortSignal,
 ): Promise<boolean> {
   const response = await fetch(
     `${BASE}/${encodeURIComponent(videoId)}/lines/${encodeURIComponent(sentenceId)}`,
@@ -59,7 +65,9 @@ export async function recordLineProgress(
       method: "PUT",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: "{}",
+      // Additive intent token; `{}` keeps legacy clients fully compatible.
+      body: order ? JSON.stringify(order) : "{}",
+      signal,
     },
   )
   if (!response.ok) {
