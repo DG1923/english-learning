@@ -36,6 +36,39 @@ async function currentWord(page: Page) {
   return (await page.getByTestId("vocab-word").innerText()).trim()
 }
 
+/** WCAG ratio of the rendered error text over its composited ancestor backgrounds. */
+async function measuredAudioErrorContrast(page: Page) {
+  return page.getByTestId("vocab-audio-error").evaluate((element) => {
+    type C = { r: number; g: number; b: number; a: number }
+    const channels = (value: string): C => {
+      const n = (value.match(/[\d.]+/g) ?? []).map(Number)
+      return { r: n[0] ?? 0, g: n[1] ?? 0, b: n[2] ?? 0, a: n[3] ?? 1 }
+    }
+    const over = (fg: C, bg: { r: number; g: number; b: number }) => ({
+      r: fg.r * fg.a + bg.r * (1 - fg.a),
+      g: fg.g * fg.a + bg.g * (1 - fg.a),
+      b: fg.b * fg.a + bg.b * (1 - fg.a),
+    })
+    const layers: C[] = []
+    for (let node: HTMLElement | null = element; node; node = node.parentElement) {
+      layers.push(channels(getComputedStyle(node).backgroundColor))
+    }
+    let bg = { r: 255, g: 255, b: 255 }
+    for (let i = layers.length - 1; i >= 0; i -= 1) bg = over(layers[i], bg)
+    const text = over(channels(getComputedStyle(element).color), bg)
+    const luminance = ({ r, g, b }: { r: number; g: number; b: number }) => {
+      const channel = (v: number) => {
+        const c = v / 255
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      }
+      return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+    }
+    const a = luminance(text)
+    const b = luminance(bg)
+    return Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100
+  })
+}
+
 test.describe("S04 vocabulary study slice", () => {
   test("shows a real catalog card and plays its pronunciation", async ({
     page,
@@ -202,6 +235,11 @@ test.describe("S04 vocabulary study slice", () => {
 
     await page.getByTestId("vocab-listen").click()
     await expect(page.getByTestId("vocab-audio-error")).toBeVisible()
+    // Narrow contrast regression: Layer 2 measured 4.13:1 here; AA needs >4.5:1.
+    expect(await measuredAudioErrorContrast(page)).toBeGreaterThan(4.5)
+    await expect(page.getByTestId("vocab-audio-error")).toContainText(
+      /didn't play/i,
+    )
     await expect(page.getByTestId("vocab-listen")).toBeEnabled()
 
     await page.unroute("**/vocabulary/catalog/*/audio")

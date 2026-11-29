@@ -155,3 +155,100 @@ describe("ShadowingControls & ShadowingPage", () => {
     expect(html).not.toContain("Record Shadow")
   })
 })
+
+const LIVE_REGION_RE =
+  /<p[^>]*data-testid="shadowing-status-live"[^>]*>([\s\S]*?)<\/p>/g
+
+function renderControls(
+  overrides: Partial<Parameters<typeof ShadowingControls>[0]> = {},
+) {
+  return renderToStaticMarkup(
+    createElement(ShadowingControls, {
+      activeSentence: {
+        id: "1",
+        en: "First sentence.",
+        vi: null,
+        startMs: 0,
+        endMs: 2000,
+      },
+      activeIndex: 0,
+      totalSentences: 2,
+      hasPlayer: true,
+      isPlaying: false,
+      isLooping: true,
+      inGap: false,
+      playbackRate: 1.25,
+      supportedRates: [0.5, 0.75, 1, 1.25, 1.5, 2],
+      onPrevious: vi.fn(),
+      onNext: vi.fn(),
+      onReplay: vi.fn(),
+      onTogglePlay: vi.fn(),
+      onToggleLoop: vi.fn(),
+      onPlaybackRateChange: vi.fn(),
+      ...overrides,
+    }),
+  )
+}
+
+/** Text inside the one dedicated live region; fails loudly if none/multiple. */
+function statusLiveText(html: string) {
+  const matches = [...html.matchAll(LIVE_REGION_RE)]
+  expect(matches).toHaveLength(1)
+  return matches[0][1]
+}
+
+describe("ShadowingControls live-region scope", () => {
+  it("announces only intentional status, never the transcript or transport controls", () => {
+    const html = renderControls()
+    const live = statusLiveText(html)
+
+    // The stable, dedicated region carries only the mode/status message.
+    expect(live).toContain("Looping on.")
+    for (const forbidden of [
+      "First sentence.",
+      "Playback speed",
+      "Stop loop",
+      "Previous",
+      "Replay",
+      "Play",
+      "Next",
+    ]) {
+      expect(live).not.toContain(forbidden)
+    }
+    expect(html.match(/aria-live=/g)).toHaveLength(1)
+
+    // Visible copy and existing accessible names/states are unchanged.
+    expect(html).toContain("First sentence.")
+    expect(html).toContain("Sentence 1 of 2")
+    expect(html).toContain("Playback speed")
+    expect(html).toContain('aria-pressed="true"')
+    expect(html).toContain('aria-keyshortcuts="l"')
+    expect(html).not.toContain("Record Shadow")
+  })
+
+  it("does not re-announce the changing transcript as cues advance", () => {
+    const first = statusLiveText(renderControls())
+    const next = statusLiveText(
+      renderControls({
+        activeSentence: {
+          id: "2",
+          en: "A completely different second cue.",
+          vi: null,
+          startMs: 2000,
+          endMs: 4000,
+        },
+        activeIndex: 1,
+      }),
+    )
+    expect(next).toBe(first)
+  })
+
+  it("announces deliberate loop and caption-gap state changes", () => {
+    expect(statusLiveText(renderControls({ isLooping: false }))).toContain(
+      "Looping off.",
+    )
+    const gap = statusLiveText(renderControls({ inGap: true }))
+    expect(gap).toContain("Looping on.")
+    expect(gap).toContain("In caption gap.")
+  })
+})

@@ -562,7 +562,7 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
                     <p
                       data-testid="vocab-audio-error"
                       role="alert"
-                      className="mt-3 rounded-lg border border-[var(--vocab-danger)]/30 bg-[var(--vocab-danger)]/10 px-3 py-2 text-sm text-[var(--vocab-danger)]"
+                      className="mt-3 rounded-lg border border-[var(--vocab-danger)]/30 bg-[var(--vocab-danger)]/10 px-3 py-2 text-sm text-[var(--vocab-danger-text)]"
                     >
                       Pronunciation audio didn&apos;t play. Check your sound or
                       try again.

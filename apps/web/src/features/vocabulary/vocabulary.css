@@ -11,6 +11,8 @@
   --vocab-accent: #4f46e5;
   --vocab-accent-tint: #eef2ff;
   --vocab-danger: #dc2626;
+  /* Darker danger for text on the 10%-danger tint: 5.5:1 vs 4.13:1 for #dc2626. */
+  --vocab-danger-text: #b91c1c;
   --vocab-surface: #f4f4f5;
   --vocab-surface-high: #e4e4e7;
 

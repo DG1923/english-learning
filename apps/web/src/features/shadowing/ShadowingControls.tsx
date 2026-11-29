@@ -57,16 +57,22 @@ export function ShadowingControls({
     ? normalizeCaptionText(activeSentence.en)
     : ""
 
+  // One stable, dedicated live region for intentional status only. The
+  // changing transcript preview and the playback transport controls stay
+  // outside it so screen readers are not re-announced on every cue.
+  const statusAnnouncement = !hasSentences
+    ? "Load a video with captions to practice sentences."
+    : `${isLooping ? "Looping on." : "Looping off."}${
+        inGap ? " In caption gap." : ""
+      }`
+
   return (
     <section
       aria-label="Sentence playback controls"
       className="w-full min-w-0 rounded-xl border border-border bg-card p-3 sm:p-4"
     >
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
-        <div
-          aria-live="polite"
-          className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground"
-        >
+        <div className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             {hasSentences ? (
               <>
@@ -91,6 +97,15 @@ export function ShadowingControls({
               <span>Load a video with captions to practice sentences.</span>
             )}
           </div>
+
+          <p
+            data-testid="shadowing-status-live"
+            role="status"
+            aria-live="polite"
+            className="sr-only"
+          >
+            {statusAnnouncement}
+          </p>
 
           {activeSentence ? (
             <div className="flex min-w-0 items-start gap-2 rounded-lg border border-active/20 border-l-4 border-l-active bg-active-tint px-3 py-2 text-sm leading-snug text-foreground">
