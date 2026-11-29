@@ -12,7 +12,7 @@ voice:
   llm:
     base_url: ""
     api_key: ""
-    model: ""
+    model: "/models/gemma-4-4b-it-GGUF/gemma-4-E4B-it-Q4_K_M.gguf"
   tts:
     base_url: ""
     api_key: ""

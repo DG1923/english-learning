@@ -1,0 +1,10 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:03.500
+First sentence ends here.
+
+00:00:02.200 --> 00:00:05.000
+Second sentence overlaps the first.
+
+00:00:05.000 --> 00:00:08.000
+Third sentence starts cleanly.

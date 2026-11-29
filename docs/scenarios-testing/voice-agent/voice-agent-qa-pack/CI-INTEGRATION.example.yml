@@ -1,0 +1,59 @@
+# TEMPLATE ONLY. Move to .github/workflows/voice-agent-qa.yml and adapt repo paths.
+# Configure a PROTECTED 'voice-release-approval' environment with independent QA reviewers.
+# For release, attach secure evidence on a dedicated self-hosted hardware runner.
+# Never upload consented user audio to public Actions artifacts.
+name: Voice-Agent-QA-Anti-Bypass
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release_tier:
+        description: 'Required gate; pilot = G4, GA = G5'
+        type: choice
+        required: true
+        default: pilot
+        options:
+          - pilot
+          - ga
+permissions:
+  contents: read
+jobs:
+  pr-checker-regression:
+    name: Voice QA validator self-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run anti-bypass checker unit tests (NOT real voice acceptance)
+        working-directory: docs/qa/voice-agent
+        run: python3 -m unittest -v test_gate_checker.py
+  release-candidate:
+    if: github.event_name == 'workflow_dispatch'
+    name: Release evidence — G4 or G5 (hard fail if missing)
+    runs-on: [self-hosted, voice-qa-hardware]
+    environment: voice-release-approval
+    needs: pr-checker-regression
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fail closed if trusted evidence is missing
+        shell: bash
+        env:
+          QA_EVIDENCE_ROOT: ${{ vars.VOICE_QA_EVIDENCE_ROOT }}
+        run: |
+          set -euo pipefail
+          test -n "${QA_EVIDENCE_ROOT:-}"
+          test -f "${QA_EVIDENCE_ROOT}/manifest.json"
+          test -d "${QA_EVIDENCE_ROOT}/evidence"
+      - name: Verify frozen release-run manifest (external human proof required)
+        shell: bash
+        env:
+          QA_EVIDENCE_ROOT: ${{ vars.VOICE_QA_EVIDENCE_ROOT }}
+          RELEASE_TIER: ${{ inputs.release_tier }}
+        run: |
+          set -euo pipefail
+          if [ "$RELEASE_TIER" = 'pilot' ]; then GATE=G4;
+          elif [ "$RELEASE_TIER" = 'ga' ]; then GATE=G5;
+          else echo 'Invalid release tier'; exit 2; fi
+          python3 docs/qa/voice-agent/release_gate.py \
+            --catalog docs/qa/voice-agent/test-cases.json \
+            --manifest "${QA_EVIDENCE_ROOT}/manifest.json" \
+            --evidence-root "$QA_EVIDENCE_ROOT" --gate "$GATE"

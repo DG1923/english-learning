@@ -1,0 +1,173 @@
+import { expect, test } from "@playwright/test"
+
+const livekitClientStub = `
+export class Room {
+  constructor() {
+    this.handlers = new Map()
+    this.remoteParticipants = new Map()
+    this.textHandlers = new Map()
+    this.localParticipant = {
+      identity: "user-default",
+      setMicrophoneEnabled: async (...args) => { window.__micCalls.push(args) },
+      sendText: async (text, options) => { window.__sentTexts.push({ text, options }) },
+      publishData: async (...args) => {
+        window.__published.push({
+          text: new TextDecoder().decode(args[0]),
+          options: args[1],
+        })
+      },
+    }
+    window.__rooms.push(this)
+  }
+  on(event, callback) {
+    const callbacks = this.handlers.get(event) || []
+    callbacks.push(callback)
+    this.handlers.set(event, callbacks)
+  }
+  registerTextStreamHandler(topic, callback) { this.textHandlers.set(topic, callback) }
+  emit(event, ...args) {
+    for (const callback of this.handlers.get(event) || []) callback(...args)
+  }
+  async connect(url, token) { window.__connection = { url, token } }
+  async disconnect() { window.__disconnects += 1 }
+}
+`
+
+test("LiveKit auto-join publishes mic + data and suppresses echo turns", async ({ page }) => {
+  // SYNTHETIC ONLY (QA pack §2: L2, never real-device E2E): stubbed Room and
+  // fake SpeechRecognition. Real mic/audio proof needs Slice 4 device runs.
+  let tokenRequest: any
+  await page.route("**/api/voice/sessions", (route) => route.fulfill({ json: {
+    session_id: "session-livekit-1",
+    owner_token: "session-livekit-1-owner",
+    doc_lease: "session-livekit-1-doc",
+    briefing: { topic: "travel", target_phrases: [] },
+  } }))
+  await page.route("**/api/livekit/token", async (route) => {
+    tokenRequest = route.request().postDataJSON()
+    await route.fulfill({ json: {
+      token: "join-token",
+      url: "wss://test.livekit.cloud",
+      room: "session-livekit-1",
+      identity: "user-default",
+    } })
+  })
+  await page.route("**/node_modules/.vite/deps/livekit-client.js*", (route) =>
+    route.fulfill({ contentType: "application/javascript", body: livekitClientStub }),
+  )
+  await page.route("**/api/voice/sessions/session-livekit-1/end", (route) =>
+    route.fulfill({ json: { session_id: "session-livekit-1", ended: true } }),
+  )
+  await page.route("**/api/voice/sessions/*/heartbeat", (route) =>
+    route.fulfill({ json: { active: true } }),
+  )
+  await page.route("**/api/xray/session-livekit-1", (route) =>
+    route.fulfill({ json: { session_id: "session-livekit-1" } }),
+  )
+  await page.addInitScript(() => {
+    const w = window as any
+    w.__rooms = []
+    w.__micCalls = []
+    w.__sentTexts = []
+    w.__published = []
+    w.__recognitions = []
+    w.__disconnects = 0
+    w.__voiceWebSockets = []
+    w.WebSocket = class {
+      constructor(url: string) {
+        if (String(url).includes("/api/voice/")) w.__voiceWebSockets.push(String(url))
+      }
+    }
+    w.SpeechRecognition = class {
+      onresult: any
+      onerror: any
+      onend: any
+      startCalls = 0
+      abortCalls = 0
+      lang = ""
+      interimResults = false
+      continuous = false
+      maxAlternatives = 1
+      constructor() { w.__recognitions.push(this) }
+      start() { this.startCalls += 1 }
+      stop() {}
+      abort() { this.abortCalls += 1 }
+    }
+    w.__emitFinal = (recognition: any, text: string) => {
+      const result = Object.assign([{ transcript: text }], { isFinal: true })
+      recognition.onresult?.({ resultIndex: 0, results: [result] })
+    }
+    HTMLMediaElement.prototype.play = function () { return Promise.resolve() }
+  })
+
+  await page.goto("/voice")
+  await page.getByRole("button", { name: "Start practice" }).click()
+  await expect(page.getByTestId("livekit-status")).toContainText("LiveKit: connected")
+  await expect.poll(() => page.evaluate(() => (window as any).__recognitions.length)).toBe(1)
+
+  expect(tokenRequest).toEqual({ user_id: "default", room: "session-livekit-1" })
+  expect(await page.evaluate(() => (window as any).__connection)).toEqual({
+    url: "wss://test.livekit.cloud", token: "join-token",
+  })
+  expect(await page.evaluate(() => (window as any).__micCalls)).toEqual([[true]])
+  await expect(page.locator("body")).not.toContainText("session-livekit-1")
+  await expect(page.getByRole("button", { name: "Start recording" })).toHaveCount(0)
+
+  await page.evaluate(() => {
+    const room = (window as any).__rooms[0]
+    room.emit("trackSubscribed", { kind: "audio", attach: () => document.createElement("audio") })
+  })
+  await expect(page.locator("#livekit-agent-audio audio")).toHaveCount(1)
+
+  // R1 without a pending user turn: agent audio alone must not create a data turn.
+  await page.evaluate(() => {
+    const w = window as any
+    w.__rooms[0].emit("activeSpeakersChanged", [{ identity: "lk-agent", isLocal: false }])
+    w.__emitFinal(w.__recognitions[0], "coach echo while speaking")
+  })
+  await expect(page.getByRole("status").filter({ hasText: "Tutor is speaking" })).toBeVisible()
+  expect(await page.evaluate(() => (window as any).__sentTexts)).toEqual([])
+  expect(await page.evaluate(() => (window as any).__recognitions[0].abortCalls)).toBe(0)
+  expect(await page.evaluate(() => (window as any).__recognitions.length)).toBe(1)
+
+  // The +300ms tail is protected too, then hands-free recognition resumes.
+  await page.evaluate(() => (window as any).__rooms[0].emit("activeSpeakersChanged", []))
+  await page.waitForTimeout(100)
+  await page.evaluate(() => {
+    const w = window as any
+    w.__emitFinal(w.__recognitions[0], "trailing coach echo")
+  })
+  expect(await page.evaluate(() => (window as any).__sentTexts)).toEqual([])
+  await page.waitForTimeout(350)
+
+  await page.evaluate(() => {
+    const w = window as any
+    w.__emitFinal(w.__recognitions[0], "I would like to visit the British Museum")
+  })
+  await expect.poll(() => page.evaluate(() => (window as any).__sentTexts)).toEqual([
+    { text: "I would like to visit the British Museum", options: { topic: "lk.chat" } },
+  ])
+  await expect(page.getByText("I would like to visit the British Museum")).toBeVisible()
+  expect(await page.evaluate(() => (window as any).__recognitions[0].abortCalls)).toBe(1)
+  expect(await page.evaluate(() => (window as any).__voiceWebSockets)).toEqual([])
+
+  // One agent reply, then recognition resumes automatically for the next user turn.
+  await page.evaluate(() => {
+    const w = window as any
+    w.__rooms[0].emit("activeSpeakersChanged", [{ identity: "lk-agent", isLocal: false }])
+  })
+  await expect(page.getByRole("status").filter({ hasText: "Tutor is speaking" })).toBeVisible()
+  await page.evaluate(() => (window as any).__rooms[0].emit("activeSpeakersChanged", []))
+  await expect.poll(() => page.evaluate(() => (window as any).__recognitions.length)).toBe(2)
+
+  // No-headphone protocol: after one answer and one reply, 10s silence creates no ghost turn.
+  await page.waitForTimeout(10_000)
+  expect(await page.evaluate(() => (window as any).__sentTexts)).toEqual([
+    { text: "I would like to visit the British Museum", options: { topic: "lk.chat" } },
+  ])
+  expect(await page.evaluate(() => (window as any).__voiceWebSockets)).toEqual([])
+
+  await page.getByRole("button", { name: "End session" }).click()
+  await expect(page.getByRole("button", { name: "Start practice" })).toBeVisible()
+  expect(await page.evaluate(() => (window as any).__disconnects)).toBe(1)
+})

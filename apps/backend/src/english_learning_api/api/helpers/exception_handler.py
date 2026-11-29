@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 
 from english_learning_api.shared.exception import (
     ApplicationError,
+    ConflictException,
     InfrastructureException,
     NotFoundException,
     UnauthorizedException,
@@ -16,6 +17,7 @@ _STATUS_BY_EXCEPTION = {
     ValidationException: 422,
     NotFoundException: 404,
     UnauthorizedException: 401,
+    ConflictException: 409,
     InfrastructureException: 502,
 }
 

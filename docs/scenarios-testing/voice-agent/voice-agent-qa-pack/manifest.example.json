@@ -1,0 +1,57 @@
+{
+  "_NOTE": "EXAMPLE ONLY \u2014 intentionally incomplete; MUST FAIL validation; no real-device tests performed",
+  "schema_version": "1.0",
+  "spec_version": "2.0.4-draft",
+  "catalog_version": "1.2.1",
+  "catalog_sha256": "293029da14488e50c0d35123eec95d4f47d442224ff4c84ab9ecf4bde4955ce5",
+  "gate": "G1",
+  "run_id": "NOT_EXECUTED_example",
+  "code_commit": "0000000000000000000000000000000000000000",
+  "dataset_revision": "UNSET",
+  "prompt_version": "UNSET",
+  "browser_version": "UNSET",
+  "model_id": "UNSET",
+  "runtime_fingerprint": "UNSET",
+  "audio_pipeline_version": "UNSET",
+  "controls": {
+    "pipeline_mode": "NOT_VERIFIED",
+    "trusted_runner_id": null,
+    "live_audio_input_enabled": false,
+    "server_vad_enabled": false,
+    "real_microphone_verified": false,
+    "actual_browser_audio_verified": false,
+    "mock_stt": null,
+    "mock_llm": null,
+    "mock_tts": null,
+    "fake_microphone": null,
+    "injected_transcript": null,
+    "legacy_fallback_used": null,
+    "bypass_turn_detector": null,
+    "skip_quality_eval": null,
+    "force_pass": null,
+    "synthetic_media_as_real_evidence": null,
+    "browser_stt_enabled": false
+  },
+  "enabled_models": [],
+  "metrics": {
+    "warm_first_audio_ms_by_model": {},
+    "barge_in_audio_stop_ms": [],
+    "stale_audio_replay_events": null,
+    "soak_minutes": 0,
+    "start_end_cycles": 0
+  },
+  "threshold_policy": {
+    "approved": false,
+    "adr_id": null
+  },
+  "quality": {
+    "human_labeled_cases": 0,
+    "corrections_reviewed": 0,
+    "correct_corrections": 0,
+    "meaning_reversals": null,
+    "invented_acoustic_diagnoses": null
+  },
+  "approvals": {},
+  "privacy_policy_approved": false,
+  "attempts": []
+}

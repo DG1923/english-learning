@@ -9,6 +9,14 @@ class NoEnglishSubtitlesError(Exception):
     """Raised when the video has no usable English subtitle track."""
 
 
+class VideoUnavailableError(Exception):
+    """Raised when provider output explicitly shows the video is inaccessible."""
+
+
+class TranscriptProviderError(RuntimeError):
+    """Raised on temporary or ambiguous caption-provider failures."""
+
+
 class CaptionFetcher(Protocol):
     def list_subtitle_tracks(self, video_id: str) -> list[SubTrack]: ...
 

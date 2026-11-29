@@ -1,0 +1,49 @@
+# C1 #91 — isolated PostgreSQL baseline for the synthetic migration/restore
+# proof. This file is opt-in: the `c1-postgres` profile must be requested
+# explicitly, so the root docker-compose.yml, `make dev`, the demo ports
+# (5252/8028/8118) and the existing SQLite default are untouched.
+#
+# Start:
+#   docker compose -f deploy/c1-postgres/compose.yaml \
+#     --env-file deploy/c1-postgres/.env --profile c1-postgres up -d
+# Stop (keeps the named volume):
+#   docker compose -f deploy/c1-postgres/compose.yaml \
+#     --env-file deploy/c1-postgres/.env --profile c1-postgres down
+#
+# Credentials are supplied at runtime from deploy/c1-postgres/.env, which is
+# gitignored. Never put a real password in this file or in .env.example.
+name: c1-postgres-proof
+
+services:
+  postgres:
+    # Pinned by the registry manifest index digest, verified with
+    # `docker buildx imagetools inspect postgres:17.12-bookworm`
+    # (Digest: sha256:1eff563f...; the linux/amd64 platform manifest is
+    # sha256:c7a16500...). This is NOT a locally assigned image ID.
+    image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+    profiles: ["c1-postgres"]
+    restart: "no"
+    # Loopback only, non-default host port. The default avoids the demo ports
+    # and the usual 5432.
+    ports:
+      - "127.0.0.1:${C1_POSTGRES_PORT:-55432}:5432"
+    environment:
+      POSTGRES_USER: ${C1_POSTGRES_USER:?C1_POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${C1_POSTGRES_PASSWORD:?C1_POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${C1_POSTGRES_DB:?C1_POSTGRES_DB is required}
+    volumes:
+      # Durable, explicitly named volume. The proof script uses a run-scoped
+      # name so every run starts from an empty volume; the default is safe for
+      # a manual start.
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB -h 127.0.0.1"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+    stop_grace_period: 30s
+
+volumes:
+  data:
+    name: ${C1_POSTGRES_VOLUME:-c1-postgres-proof-data}

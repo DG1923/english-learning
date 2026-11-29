@@ -15,6 +15,14 @@ export type RecognitionHandle = {
   lang: string
 }
 
+export function shouldDropFinalTranscript(
+  agentSpeaking: boolean,
+  agentSpeakingUntil: number,
+  now: number = Date.now(),
+): boolean {
+  return agentSpeaking || now < agentSpeakingUntil
+}
+
 type SpeechRecognitionCtor = new () => any
 
 function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
@@ -57,7 +65,13 @@ export function startRecognition(
   lang: string,
   onInterim: (text: string) => void,
   onFinal: (text: string) => void,
-  options?: { continuous?: boolean; interimResults?: boolean },
+  options?: {
+    continuous?: boolean
+    interimResults?: boolean
+    onError?: (error: unknown) => void
+    onEnd?: () => void
+    shouldDropFinal?: () => boolean
+  },
 ): RecognitionHandle | null {
   if (!isSpeechRecognitionSupported()) return null
   const Ctor = getSpeechRecognitionCtor()
@@ -79,7 +93,7 @@ export function startRecognition(
       const result = event.results[i]
       const transcript = result?.[0]?.transcript ?? ""
       if (result?.isFinal) {
-        onFinal?.(transcript)
+        if (!options?.shouldDropFinal?.()) onFinal?.(transcript)
       } else {
         interim += transcript
       }
@@ -88,12 +102,23 @@ export function startRecognition(
   }
 
   recognition.onerror = (event: any) => {
-    // Swallow; callers can observe via onEnd if needed.
-    void event
+    const err = event?.error ?? event ?? "unknown"
+    // Never swallow: a dead recognizer with a live "Stop listening" button
+    // is indistinguishable from "user is silent".
+    console.warn("[stt] recognition error:", err)
+    try {
+      options?.onError?.(err)
+    } catch {
+      // ignore listener errors
+    }
   }
 
   recognition.onend = () => {
-    // no auto-restart; caller decides
+    try {
+      options?.onEnd?.()
+    } catch {
+      // ignore listener errors
+    }
   }
 
   try {
@@ -222,6 +247,7 @@ export function normalizeLang(lang: string): string {
 
 const webSpeechModule = {
   startRecognition,
+  shouldDropFinalTranscript,
   isSpeechRecognitionSupported,
   isSupported,
   supportsSpeechRecognition,

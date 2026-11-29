@@ -10,6 +10,15 @@ from english_learning_api.api.main import create_app
 from english_learning_api.infra.db import reset_db_engine_for_tests
 
 
+def _end_owned(client, response, sid=None):
+    """End with the owner + memory-only document lease issued at start."""
+    data = response.json() if hasattr(response, "json") else response
+    return client.post(
+        f"/voice/sessions/{sid or data['session_id']}/end",
+        json={"owner_token": data["owner_token"], "doc_lease": data["doc_lease"]},
+    )
+
+
 def test_start_session_returns_briefing_json() -> None:
     reset_db_engine_for_tests()
     client = TestClient(create_app())
@@ -46,7 +55,7 @@ def test_upload_audio_and_end_session() -> None:
     )
     assert up.status_code == 200
     assert up.json()["bytes"] == len(b"audio-bytes")
-    end = client.post(f"/voice/sessions/{sid}/end")
+    end = _end_owned(client, started)
     assert end.status_code == 200
     assert end.json()["ended"] is True
     # after end, a new session can start
@@ -59,13 +68,66 @@ def test_websocket_turn() -> None:
     client = TestClient(create_app())
     started = client.post("/voice/sessions", json={"user_id": "u1", "topic_id": "travel"})
     sid = started.json()["session_id"]
-    with client.websocket_connect(f"/voice/sessions/{sid}") as ws:
+    owner = started.json()["owner_token"]
+    doc = started.json()["doc_lease"]
+    with client.websocket_connect(f"/voice/sessions/{sid}?owner_token={owner}&doc_lease={doc}") as ws:
         ready = ws.receive_json()
         assert ready["type"] == "session_ready"
         ws.send_json({"text": "Hello there."})
         msg = ws.receive_json()
         assert "reply" in msg
-    client.post(f"/voice/sessions/{sid}/end")
+    _end_owned(client, started)
+
+
+def test_websocket_rejects_unknown_model() -> None:
+    reset_db_engine_for_tests()
+    client = TestClient(create_app())
+    started = client.post("/voice/sessions", json={}).json()
+    sid = started["session_id"]
+    with client.websocket_connect(
+        f"/voice/sessions/{sid}?owner_token={started['owner_token']}&doc_lease={started['doc_lease']}"
+    ) as ws:
+        ws.receive_json()
+        ws.send_json({"text": "Hi", "model": "unapproved"})
+        assert ws.receive_json()["error"] == "Unsupported voice model"
+    _end_owned(client, started)
+
+
+def test_websocket_audio_uses_speech_service() -> None:
+    import base64
+
+    class Speech:
+        def transcribe(self, audio):
+            assert audio == b"recording"
+            return "London"
+
+        def synthesize(self, text):
+            return b"wav"
+
+    class Llm:
+        def complete(self, prompt, system=None, *, model, history):
+            assert prompt == "London"
+            assert model == "qwen2.5:0.5b"
+            return "Where in London?"
+
+    reset_db_engine_for_tests()
+    app = create_app()
+    app.state.application_voice.speech = Speech()
+    app.state.application_voice.llm = Llm()
+    client = TestClient(app)
+    started = client.post("/voice/sessions", json={}).json()
+    sid = started["session_id"]
+    with client.websocket_connect(
+        f"/voice/sessions/{sid}?owner_token={started['owner_token']}&doc_lease={started['doc_lease']}"
+    ) as ws:
+        ws.receive_json()
+        ws.send_json({"audio": base64.b64encode(b"recording").decode(), "model": "qwen2.5:0.5b"})
+        result = ws.receive_json()
+        assert result["transcript"] == "London"
+        assert result["reply"] == "Where in London?"
+        assert result["audio_mime"] == "audio/wav"
+        assert base64.b64decode(result["audio"]) == b"wav"
+    _end_owned(client, started)
 
 
 def test_ws_join_guard_rejects_stray_session() -> None:
@@ -84,7 +146,7 @@ def test_ws_join_guard_rejects_stray_session() -> None:
     # stray attempt must not free the active slot
     second = client.post("/voice/sessions", json={"user_id": "u2", "topic_id": "work"})
     assert second.status_code == 409
-    client.post(f"/voice/sessions/{sid}/end")
+    _end_owned(client, started)
 
 
 def test_ws_first_frame_is_session_ready_with_policy() -> None:
@@ -92,7 +154,9 @@ def test_ws_first_frame_is_session_ready_with_policy() -> None:
     client = TestClient(create_app())
     started = client.post("/voice/sessions", json={"user_id": "u1", "topic_id": "travel"})
     sid = started.json()["session_id"]
-    with client.websocket_connect(f"/voice/sessions/{sid}") as ws:
+    owner = started.json()["owner_token"]
+    doc = started.json()["doc_lease"]
+    with client.websocket_connect(f"/voice/sessions/{sid}?owner_token={owner}&doc_lease={doc}") as ws:
         msg = ws.receive_json()
     assert msg["type"] == "session_ready"
     assert msg["session_id"] == sid
@@ -117,7 +181,7 @@ def test_ws_first_frame_is_session_ready_with_policy() -> None:
     assert policy["min_barge_in_words"] == 2
     assert policy["max_reply_sentences"] == 2
     assert policy["max_reply_words"] == 35
-    client.post(f"/voice/sessions/{sid}/end")
+    _end_owned(client, started)
 
 
 def test_ws_session_end_frees_slot() -> None:
@@ -126,7 +190,9 @@ def test_ws_session_end_frees_slot() -> None:
     started = client.post("/voice/sessions", json={"user_id": "u1", "topic_id": "travel"})
     assert started.status_code == 200
     sid = started.json()["session_id"]
-    with client.websocket_connect(f"/voice/sessions/{sid}") as ws:
+    owner = started.json()["owner_token"]
+    doc = started.json()["doc_lease"]
+    with client.websocket_connect(f"/voice/sessions/{sid}?owner_token={owner}&doc_lease={doc}") as ws:
         ready = ws.receive_json()
         assert ready["type"] == "session_ready"
         ws.send_json({"type": "session_end"})
@@ -136,4 +202,4 @@ def test_ws_session_end_frees_slot() -> None:
     # slot must be freed like REST end: a fresh session can start.
     again = client.post("/voice/sessions", json={"user_id": "u1", "topic_id": "travel"})
     assert again.status_code == 200
-    client.post(f"/voice/sessions/{again.json()['session_id']}/end")
+    _end_owned(client, again)

@@ -1,0 +1,5 @@
+# Scratch-only pins for the courses #100 parser-port verification.
+# NOT added to apps/backend/pyproject.toml or uv.lock. Install into a throwaway
+# venv outside the worktree; production keeps its injected synthetic port.
+pypdf==7.2.0
+python-pptx==1.0.2

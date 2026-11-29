@@ -1,0 +1,87 @@
+# Self-host voice stack: web (nginx) + backend (FastAPI) + LiveKit SFU + Ollama LLM.
+# Usage:
+#   cp deploy/.env.example .env.docker     # fill keys, never commit .env*
+#   docker compose --env-file .env.docker up --build
+# Notes:
+# - Ports: web :80, backend :8000, livekit 7880/7881 TCP + 7882 UDP + TURN 3478.
+# - Ollama model pulls on first run (entrypoint); bump OLLAMA_MODEL for bigger models.
+# - TTS = edge-tts via internet (free); STT = browser Web Speech. No GPU anywhere.
+# - For internet HTTPS: put a TLS terminator (Caddy/Traefik) in front of :80 and
+#   set livekit.yaml domain+certs; browsers require HTTPS for mic outside localhost.
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    environment:
+      LLM_API_URL: http://ollama:11434/v1
+      LLM_API_MODEL: ${OLLAMA_MODEL:-qwen2.5:0.5b}
+      LLM_API_KEY: ""
+      LIVEKIT_URL: ws://livekit:7880
+      LIVEKIT_PUBLIC_URL: ${LIVEKIT_PUBLIC_URL:-ws://localhost:7880}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-devkey}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-devsecretDEVSECRETdevsecret12345678}
+      DATABASE_URL: sqlite:////app/data/english_learning.db
+    volumes:
+      - backend-data:/app/data
+    depends_on:
+      - ollama
+      - livekit
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_VOICE_TRANSPORT: ${VITE_VOICE_TRANSPORT:-livekit}
+    ports:
+      - "${WEB_PORT:-80}:80"
+    volumes:
+      # Mount (not bake) nginx config so proxy tweaks apply without rebuild.
+      - ./apps/web/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  livekit:
+    image: livekit/livekit-server:latest
+    # --node-ip is the address LiveKit advertises in ICE candidates, so it MUST
+    # be an IP the browser can actually reach (not the container IP, not
+    # 127.0.0.1 when the browser is outside the container/VM).
+    #   WSL same-machine:    the WSL VM IP
+    #   WSL remote tailnet:  Windows Tailscale IP + private TCP ICE forwarding
+    #   Real server:         a client-reachable public/LAN IP
+    # Fails fast when unset: an empty value silently falls back to 127.0.0.1,
+    # which makes every call die with "could not establish pc connection".
+    command: --config /etc/livekit/livekit.yaml --node-ip ${LIVEKIT_NODE_IP:?set LIVEKIT_NODE_IP to the IP browsers use to reach LiveKit}
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "7882:7882/udp"
+      - "3478:3478/udp"
+    volumes:
+      - ./deploy/livekit.yaml:/etc/livekit/livekit.yaml:ro
+    environment:
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-devkey}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-devsecretDEVSECRETdevsecret12345678}
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      # Dev: Windows backend reaches it via WSL localhost forwarding.
+      # Default 11435: a native ollama install usually owns 11434.
+      - "${OLLAMA_HOST_PORT:-11435}:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    # Pull the model on first start (idempotent), then serve.
+    entrypoint: ["/bin/sh", "-c", "ollama serve & sleep 5; ollama pull ${OLLAMA_MODEL:-qwen2.5:0.5b} >/dev/null 2>&1 || true; wait"]
+    restart: unless-stopped
+
+volumes:
+  backend-data:
+  ollama-data:

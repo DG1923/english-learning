@@ -22,7 +22,7 @@ target_metadata = None
 
 def get_url() -> str:
     settings = load_settings()
-    return settings.get("database", {}).get("url", "sqlite:///./english_learning.db")
+    return settings.database_url or "sqlite:///./english_learning.db"
 
 
 def run_migrations_offline() -> None:
