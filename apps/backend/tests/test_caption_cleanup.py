@@ -19,6 +19,7 @@ from english_learning_api.domain.ytdlp.helpers import (
     parse_vtt,
     to_sentences,
 )
+from english_learning_api.shared.settings.ytdlp import SentenceLimits
 
 FIXTURES = Path(__file__).parent / "fixtures"
 CLEANUP_FIXTURE = FIXTURES / "sample_en_cleanup.vtt"
@@ -126,6 +127,42 @@ def test_speaker_change_splits_even_without_punctuation() -> None:
     ]
 
 
+def test_same_speaker_label_continues_but_a_change_splits() -> None:
+    cues = [
+        Cue(0, 1000, "Speaker 1: I think so"),
+        Cue(1000, 2000, "Speaker 1: and you agree"),
+        Cue(2000, 3000, "Speaker 2: I do not"),
+        Cue(3000, 4000, "but maybe"),
+    ]
+
+    groups = cleanup_cues(cues).grouped
+
+    assert [(g.cue_ids, g.sentence.start_ms, g.sentence.end_ms) for g in groups] == [
+        ((0, 1), 0, 2000),
+        ((2, 3), 2000, 4000),
+    ]
+
+
+def test_bracketed_and_named_speaker_labels_are_recognised() -> None:
+    cues = [
+        Cue(0, 1000, "[Speaker A]: I think so"),
+        Cue(1000, 2000, "and you agree"),
+        Cue(2000, 3000, "host: I do not"),
+    ]
+
+    groups = cleanup_cues(cues).grouped
+
+    assert [g.cue_ids for g in groups] == [(0, 1), (2,)]
+
+
+def test_explicit_turn_marker_always_starts_a_new_group() -> None:
+    groups = cleanup_cues(
+        [Cue(0, 1000, "I think so"), Cue(1000, 2000, ">> Hello there")]
+    ).grouped
+
+    assert [g.cue_ids for g in groups] == [(0,), (1,)]
+
+
 def test_abbreviations_do_not_end_sentence() -> None:
     cues = [
         Cue(0, 1000, "Meet Dr."),
@@ -146,12 +183,32 @@ def test_abbreviations_do_not_end_sentence() -> None:
     ]
 
 
+def test_real_initials_do_not_end_sentence_but_a_single_initial_does() -> None:
+    cues = [
+        Cue(0, 1000, "J. R. R."),
+        Cue(1000, 2000, "Tolkien wrote it."),
+        Cue(2000, 3000, "Plan A."),
+        Cue(3000, 4000, "We leave tomorrow."),
+    ]
+
+    groups = cleanup_cues(cues).grouped
+
+    assert [g.cue_ids for g in groups] == [(0, 1), (2,), (3,)]
+    assert [(g.sentence.start_ms, g.sentence.end_ms) for g in groups] == [
+        (0, 2000),
+        (2000, 3000),
+        (3000, 4000),
+    ]
+
+
 def test_overlapping_rolling_cues_keep_first_start_and_last_end() -> None:
+    # Rolling frames overlap in time (start < previous end); that temporal
+    # evidence is what distinguishes them from genuine repeated dialogue.
     cues = [
         Cue(1000, 3000, "Welcome"),
         Cue(2500, 4500, "Welcome to the"),
         Cue(4000, 6000, "Welcome to the show."),
-        Cue(6000, 6500, "Welcome to the show."),
+        Cue(5500, 6500, "Welcome to the show."),
     ]
 
     groups = cleanup_cues(cues).grouped
@@ -161,6 +218,36 @@ def test_overlapping_rolling_cues_keep_first_start_and_last_end() -> None:
     assert group.cue_ids == (0, 1, 2, 3)
     assert (group.sentence.start_ms, group.sentence.end_ms) == (1000, 6500)
     assert group.sentence.en == "Welcome to the show."
+
+
+def test_two_word_overlap_is_strong_rolling_evidence() -> None:
+    groups = cleanup_cues(
+        [Cue(0, 1000, "Welcome to the"), Cue(900, 2000, "to the show.")]
+    ).grouped
+
+    assert [g.cue_ids for g in groups] == [(0, 1)]
+    assert groups[0].sentence.en == "Welcome to the show."
+    assert (groups[0].sentence.start_ms, groups[0].sentence.end_ms) == (0, 2000)
+
+
+def test_genuine_repetition_is_preserved_without_overlap_evidence() -> None:
+    groups = cleanup_cues(
+        [Cue(0, 1000, "no"), Cue(1000, 2000, "no"), Cue(2000, 3000, "no")]
+    ).grouped
+
+    assert [g.cue_ids for g in groups] == [(0, 1, 2)]
+    assert groups[0].sentence.en == "no no no"
+    assert (groups[0].sentence.start_ms, groups[0].sentence.end_ms) == (0, 3000)
+
+
+def test_one_word_overlap_without_strong_rolling_evidence_is_preserved() -> None:
+    groups = cleanup_cues(
+        [Cue(0, 1000, "We should go"), Cue(900, 2000, "go now.")]
+    ).grouped
+
+    assert [g.cue_ids for g in groups] == [(0, 1)]
+    assert groups[0].sentence.en == "We should go go now."
+    assert (groups[0].sentence.start_ms, groups[0].sentence.end_ms) == (0, 2000)
 
 
 def test_uncertain_dialogue_is_retained_but_not_merged() -> None:
@@ -181,6 +268,72 @@ def test_gap_over_limit_splits_group() -> None:
     assert [g.cue_ids for g in groups] == [(0,), (1,)]
 
 
+def test_configured_duration_cap_splits_and_preserves_exact_source_times() -> None:
+    limits = SentenceLimits(max_duration_ms=2500, max_chars=1000, max_gap_ms=500)
+    cues = [
+        Cue(0, 1000, "First part"),
+        Cue(1000, 2000, "still going"),
+        Cue(2000, 3000, "and more"),
+        Cue(3000, 4000, "last part."),
+    ]
+
+    groups = cleanup_cues(cues, limits=limits).grouped
+
+    assert [(g.cue_ids, g.sentence.start_ms, g.sentence.end_ms) for g in groups] == [
+        ((0, 1), 0, 2000),
+        ((2, 3), 2000, 4000),
+    ]
+    for group in groups:
+        assert group.sentence.end_ms - group.sentence.start_ms <= limits.max_duration_ms
+
+
+def test_single_cue_longer_than_cap_is_retained_with_its_exact_times() -> None:
+    limits = SentenceLimits(max_duration_ms=1000, max_chars=1000, max_gap_ms=500)
+    groups = cleanup_cues([Cue(0, 5000, "A very long single cue.")], limits=limits).grouped
+
+    assert [g.cue_ids for g in groups] == [(0,)]
+    assert (groups[0].sentence.start_ms, groups[0].sentence.end_ms) == (0, 5000)
+
+
+def test_exact_ids_and_times_survive_all_conservative_rules() -> None:
+    cues = [
+        Cue(0, 500, "[Music]"),
+        Cue(600, 1600, "Welcome"),
+        Cue(1500, 2600, "Welcome to the"),
+        Cue(2500, 3600, "Welcome to the show."),
+        Cue(3600, 4600, "Speaker 2: Thanks"),
+        Cue(4600, 5600, "no"),
+        Cue(5600, 6600, "no."),
+        Cue(6600, 7600, "Next is Dr."),
+        Cue(7600, 8600, "Jane Smith."),
+        Cue(8600, 9600, "..."),
+    ]
+
+    result = cleanup_cues(cues)
+
+    assert [a.kind for a in result.assessments] == [
+        NON_SPEECH,
+        SPEECH,
+        SPEECH,
+        SPEECH,
+        SPEECH,
+        SPEECH,
+        SPEECH,
+        SPEECH,
+        SPEECH,
+        UNCERTAIN,
+    ]
+    assert [
+        (g.cue_ids, g.sentence.start_ms, g.sentence.end_ms, g.sentence.en)
+        for g in result.grouped
+    ] == [
+        ((1, 2, 3), 600, 3600, "Welcome to the show."),
+        ((4, 5, 6), 3600, 6600, "Speaker 2: Thanks no no."),
+        ((7, 8), 6600, 8600, "Next is Dr. Jane Smith."),
+        ((9,), 8600, 9600, "..."),
+    ]
+
+
 def test_long_input_is_bounded_and_deterministic() -> None:
     cues = [Cue(i * 900, i * 900 + 800, f"fragment{i}") for i in range(600)]
 
@@ -191,6 +344,7 @@ def test_long_input_is_bounded_and_deterministic() -> None:
     assert [cid for g in first.grouped for cid in g.cue_ids] == list(range(600))
     for group in first.grouped:
         assert len(group.sentence.en) <= 140
+        assert group.sentence.end_ms - group.sentence.start_ms <= 10_000
         assert group.sentence.end_ms > group.sentence.start_ms
 
 

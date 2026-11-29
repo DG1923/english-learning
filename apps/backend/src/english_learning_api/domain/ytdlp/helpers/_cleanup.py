@@ -10,6 +10,11 @@ Uncertain dialogue is *classified*, never silently removed: it stays in the
 output as its own group. Only confidently non-speech cues (empty, music, known
 bracketed markers) are excluded from grouping, and they remain in ``assessments``
 with their original timestamps.
+
+Grouping is bounded by configured punctuation, gap, character and duration
+limits, and never joins an explicit speaker change. Rolling-cue deduplication
+requires strong temporal evidence (the cues overlap in time) so genuine repeated
+dialogue is preserved.
 """
 from __future__ import annotations
 
@@ -24,6 +29,7 @@ SPEECH = "speech"
 NON_SPEECH = "non_speech"
 UNCERTAIN = "uncertain"
 
+_NEW_TURN = ">>"
 _MUSIC_GLYPHS = frozenset("♪♫♬♩")
 _NON_SPEECH_TOKENS = frozenset(
     {
@@ -51,17 +57,21 @@ _NON_SPEECH_TOKENS = frozenset(
 )
 _BRACKETS = re.compile(r"[\[\](){}<>]")
 _NON_WORD = re.compile(r"[^\w\s]")
+_TURN_MARKER = re.compile(r"^\s*>>")
 _SPEAKER_LABEL = re.compile(
-    r"^\s*(?:>>\s*|\[?speaker\s*\d+\]?\s*:|(?:host|guest|man|woman)\s*\d*\s*:)",
+    r"^\s*\[?(?P<role>speaker|host|guest|man|woman)"
+    r"[\s_-]*(?P<who>\d+|[a-z])?\]?\s*:",
     re.IGNORECASE,
 )
 _TRAILING_CLOSERS = re.compile(r"[\"')\]]+$")
 _KNOWN_ABBREVIATION = re.compile(
-    r"(?:e\.g|i\.e|u\.s|u\.k|n\.y|a\.m|p\.m|mr|mrs|ms|dr|prof|sr|jr|st|vs|etc"
-    r"|no|fig|approx|dept|inc|ltd|co)\.[\"')\]]*$",
+    r"(?:e\.g|i\.e|u\.s|u\.k|n\.y|a\.m|p\.m|mr|mrs|ms|dr|prof|sr|jr|st|mt|vs|etc"
+    r"|fig|approx|dept|inc|ltd|co|hon|gen|rev|gov|sen|rep)\.[\"')\]]*$",
     re.IGNORECASE,
 )
-_INITIAL = re.compile(r"\b[A-Z]\.[\"')\]]*$")
+# A lone trailing initial ("Plan A.") ends a sentence; a run of initials
+# ("J. R. R.") is an abbreviation and must not.
+_INITIALS = re.compile(r"(?:\b[A-Z]\.\s+)+\b[A-Z]\.[\"')\]]*$")
 
 
 @dataclass(frozen=True)
@@ -117,33 +127,47 @@ def classify_cue(cue: Cue) -> str:
 
 
 def _speaker_label(text: str) -> str | None:
+    """Return a normalised explicit speaker identity, or ``None`` if unlabelled.
+
+    ``>>`` is a new-turn marker with no identity, so it never matches a previous
+    speaker and always starts a fresh group.
+    """
+    if _TURN_MARKER.match(text):
+        return _NEW_TURN
     match = _SPEAKER_LABEL.match(text)
-    return match.group(0).strip().lower() if match else None
+    if not match:
+        return None
+    role = match.group("role").lower()
+    who = (match.group("who") or "").lower()
+    return f"{role} {who}".strip()
 
 
 def _ends_sentence(text: str) -> bool:
     stripped = _TRAILING_CLOSERS.sub("", text.strip())
     if not stripped:
         return False
-    if _KNOWN_ABBREVIATION.search(stripped) or _INITIAL.search(stripped):
+    if _KNOWN_ABBREVIATION.search(stripped) or _INITIALS.search(stripped):
         return False
     return stripped[-1] in ".!?…"
 
 
-def _rolling_merge(previous: str, current: str) -> str | None:
-    """Collapse rolling/duplicated captions into their longest form.
+def _rolling_merge(previous: str, current: str, *, overlapping: bool) -> str | None:
+    """Collapse a rolling caption frame into its longest form.
 
-    YouTube auto-cues often emit ``Welcome`` -> ``Welcome to the`` -> ... with
-    overlapping timestamps; joining them verbatim garbles the sentence. Return
-    the merged text only when ``current`` extends or duplicates ``previous``.
+    Rolling YouTube cues overlap in time and expand the same text. That temporal
+    evidence (``overlapping``) is required: without it, repeated words are
+    genuine dialogue and must stay repeated. Equal text, a strict prefix
+    expansion, or a shared run of at least two words count as rolling evidence.
     """
+    if not overlapping:
+        return None
     earlier, later = previous.strip(), current.strip()
     if not earlier or not later:
         return None
-    if earlier == later or later.startswith(earlier):
+    if later == earlier or later.startswith(earlier):
         return later
     earlier_words, later_words = earlier.split(), later.split()
-    for overlap in range(min(len(earlier_words), len(later_words), 8), 0, -1):
+    for overlap in range(min(len(earlier_words), len(later_words), 8), 1, -1):
         if earlier_words[-overlap:] == later_words[:overlap]:
             return " ".join(earlier_words + later_words[overlap:])
     return None
@@ -169,36 +193,54 @@ def _group(
     start_ms = first.cue.start_ms
     end_ms = first.cue.end_ms
     cue_ids = [first.cue_id]
+    group_speaker = _speaker_label(first.cue.text)
     previous = first
 
     for current in retained[1:]:
         current_text = current.cue.text.strip()
         gap_ms = current.cue.start_ms - previous.cue.end_ms
+        proposed_end = max(end_ms, current.cue.end_ms)
+        label = _speaker_label(current_text)
         split = False
 
-        if _speaker_label(current_text) is not None:
+        # An explicit speaker change (or a ``>>`` turn marker) is always a
+        # boundary. A cue labelled with the same speaker as the group continues
+        # it; an unlabelled cue is treated as that speaker's continuation.
+        if label == _NEW_TURN:
+            split = True
+        elif label is not None and label != group_speaker:
             split = True
         elif previous.kind == UNCERTAIN or current.kind == UNCERTAIN:
             split = True
         elif gap_ms > limits.max_gap_ms:
             split = True
         else:
-            merged = _rolling_merge(buf_text, current_text)
-            if merged is not None and len(merged) <= limits.max_chars:
-                buf_text = merged
-                end_ms = max(end_ms, current.cue.end_ms)
+            merged = _rolling_merge(buf_text, current_text, overlapping=gap_ms < 0)
+            duration_ok = proposed_end - start_ms <= limits.max_duration_ms
+            if merged is not None:
+                # A rolling frame extends the same sentence, so it may continue
+                # past a punctuation mark on the earlier (partial) frame.
+                if duration_ok and len(merged) <= limits.max_chars:
+                    buf_text = merged
+                    end_ms = proposed_end
+                    cue_ids.append(current.cue_id)
+                    previous = current
+                    continue
+                split = True
+            elif _ends_sentence(previous.cue.text):
+                split = True
+            elif (
+                duration_ok
+                and len(buf_text) + 1 + len(current_text) <= limits.max_chars
+            ):
+                buf_text = f"{buf_text} {current_text}".strip()
+                end_ms = proposed_end
                 cue_ids.append(current.cue_id)
                 previous = current
                 continue
-            if (
-                _ends_sentence(previous.cue.text)
-                or len(buf_text) + 1 + len(current_text) > limits.max_chars
-            ):
-                split = True
             else:
-                buf_text = f"{buf_text} {current_text}".strip()
-                end_ms = max(end_ms, current.cue.end_ms)
-                cue_ids.append(current.cue_id)
+                # A configured gap/character/duration cap blocked the join.
+                split = True
 
         if split:
             groups.append(_make_group(buf_text, start_ms, end_ms, cue_ids))
@@ -206,6 +248,7 @@ def _group(
             start_ms = current.cue.start_ms
             end_ms = current.cue.end_ms
             cue_ids = [current.cue_id]
+            group_speaker = label
 
         previous = current
 
