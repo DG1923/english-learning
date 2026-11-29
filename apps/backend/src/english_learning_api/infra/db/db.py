@@ -32,6 +32,9 @@ def get_session_factory() -> sessionmaker[Session]:
 
 
 def _create_all(bind) -> None:
+    # Import registers the additive review table on the shared metadata.
+    from english_learning_api.infra.db import review_store
+
     ShareBase.metadata.create_all(bind=bind)
     if DbBase is not None:
         DbBase.metadata.create_all(bind=bind)
