@@ -6,6 +6,7 @@ import { parseShadowingDeepLink } from "@/features/shadowing/shadowingDeepLink"
 import { VocabularyPage } from "@/features/vocabulary/VocabularyPage"
 import { VoicePage } from "@/features/voice/VoicePage"
 import { IdentityControl } from "@/features/identity/IdentityControl"
+import { LocalAccountDialog } from "@/features/identity/LocalAccountDialog"
 import { consumeReturnTarget } from "@/features/identity/returnTarget"
 import { useIdentity } from "@/features/identity/useIdentity"
 import { DashboardPage } from "@/features/dashboard/DashboardPage"
@@ -61,6 +62,10 @@ export default function App() {
   const vocabularyEnabled = isVocabularyEnabled()
   const libraryEnabled = isShadowingLibraryEnabled()
   const identity = useIdentity()
+  const [accountDialogOpen, setAccountDialogOpen] = useState(false)
+  const localAccountEnabled = identity.config?.local_enabled === true
+  const identityEnabled = identity.config?.enabled === true || localAccountEnabled
+  const openLocalAccount = localAccountEnabled ? () => setAccountDialogOpen(true) : undefined
 
   // One-time return marker: a user who signs in from an allowlisted local page
   // lands back there after the OIDC round trip. The backend's fixed safe
@@ -75,7 +80,7 @@ export default function App() {
 
   const shadowingPage = (
     <ShadowingPage
-      identityEnabled={identity.config?.enabled ?? false}
+      identityEnabled={identityEnabled}
       session={identity.session}
     />
   )
@@ -83,7 +88,7 @@ export default function App() {
   if (path === "/" || path.startsWith("/dashboard")) {
     page = (
       <DashboardPage
-        identityEnabled={identity.config?.enabled ?? false}
+        identityEnabled={identityEnabled}
         session={identity.session}
         vocabularyEnabled={vocabularyEnabled}
         libraryEnabled={libraryEnabled}
@@ -94,8 +99,9 @@ export default function App() {
   } else if (path.startsWith("/vocabulary")) {
     page = vocabularyEnabled ? (
       <VocabularyPage
-        identityEnabled={identity.config?.enabled ?? false}
+        identityEnabled={identityEnabled}
         session={identity.session}
+        onLocalSignIn={openLocalAccount}
       />
     ) : (
       <VocabularyUnavailablePage />
@@ -103,7 +109,7 @@ export default function App() {
   } else if (path.startsWith("/shadowing/library") && libraryEnabled) {
     page = (
       <ShadowingLibraryPage
-        identityEnabled={identity.config?.enabled ?? false}
+        identityEnabled={identityEnabled}
         session={identity.session}
       />
     )
@@ -111,11 +117,12 @@ export default function App() {
     page = <VoicePage />
   }
 
-  const identityControl = identity.config?.enabled ? (
+  const identityControl = identity.config && identityEnabled ? (
     <IdentityControl
       config={identity.config}
       session={identity.session}
       onSignOut={identity.signOut}
+      onLocalSignIn={openLocalAccount}
     />
   ) : null
 
@@ -125,6 +132,13 @@ export default function App() {
     <>
       <AppNav currentPath={path}>{identityControl}</AppNav>
       {page}
+      {accountDialogOpen && localAccountEnabled ? (
+        <LocalAccountDialog
+          oidcEnabled={identity.config?.enabled === true}
+          onClose={() => setAccountDialogOpen(false)}
+          onAuthenticated={(session) => { identity.setSession(session); setAccountDialogOpen(false) }}
+        />
+      ) : null}
     </>
   )
 }

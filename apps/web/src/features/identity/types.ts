@@ -1,5 +1,6 @@
 export interface IdentityConfig {
   enabled: boolean
+  local_enabled?: boolean
   issuer?: string
   client_id?: string
   redirect_uri?: string

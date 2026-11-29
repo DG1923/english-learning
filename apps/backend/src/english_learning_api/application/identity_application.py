@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from english_learning_api.domain.identity.models import Principal
 from english_learning_api.domain.identity.ports import IdentityStorePort, OidcClientPort
+from english_learning_api.domain.local_account.models import LOCAL_ISSUER
 from english_learning_api.shared.exception.exceptions import UnauthorizedException
 from english_learning_api.shared.settings.identity import IdentitySetting
 
@@ -89,13 +90,16 @@ class IdentityApplication:
         )
 
     def current_principal(self, session_token: str | None) -> Principal:
-        if not self.enabled:
+        if not (self.enabled or self.settings.local_enabled):
             raise UnauthorizedException("identity is not configured")
         if not session_token:
             raise UnauthorizedException("no application session")
         principal = self._store.get_session(session_token, int(time.time()))
         if principal is None:
             raise UnauthorizedException("invalid or expired application session")
+        provider_enabled = self.settings.local_enabled if principal.issuer == LOCAL_ISSUER else self.enabled
+        if not provider_enabled:
+            raise UnauthorizedException("session provider is disabled")
         return principal
 
     def logout(self, session_token: str | None) -> None:

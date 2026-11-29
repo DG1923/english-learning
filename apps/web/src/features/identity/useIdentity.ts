@@ -5,6 +5,7 @@ import type { IdentityConfig, IdentitySession } from "./types"
 export interface IdentityState {
   config: IdentityConfig | null
   session: IdentitySession | null
+  setSession: (session: IdentitySession) => void
   signOut: () => Promise<void>
 }
 
@@ -18,11 +19,12 @@ export function useIdentity(): IdentityState {
     getIdentityConfig()
       .then(async (loaded) => {
         if (!active) return
+        const current = loaded.enabled || loaded.local_enabled
+          ? await getCurrentSession().catch(() => null)
+          : null
+        if (!active) return
+        setSession(current)
         setConfig(loaded)
-        if (loaded.enabled) {
-          const current = await getCurrentSession().catch(() => null)
-          if (active) setSession(current)
-        }
       })
       .catch(() => {
         if (active) setConfig({ enabled: false })
@@ -33,9 +35,9 @@ export function useIdentity(): IdentityState {
   }, [])
 
   const signOut = useCallback(async () => {
-    await logoutIdentity()
+    await logoutIdentity(session?.issuer === "local")
     setSession(null)
-  }, [])
+  }, [session?.issuer])
 
-  return { config, session, signOut }
+  return { config, session, setSession, signOut }
 }

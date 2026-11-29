@@ -12,6 +12,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from english_learning_api.api.helpers.exception_handler import register_exception_handlers
+from english_learning_api.api.routers.v1.auth_router import router as shared_router
 from english_learning_api.api.routers.v1.local_auth_router import router as local_router
 from english_learning_api.application.identity_application import IdentityApplication
 from english_learning_api.application.local_account_application import (
@@ -54,6 +55,7 @@ def _harness(local_enabled: bool = True, **overrides: object):
     app.state.identity_application = IdentityApplication(setting, sessions)
     register_exception_handlers(app)
     app.include_router(local_router)
+    app.include_router(shared_router)
     return TestClient(app, follow_redirects=False), factory, setting
 
 
@@ -91,6 +93,19 @@ def test_duplicate_registration_is_409():
     dup = _register(client, " ALICE ")
     assert dup.status_code == 409
     assert dup.json()["detail"] == "username already registered"
+
+
+def test_local_only_account_can_use_shared_session_lookup():
+    client, *_ = _harness(enabled=False)
+    assert client.get("/api/v1/auth/me").status_code == 401
+    created = _register(client)
+    assert created.status_code == 201
+    shared = client.get("/api/v1/auth/me")
+    assert shared.status_code == 200
+    assert shared.json()["owner_id"] == created.json()["owner_id"]
+    assert shared.json()["issuer"] == "local"
+    assert client.post("/api/v1/auth/local/logout", headers={"origin": ORIGIN}).status_code == 200
+    assert client.get("/api/v1/auth/me").status_code == 401
 
 
 @pytest.mark.parametrize("field", BANNED)
