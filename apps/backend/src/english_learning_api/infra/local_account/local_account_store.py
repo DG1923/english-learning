@@ -11,8 +11,8 @@ from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
-from english_learning_api.domain.local_account.errors import DuplicateUsername
 from english_learning_api.infra.db.models import LocalAuthIdentityRow, UserProfileRow
+from english_learning_api.shared.exception.exceptions import DuplicateUsername
 
 
 class SqlAlchemyLocalAccountStore:

@@ -9,6 +9,10 @@ class ValidationException(ApplicationError):
     """Raised when input fails validation."""
 
 
+class DuplicateUsername(ApplicationError):
+    """Raised when a normalized local username is already registered (#95)."""
+
+
 class NotFoundException(ApplicationError):
     """Raised when a requested resource cannot be found."""
 

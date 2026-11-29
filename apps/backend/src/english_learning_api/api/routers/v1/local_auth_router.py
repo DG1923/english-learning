@@ -7,6 +7,7 @@ only from the verified server session, and all state-changing routes reuse the
 from __future__ import annotations
 
 import time
+from typing import Any
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
@@ -20,9 +21,8 @@ from english_learning_api.application.local_account_application import (
     LocalAccountApplication,
     LocalAuthResult,
 )
-from english_learning_api.domain.identity.models import Principal
-from english_learning_api.domain.local_account.errors import DuplicateUsername
 from english_learning_api.shared.exception.exceptions import (
+    DuplicateUsername,
     NotFoundException,
     UnauthorizedException,
 )
@@ -65,7 +65,7 @@ def _local(request: Request) -> LocalAccountApplication:
     return app
 
 
-def _principal(request: Request) -> Principal:
+def _principal(request: Request) -> Any:
     """Resolve the verified principal from the opaque server session only."""
     app = _local(request)
     token = request.cookies.get(app.settings.cookie_name)

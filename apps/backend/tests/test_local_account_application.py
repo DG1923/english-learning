@@ -14,7 +14,6 @@ import pytest
 from english_learning_api.application.local_account_application import (
     LocalAccountApplication,
 )
-from english_learning_api.domain.local_account.errors import DuplicateUsername
 from english_learning_api.infra.db import reset_db_engine_for_tests
 from english_learning_api.infra.db.models import (
     LocalAuthIdentityRow,
@@ -26,6 +25,7 @@ from english_learning_api.infra.local_account.local_account_store import (
     SqlAlchemyLocalAccountStore,
 )
 from english_learning_api.shared.exception.exceptions import (
+    DuplicateUsername,
     UnauthorizedException,
     ValidationException,
 )
