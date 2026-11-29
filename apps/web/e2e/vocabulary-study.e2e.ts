@@ -29,6 +29,7 @@ const IELTS_B1_WORDS = new Set([
 async function openVocabulary(page: Page) {
   await page.goto("/vocabulary")
   await expect(page.getByTestId("vocab-page")).toBeVisible()
+  await page.getByTestId("vocab-start-study").click()
   await expect(page.getByTestId("vocab-card")).toBeVisible()
 }
 
@@ -91,11 +92,16 @@ test.describe("S04 vocabulary study slice", () => {
     )
     await page.goto("/vocabulary")
     await catalogResponse
+    await page.getByTestId("vocab-start-study").click()
     await expect(page.getByTestId("vocab-card")).toBeVisible()
 
     const word = await currentWord(page)
     expect(word.length).toBeGreaterThan(0)
-    await expect(page.getByTestId("vocab-meaning")).not.toBeEmpty()
+    await expect(page.getByTestId("vocab-meaning")).toHaveCount(0)
+    await expect(page.getByTestId("vocab-again")).toBeDisabled()
+    await page.keyboard.press("Space")
+    await expect(page.getByTestId("vocab-meaning")).toBeVisible()
+    await page.getByText("Information", { exact: false }).click()
     await expect(page.getByTestId("vocab-cefr")).toHaveText(/B[12]/)
 
     const audioResponse = page.waitForResponse(
@@ -122,15 +128,15 @@ test.describe("S04 vocabulary study slice", () => {
   test("combines exam and CEFR filters and fits a 390 px screen", async ({
     page,
   }) => {
-    await openVocabulary(page)
+    await page.goto("/vocabulary")
 
     await page.getByRole("radio", { name: "TOEIC" }).check({ force: true })
     await page.getByRole("radio", { name: "B1" }).check({ force: true })
 
-    await expect(page.getByTestId("vocab-exam-tags")).toContainText("TOEIC")
-    await expect(page.getByTestId("vocab-cefr")).toHaveText("B1")
+    await page.getByTestId("vocab-start-study").click()
 
     for (let step = 0; step < 3; step += 1) {
+      await page.getByText("Information", { exact: false }).click()
       await expect(page.getByTestId("vocab-exam-tags")).toContainText("TOEIC")
       await expect(page.getByTestId("vocab-cefr")).toHaveText("B1")
       await page.getByTestId("vocab-next").click()
@@ -153,13 +159,15 @@ test.describe("S04 vocabulary study slice", () => {
       await route.continue().catch(() => undefined)
     })
 
-    await openVocabulary(page)
+    await page.goto("/vocabulary")
     await page.getByRole("radio", { name: "TOEIC" }).check({ force: true })
     await page.getByRole("radio", { name: "IELTS" }).check({ force: true })
 
+    await page.getByTestId("vocab-start-study").click()
     await expect
       .poll(async () => IELTS_B1_WORDS.has(await currentWord(page)))
       .toBe(true)
+    await page.getByText("Information", { exact: false }).click()
     await expect(page.getByTestId("vocab-exam-tags")).toContainText("IELTS")
   })
 
@@ -235,6 +243,7 @@ test.describe("S04 vocabulary study slice", () => {
 
     fail = false
     await page.getByTestId("vocab-retry").click()
+    await page.getByTestId("vocab-start-study").click()
     await expect(page.getByTestId("vocab-card")).toBeVisible()
   })
 
@@ -273,13 +282,12 @@ test.describe("S04 vocabulary study slice", () => {
     for (let step = 0; step < 9; step += 1) {
       await page.getByTestId("vocab-next").click()
     }
-    await expect(page.getByTestId("vocab-next-page")).toBeVisible()
-    await page.getByTestId("vocab-next-page").click()
+    await page.getByTestId("vocab-next").click()
 
     for (let step = 0; step < 9; step += 1) {
       await page.getByTestId("vocab-next").click()
     }
-    await page.getByTestId("vocab-next-page").click()
+    await page.getByTestId("vocab-next").click()
 
     for (let step = 0; step < 3; step += 1) {
       await page.getByTestId("vocab-next").click()
@@ -295,14 +303,20 @@ test.describe("S04 vocabulary study slice", () => {
   test("supports keyboard filter selection and Again/Got it shortcuts", async ({
     page,
   }) => {
-    await openVocabulary(page)
-    const firstWord = await currentWord(page)
-
+    await page.goto("/vocabulary")
     const toeic = page.getByRole("radio", { name: "TOEIC" })
     await toeic.focus()
     await page.keyboard.press("ArrowRight")
     await expect(page.getByRole("radio", { name: "IELTS" })).toBeChecked()
-    await expect(page.getByTestId("vocab-exam-tags")).toContainText("IELTS")
+    await page.getByTestId("vocab-start-study").click()
+    const firstWord = await currentWord(page)
+
+    await page.keyboard.press("2")
+    await expect(page.getByTestId("vocab-word")).toHaveText(firstWord)
+    await expect(page.getByTestId("vocab-meaning")).toHaveCount(0)
+    await expect(page.getByTestId("vocab-word")).toBeFocused()
+    await page.keyboard.press("Space")
+    await expect(page.getByTestId("vocab-meaning")).toBeVisible()
 
     await page.keyboard.press("2")
     await expect(page.getByTestId("vocab-review-notice")).toContainText(

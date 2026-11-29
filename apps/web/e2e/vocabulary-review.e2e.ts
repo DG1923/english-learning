@@ -6,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test"
 test.describe.configure({ mode: "serial" })
 
 async function openVocabulary(page: Page) {
-  await page.goto("/vocabulary")
+  await page.goto("/vocabulary/study")
   await expect(page.getByTestId("vocab-page")).toBeVisible()
   await expect(page.getByTestId("vocab-card")).toBeVisible()
 }
@@ -51,9 +51,14 @@ async function signIn(
 
   // Direct return: the callback's fixed landing is "/", but the one-time
   // non-sensitive marker brings the user straight back to the starting page.
-  await expect(page).toHaveURL(/\/vocabulary$/)
+  await expect(page).toHaveURL(/\/vocabulary\/study$/)
   await expect(page.getByTestId("vocab-page")).toBeVisible()
   await expect(page.getByTestId("identity-owner")).toBeVisible()
+}
+
+async function reveal(page: Page) {
+  const button = page.getByTestId("vocab-reveal")
+  if (await button.getAttribute("aria-expanded") === "false") await button.click()
 }
 
 async function signOut(page: Page) {
@@ -96,11 +101,13 @@ test("signed-out state is honest while catalog filtering, real audio and 390px l
   await expect(page.getByTestId("vocab-again")).toBeDisabled()
   await expect(page.getByTestId("vocab-got-it")).toBeDisabled()
   await expect(page.getByTestId("vocab-review-notice")).toContainText(/sign in/i)
-  await expect(page.getByTestId("vocab-practice-note")).toContainText(/sign in/i)
   await expect(page.getByTestId("vocab-due")).toHaveCount(0)
 
+  await page.getByRole("button", { name: /Vocabulary Hub/ }).click()
   await page.getByRole("radio", { name: "IELTS" }).check({ force: true })
   await page.getByRole("radio", { name: "B1" }).check({ force: true })
+  await page.getByTestId("vocab-start-study").click()
+  await page.getByText("Information", { exact: false }).click()
   await expect(page.getByTestId("vocab-exam-tags")).toContainText("IELTS")
   await expect(page.getByTestId("vocab-cefr")).toHaveText("B1")
 
@@ -138,7 +145,6 @@ test("click sign-in returns directly to Vocabulary and nav/identity have real hi
   await expectRealHitTarget(page, "nav-vocabulary")
 
   await signIn(page, "a")
-  await expect(page.getByTestId("vocab-account")).toContainText(/^own_/)
   await expectRealHitTarget(page, "identity-owner")
   await expectRealHitTarget(page, "identity-signout")
   await expectRealHitTarget(page, "nav-voice")
@@ -147,7 +153,7 @@ test("click sign-in returns directly to Vocabulary and nav/identity have real hi
   // Reproduce the blocker: reach the signed-in root through the normal nav,
   // where the old fixed overlay used to cover Voice and Vocabulary.
   await page.getByTestId("nav-shadowing").click()
-  await expect.poll(() => new URL(page.url()).pathname).toBe("/")
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/shadowing")
   await expectRealHitTarget(page, "nav-voice")
   await expectRealHitTarget(page, "nav-vocabulary")
   await expectRealHitTarget(page, "identity-signout")
@@ -159,14 +165,14 @@ test("click sign-in returns directly to Vocabulary and nav/identity have real hi
   await page.keyboard.press("Enter")
   await expect.poll(() => new URL(page.url()).pathname).toBe("/vocabulary")
   await expect(page.getByTestId("vocab-page")).toBeVisible()
-  await expectRealHitTarget(page, "vocab-got-it")
+  await expectRealHitTarget(page, "vocab-start-study")
 })
 
 test("keyboard sign-in returns directly to Vocabulary and sign-out is keyboard accessible", async ({
   page,
 }) => {
   await signIn(page, "a", "keyboard")
-  await expect(page).toHaveURL(/\/vocabulary$/)
+  await expect(page).toHaveURL(/\/vocabulary\/study$/)
   await expect(page.getByTestId("identity-owner")).toBeVisible()
   await expectRealHitTarget(page, "identity-signout")
 
@@ -182,9 +188,9 @@ test("saves through the real API and restores the server word id and due date af
   page,
 }) => {
   await signIn(page, "a")
-  await expect(page.getByTestId("vocab-account")).toContainText(/^own_/)
-  await expect(page.getByTestId("vocab-again")).toBeEnabled()
+  await expect(page.getByTestId("vocab-again")).toBeDisabled()
 
+  await reveal(page)
   await page.getByTestId("vocab-got-it").click()
   await expect(page.getByTestId("vocab-review-notice")).toContainText(/saved/i)
 
@@ -211,6 +217,7 @@ test("sign-out clears in-memory progress and a different account starts clean", 
   await signIn(page, "a")
   const ownerA = (await page.getByTestId("identity-owner").innerText()).trim()
 
+  await reveal(page)
   await page.getByTestId("vocab-got-it").click()
   await expect(page.getByTestId("vocab-review-notice")).toContainText(/saved/i)
   await page.getByTestId("vocab-prev").click()
@@ -225,6 +232,7 @@ test("sign-out clears in-memory progress and a different account starts clean", 
   expect(ownerB).not.toBe(ownerA)
   await expect(page.getByTestId("vocab-due")).toHaveCount(0)
 
+  await reveal(page)
   await page.getByTestId("vocab-again").click()
   await expect(page.getByTestId("vocab-review-notice")).toContainText(/saved/i)
   await page.getByTestId("vocab-prev").click()
@@ -262,6 +270,7 @@ test("retries a failed command with the same idempotency key and advances only o
 
   await goToFreshCard(page)
   const wordBefore = (await page.getByTestId("vocab-word").innerText()).trim()
+  await reveal(page)
   await page.getByTestId("vocab-got-it").click()
   await expect(page.getByTestId("vocab-review-notice")).toContainText(/not saved/i)
   await expect(page.getByTestId("vocab-review-retry")).toBeVisible()
@@ -300,11 +309,13 @@ test("a 409 conflict is not reported as saved and the next command gets a fresh 
   })
 
   await goToFreshCard(page)
+  await reveal(page)
   await page.getByTestId("vocab-got-it").click()
   await expect(page.getByTestId("vocab-review-notice")).toContainText(/already recorded/i)
   await expect(page.getByTestId("vocab-review-retry")).toHaveCount(0)
   await expect(page.getByTestId("vocab-due")).toHaveCount(0)
 
+  await reveal(page)
   await page.getByTestId("vocab-got-it").click()
   await expect(page.getByTestId("vocab-review-notice")).toContainText(/saved/i)
   expect(keys).toHaveLength(2)
@@ -315,27 +326,44 @@ test("a 409 conflict is not reported as saved and the next command gets a fresh 
 test("catalog failure is retryable without losing the signed-in account", async ({
   page,
 }) => {
-  let failOnce = true
+  await signIn(page, "a")
+  const owner = await page.getByTestId("identity-owner").innerText()
+  let catalogUnavailable = true
   await page.route("**/api/v1/vocabulary/catalog?*", async (route) => {
-    if (failOnce) {
-      failOnce = false
-      await route.fulfill({
-        status: 503,
-        contentType: "application/json",
-        body: JSON.stringify({ detail: "Catalog is temporarily unavailable." }),
-      })
+    if (!catalogUnavailable) {
+      await route.continue()
       return
     }
-    await route.continue()
+    await route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ detail: "Catalog is temporarily unavailable." }),
+    }).catch(() => undefined)
   })
 
-  await page.goto("/vocabulary")
+  await page.reload()
   await expect(page.getByTestId("vocab-error")).toBeVisible()
   await expect(page.getByTestId("vocab-error")).toContainText(
     "Catalog is temporarily unavailable.",
   )
-  await page.unroute("**/api/v1/vocabulary/catalog?*")
+  catalogUnavailable = false
   await page.getByTestId("vocab-retry").click()
   await expect(page.getByTestId("vocab-card")).toBeVisible()
-  await expect(page.getByTestId("identity-signin")).toBeVisible()
+  await expect(page.getByTestId("identity-owner")).toHaveText(owner)
+})
+
+test("the Study return button stays clear of the sticky nav when opened from a scrolled row", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 })
+  await page.goto("/vocabulary")
+  const lastWord = page.getByRole("table").getByRole("button").last()
+  await lastWord.scrollIntoViewIfNeeded()
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+  await lastWord.click()
+  const back = page.getByRole("button", { name: /Vocabulary Hub/ })
+  await expect(back).toBeVisible()
+  const nav = await page.getByTestId("app-nav").boundingBox()
+  const button = await back.boundingBox()
+  expect(button!.y).toBeGreaterThanOrEqual(nav!.y + nav!.height)
+  await back.click()
+  await expect(page.getByRole("heading", { name: "Vocabulary", exact: true })).toBeVisible()
 })

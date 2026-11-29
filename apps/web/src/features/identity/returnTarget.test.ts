@@ -36,7 +36,7 @@ describe("post-login return marker", () => {
     expect(storage.getItem("el_post_login_return")).toBe("/voice")
   })
 
-  it.each(["/shadowing", "/shadowing/library"])("returns to %s after sign-in", (path) => {
+  it.each(["/shadowing", "/shadowing/library", "/vocabulary/study"])("returns to %s after sign-in", (path) => {
     rememberReturnTarget(path)
     expect(storage.getItem("el_post_login_return")).toBe(path)
     expect(consumeReturnTarget()).toBe(path)

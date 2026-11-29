@@ -8,11 +8,11 @@ export default mergeConfig(
   base,
   defineConfig({
     server: {
-      port: 5252,
+      port: 5262,
       strictPort: true,
       proxy: {
         "/api/v1": {
-          target: "http://127.0.0.1:8028",
+          target: "http://127.0.0.1:18062",
           changeOrigin: true,
           ws: true,
         },

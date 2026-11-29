@@ -54,13 +54,14 @@ interface VocabularyPageProps {
 }
 
 export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps) {
+  const [studying, setStudying] = useState(() => window.location.pathname === "/vocabulary/study")
+  const [revealed, setRevealed] = useState(false)
   const [filters, setFilters] = useState<CatalogFilters>(DEFAULT_FILTERS)
   const [items, setItems] = useState<CatalogCard[]>([])
   const [total, setTotal] = useState(0)
   const [offset, setOffset] = useState(0)
   const [hasMore, setHasMore] = useState(false)
   const [nextOffset, setNextOffset] = useState<number | null>(null)
-  const [tagPolicy, setTagPolicy] = useState("")
   const [status, setStatus] = useState<LoadStatus>("loading")
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [index, setIndex] = useState(0)
@@ -73,6 +74,7 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
 
   const gateRef = useRef<RequestGate | null>(null)
   gateRef.current ??= createRequestGate()
+  const studyHeadingRef = useRef<HTMLHeadingElement>(null)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const playerRef = useRef<PronunciationPlayer | null>(null)
   playerRef.current ??= createPronunciationPlayer(
@@ -134,6 +136,7 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
       setErrorMessage(null)
       setItems([])
       setIndex(0)
+      setRevealed(false)
 
       try {
         const page = await fetchCatalogPage({
@@ -151,7 +154,6 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
         setOffset(page.offset)
         setHasMore(page.has_more)
         setNextOffset(page.next_offset)
-        setTagPolicy(page.tag_policy)
         setIndex(
           options.focus === "last" ? Math.max(0, page.items.length - 1) : 0,
         )
@@ -226,6 +228,7 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
 
   const advance = useCallback(() => {
     if (index < items.length - 1) {
+      setRevealed(false)
       setIndex((current) => current + 1)
       return
     }
@@ -236,7 +239,7 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
 
   const handleReview = useCallback(
     async (rating: ReviewRating) => {
-      if (!card || reviewing) {
+      if (!card || reviewing || !revealed) {
         return
       }
       if (!canReview) {
@@ -305,37 +308,11 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
       identityEnabled,
       reviewGateway,
       reviewState,
+      revealed,
       reviewing,
       syncReviewSnapshot,
     ],
   )
-
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (
-        event.defaultPrevented ||
-        event.repeat ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.altKey ||
-        isTypingTarget(event.target) ||
-        status !== "ready" ||
-        !card
-      ) {
-        return
-      }
-      if (event.key === "1") {
-        event.preventDefault()
-        void handleReview("again")
-      } else if (event.key === "2") {
-        event.preventDefault()
-        void handleReview("got_it")
-      }
-    }
-
-    window.addEventListener("keydown", onKeyDown)
-    return () => window.removeEventListener("keydown", onKeyDown)
-  }, [card, handleReview, status])
 
   function updateFilter<K extends keyof CatalogFilters>(
     key: K,
@@ -356,7 +333,7 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
     }
   }
 
-  function playPronunciation() {
+  const playPronunciation = useCallback(() => {
     if (!card) {
       return
     }
@@ -366,39 +343,85 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
       onError: () => setAudioState("error"),
       onEnded: () => setAudioState("idle"),
     })
-  }
+  }, [card])
 
-  function goNextCard() {
-    if (index < items.length - 1) {
-      setIndex((current) => current + 1)
-    }
-  }
-
-  function goPrevCard() {
+  const goPrevCard = useCallback(() => {
+    if (reviewing) return
     if (index > 0) {
+      setRevealed(false)
       setIndex((current) => current - 1)
       return
     }
     if (offset > 0) {
       void loadPage(Math.max(0, offset - PAGE_SIZE), { focus: "last" })
     }
+  }, [index, loadPage, offset, reviewing])
+
+  function startStudy(selectedIndex = 0) {
+    setIndex(selectedIndex)
+    setRevealed(false)
+    setReviewNotice(null)
+    window.history.replaceState(window.history.state, "", "/vocabulary/study")
+    setStudying(true)
+    window.scrollTo({ top: 0, behavior: "instant" })
   }
 
-  function goNextPage() {
-    if (nextOffset !== null) {
-      void loadPage(nextOffset, { focus: "first" })
-    }
-  }
+  useEffect(() => {
+    if (studying) studyHeadingRef.current?.focus({ preventScroll: true })
+  }, [studying])
 
-  function goPrevPage() {
-    if (offset > 0) {
-      void loadPage(Math.max(0, offset - PAGE_SIZE), { focus: "first" })
-    }
+  function backToHub() {
+    window.history.replaceState(window.history.state, "", "/vocabulary")
+    setStudying(false)
+    setRevealed(false)
+    stopAudio()
+    setAudioState("idle")
   }
 
   const isFirstCard = index === 0 && offset === 0
   const isLastCard = index === items.length - 1 && !hasMore
-  const isLastOnPage = index === items.length - 1
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented || event.repeat || event.isComposing ||
+        event.metaKey || event.ctrlKey || event.altKey ||
+        isTypingTarget(event.target) || !studying || status !== "ready" || !card
+      ) {
+        return
+      }
+
+      const key = event.key.toLowerCase()
+      if (key === " " && event.target instanceof Element && event.target.closest("button, a, summary")) {
+        return
+      }
+      switch (key) {
+        case " ":
+          setRevealed((current) => !current)
+          break
+        case "r":
+          playPronunciation()
+          break
+        case "arrowleft":
+          goPrevCard()
+          break
+        case "arrowright":
+          if (!reviewing) advance()
+          break
+        case "1":
+        case "2":
+          if (!revealed || !canReview) return
+          void handleReview(key === "1" ? "again" : "got_it")
+          break
+        default:
+          return
+      }
+      event.preventDefault()
+    }
+
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [advance, canReview, card, goPrevCard, handleReview, playPronunciation, revealed, reviewing, status, studying])
 
   return (
     <div
@@ -406,20 +429,36 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
       className="vocab-page min-h-screen w-full"
     >
       <main className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-        <header className="max-w-2xl">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--vocab-accent)]">
-            Vocabulary
-          </p>
-          <h1 className="mt-2 text-[32px] leading-tight font-medium tracking-tight sm:text-[36px]">
-            Study and review
-          </h1>
-          <p className="mt-3 text-[15px] leading-6 text-[var(--vocab-muted)]">
-            Curated practice cards with independent exam and CEFR filters.
-            Practice tags are study labels, not official word lists.
-          </p>
-        </header>
+        {studying ? (
+          <button
+            type="button"
+            onClick={backToHub}
+            disabled={reviewing}
+            className="mb-4 inline-flex min-h-11 items-center text-sm font-medium text-[var(--vocab-accent)]"
+          >
+            ← Vocabulary Hub
+          </button>
+        ) : (
+          <header className="flex flex-col gap-5 border-b border-[var(--vocab-rule)] pb-6 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h1 className="text-4xl font-normal tracking-tight">Vocabulary</h1>
+              <p className="mt-2 text-sm text-[var(--vocab-muted)]">
+                Browse curated English vocabulary by exam and level, then study with flashcards.
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="vocab-start-study"
+              onClick={() => startStudy()}
+              disabled={status !== "ready" || items.length === 0}
+              className="min-h-11 shrink-0 rounded-lg bg-[var(--vocab-accent)] px-5 text-sm font-medium text-white disabled:opacity-50"
+            >
+              Study vocabulary
+            </button>
+          </header>
+        )}
 
-        <section
+        {!studying ? <section
           aria-labelledby="vocab-filters-heading"
           className="mt-6 rounded-xl border border-[var(--vocab-rule)] bg-[var(--vocab-sheet)] p-4 sm:p-5"
         >
@@ -455,11 +494,11 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
               </button>
             </div>
           </div>
-        </section>
+        </section> : null}
 
-        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,8fr)_minmax(0,4fr)] lg:items-start">
+        <div className={studying ? "mx-auto mt-6 w-full max-w-[680px]" : "mt-6"}>
           <section
-            aria-labelledby="vocab-card-heading"
+            aria-label={studying ? "Vocabulary flashcards" : "Curated vocabulary"}
             className="min-w-0"
           >
             {status === "loading" ? <LoadingCard /> : null}
@@ -478,56 +517,66 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
               />
             ) : null}
 
-            {status === "ready" && card ? (
+            {!studying && status === "ready" && items.length > 0 ? (
+              <section aria-labelledby="vocab-collection-heading">
+                <h2 id="vocab-collection-heading" className="mb-3 text-2xl font-medium">Curated vocabulary</h2>
+                <div className="overflow-x-auto rounded-xl border border-[var(--vocab-rule)] bg-white">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-[var(--vocab-surface)] text-[var(--vocab-muted)]">
+                      <tr>
+                        <th scope="col" className="px-4 py-3">Word</th>
+                        <th scope="col" className="px-4 py-3">Definition</th>
+                        <th scope="col" className="px-4 py-3">Level</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {items.map((item, position) => (
+                        <tr key={item.word_id} className="border-t border-[var(--vocab-rule)]">
+                          <th scope="row" className="px-4 font-normal">
+                            <button type="button" onClick={() => startStudy(position)} className="vocab-display min-h-11 text-lg font-medium text-[var(--vocab-accent)]">
+                              {item.word}
+                            </button>
+                          </th>
+                          <td className="px-4 py-2">{item.meaning}</td>
+                          <td className="px-4 py-2">{item.cefr_level}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="mt-4 flex items-center justify-between gap-2 text-sm">
+                  <button type="button" disabled={offset === 0} onClick={() => void loadPage(Math.max(0, offset - PAGE_SIZE))} className="min-h-11 px-2 disabled:opacity-50">Previous page</button>
+                  <button type="button" disabled={!hasMore || nextOffset === null} onClick={() => nextOffset !== null && void loadPage(nextOffset)} className="min-h-11 px-2 disabled:opacity-50">Next page</button>
+                </div>
+              </section>
+            ) : null}
+
+            {studying && status === "ready" && card ? (
               <article
                 data-testid="vocab-card"
                 className="vocab-card-shadow overflow-hidden rounded-xl border border-[var(--vocab-rule)] bg-[var(--vocab-sheet)]"
               >
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--vocab-rule)] bg-[var(--vocab-surface)]/60 px-4 py-3 sm:px-6">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded bg-[var(--vocab-accent-tint)] px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-[var(--vocab-accent)]">
-                      {card.part_of_speech}
-                    </span>
-                    <span className="text-[13px] text-[var(--vocab-muted)]">
-                      Card {offset + index + 1} of {total}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[13px] text-[var(--vocab-muted)]">
-                      {card.topic.replaceAll("_", " ")}
-                    </span>
-                    {currentProgress ? (
-                      <span
-                        data-testid="vocab-due"
-                        data-word-id={currentProgress.wordId}
-                        data-due-at={currentProgress.dueAt}
-                        className="rounded bg-[var(--vocab-accent-tint)] px-2 py-1 text-[12px] font-medium text-[var(--vocab-accent)]"
-                      >
-                        Saved · due {formatDueDate(currentProgress.dueAt)}
-                      </span>
-                    ) : null}
-                  </div>
+                <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-4 text-sm text-[var(--vocab-muted)] sm:px-8">
+                  <span>Card {offset + index + 1} of {total}</span>
+                  <details key={card.word_id} className="text-right">
+                    <summary className="min-h-11 cursor-pointer">ⓘ Information</summary>
+                    <p>{card.provenance.source_name} · {card.provenance.license}</p>
+                    <p data-testid="vocab-exam-tags">{card.exam_tags.join(" · ")}</p>
+                    <p data-testid="vocab-cefr">{card.cefr_level}</p>
+                  </details>
                 </div>
 
-                <div className="p-4 sm:p-6 lg:p-8">
-                  <div className="flex flex-wrap items-baseline justify-between gap-4">
-                    <div className="flex flex-wrap items-baseline gap-3">
-                      <h2
-                        id="vocab-card-heading"
-                        data-testid="vocab-word"
-                        className="vocab-display text-[44px] leading-none font-normal tracking-tight sm:text-[52px]"
-                      >
-                        {card.word}
-                      </h2>
-                      <span className="vocab-mono text-[15px] text-[var(--vocab-muted)]">
-                        {card.phonetic}
-                      </span>
-                    </div>
+                <div className="p-4 sm:p-8">
+                  <div className="flex flex-col items-center gap-5 py-4 text-center">
+                    <h1 ref={studyHeadingRef} tabIndex={-1} id="vocab-card-heading" data-testid="vocab-word" className="vocab-display text-5xl font-normal tracking-tight">
+                      {card.word}
+                    </h1>
                     <button
                       type="button"
                       data-testid="vocab-listen"
                       onClick={playPronunciation}
                       aria-describedby="vocab-audio-status"
+                      aria-keyshortcuts="R"
                       className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--vocab-surface)] px-3.5 text-sm font-medium text-[var(--vocab-ink)] transition-colors hover:bg-[var(--vocab-surface-high)]"
                     >
                       <span aria-hidden="true" className="text-lg leading-none text-[var(--vocab-accent)]">
@@ -569,86 +618,75 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
                     </p>
                   ) : null}
 
-                  <p
-                    data-testid="vocab-meaning"
-                    className="mt-6 text-[20px] leading-8 text-[var(--vocab-ink)] sm:text-[22px]"
-                  >
-                    {card.meaning}
-                  </p>
-
-                  <div className="mt-6 rounded-lg bg-[var(--vocab-canvas)] p-4 sm:p-5">
-                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--vocab-muted)]">
-                      Example
-                    </p>
-                    <p className="mt-2 text-[16px] leading-7 italic text-[var(--vocab-ink)]">
-                      “{highlightWord(card.example, card.word)}”
-                    </p>
-                    <p className="vocab-mono mt-2 text-[11px] text-[var(--vocab-muted)]">
-                      Source: {card.provenance.source_name}
-                    </p>
+                  <div className="mt-6 flex justify-center">
+                    <button
+                      type="button"
+                      data-testid="vocab-reveal"
+                      aria-controls="vocab-answer"
+                      aria-expanded={revealed}
+                      aria-keyshortcuts="Space"
+                      onClick={() => setRevealed((current) => !current)}
+                      className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--vocab-accent)] px-5 text-sm font-medium text-white"
+                    >
+                      {revealed ? "Hide meaning" : "Reveal meaning"}
+                      <kbd className="rounded border border-white/30 px-1 text-xs">Space</kbd>
+                    </button>
                   </div>
+                  <div id="vocab-answer" hidden={!revealed} className="mt-8 border-t border-[var(--vocab-rule)] pt-5">
+                    {revealed ? (
+                      <>
+                        <p className="vocab-mono text-sm text-[var(--vocab-muted)]">{card.phonetic} · {card.part_of_speech}</p>
+                        <p
+                          data-testid="vocab-meaning"
+                          className="mt-6 text-[20px] leading-8 text-[var(--vocab-ink)] sm:text-[22px]"
+                        >
+                          {card.meaning}
+                        </p>
 
-                  {collocations.length > 0 ? (
-                    <div className="mt-4 rounded-lg border border-[var(--vocab-rule)] bg-[var(--vocab-canvas)] p-4">
-                      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--vocab-muted)]">
-                        Collocations
-                      </p>
-                      <ul className="mt-2 flex flex-wrap gap-2">
-                        {collocations.map((item) => (
-                          <li
-                            key={item}
-                            className="rounded-lg border border-[var(--vocab-rule)] bg-[var(--vocab-sheet)] px-2.5 py-1 text-xs font-medium text-[var(--vocab-ink)]"
-                          >
-                            {item}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
+                        <div className="mt-6 rounded-lg bg-[var(--vocab-canvas)] p-4 sm:p-5">
+                          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--vocab-muted)]">
+                            Example
+                          </p>
+                          <p className="mt-2 text-[16px] leading-7 italic text-[var(--vocab-ink)]">
+                            “{highlightWord(card.example, card.word)}”
+                          </p>
+                          <p className="vocab-mono mt-2 text-[11px] text-[var(--vocab-muted)]">
+                            Source: {card.provenance.source_name}
+                          </p>
+                        </div>
 
-                  {morphology ? (
-                    <details className="mt-4 rounded-lg border border-[var(--vocab-rule)] bg-[var(--vocab-canvas)] p-4">
-                      <summary className="cursor-pointer text-sm font-medium text-[var(--vocab-ink)]">
-                        Morphology
-                      </summary>
-                      <p className="mt-2 text-sm leading-6 text-[var(--vocab-muted)]">
-                        {morphology}
-                      </p>
-                    </details>
-                  ) : null}
+                        {collocations.length > 0 ? (
+                          <div className="mt-4 rounded-lg border border-[var(--vocab-rule)] bg-[var(--vocab-canvas)] p-4">
+                            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--vocab-muted)]">
+                              Collocations
+                            </p>
+                            <ul className="mt-2 flex flex-wrap gap-2">
+                              {collocations.map((item) => (
+                                <li
+                                  key={item}
+                                  className="rounded-lg border border-[var(--vocab-rule)] bg-[var(--vocab-sheet)] px-2.5 py-1 text-xs font-medium text-[var(--vocab-ink)]"
+                                >
+                                  {item}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
 
-                  <dl className="mt-6 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-                    <div className="rounded-lg bg-[var(--vocab-surface)]/70 p-3">
-                      <dt className="text-xs uppercase tracking-wide text-[var(--vocab-muted)]">
-                        CEFR
-                      </dt>
-                      <dd
-                        data-testid="vocab-cefr"
-                        className="mt-1 font-medium text-[var(--vocab-ink)]"
-                      >
-                        {card.cefr_level}
-                      </dd>
-                    </div>
-                    <div className="rounded-lg bg-[var(--vocab-surface)]/70 p-3">
-                      <dt className="text-xs uppercase tracking-wide text-[var(--vocab-muted)]">
-                        Practice tags
-                      </dt>
-                      <dd
-                        data-testid="vocab-exam-tags"
-                        className="mt-1 font-medium text-[var(--vocab-ink)]"
-                      >
-                        {card.exam_tags.join(" · ")}
-                      </dd>
-                    </div>
-                    <div className="rounded-lg bg-[var(--vocab-surface)]/70 p-3">
-                      <dt className="text-xs uppercase tracking-wide text-[var(--vocab-muted)]">
-                        Topic
-                      </dt>
-                      <dd className="mt-1 font-medium capitalize text-[var(--vocab-ink)]">
-                        {card.topic.replaceAll("_", " ")}
-                      </dd>
-                    </div>
-                  </dl>
+                        {morphology ? (
+                          <details className="mt-4 rounded-lg border border-[var(--vocab-rule)] bg-[var(--vocab-canvas)] p-4">
+                            <summary className="cursor-pointer text-sm font-medium text-[var(--vocab-ink)]">
+                              Morphology
+                            </summary>
+                            <p className="mt-2 text-sm leading-6 text-[var(--vocab-muted)]">
+                              {morphology}
+                            </p>
+                          </details>
+                        ) : null}
+
+                      </>
+                    ) : null}
+                  </div>
                 </div>
 
                 <div className="border-t border-[var(--vocab-rule)] bg-[var(--vocab-surface)]/40 p-4 sm:p-6">
@@ -658,7 +696,7 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
                       data-testid="vocab-again"
                       aria-keyshortcuts="1"
                       onClick={() => void handleReview("again")}
-                      disabled={reviewing || !canReview}
+                      disabled={!revealed || reviewing || !canReview}
                       className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--vocab-surface)] px-4 text-sm font-medium text-[var(--vocab-muted)] transition-colors hover:bg-[var(--vocab-danger)]/10 hover:text-[var(--vocab-danger)] disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       <span aria-hidden="true">↺</span>
@@ -672,7 +710,7 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
                       data-testid="vocab-got-it"
                       aria-keyshortcuts="2"
                       onClick={() => void handleReview("got_it")}
-                      disabled={reviewing || !canReview}
+                      disabled={!revealed || reviewing || !canReview}
                       className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--vocab-accent)] px-4 text-sm font-medium text-white transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       <span aria-hidden="true">✓</span>
@@ -691,8 +729,18 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
                   >
                     {noticeText}
                   </p>
+                  {currentProgress ? (
+                    <p
+                      className="mt-1 text-center text-xs text-[var(--vocab-muted)]"
+                      data-testid="vocab-due"
+                      data-word-id={currentProgress.wordId}
+                      data-due-at={currentProgress.dueAt}
+                    >
+                      Saved · due {formatDueDate(currentProgress.dueAt)}
+                    </p>
+                  ) : null}
                   <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
-                    {currentPending?.status === "retryable-error" &&
+                    {revealed && currentPending?.status === "retryable-error" &&
                     !reviewing &&
                     canReview ? (
                       <button
@@ -708,7 +756,7 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
                       <a
                         data-testid="vocab-review-signin"
                         href={LOGIN_HREF}
-                        onClick={() => rememberReturnTarget(window.location.pathname)}
+                        onClick={() => rememberReturnTarget("/vocabulary/study")}
                         className="inline-flex min-h-10 items-center rounded-lg border border-[var(--vocab-rule)] px-3 text-[13px] font-medium text-[var(--vocab-accent)]"
                       >
                         Sign in to save
@@ -718,12 +766,12 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
                 </div>
 
                 <div className="flex flex-col gap-3 border-t border-[var(--vocab-rule)] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-                  <div className="flex items-center gap-2">
+                  <div className="flex w-full flex-wrap items-center justify-between gap-2">
                     <button
                       type="button"
                       data-testid="vocab-prev"
                       onClick={goPrevCard}
-                      disabled={isFirstCard}
+                      disabled={isFirstCard || reviewing}
                       className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-[var(--vocab-rule)] px-3 text-sm font-medium transition-colors hover:bg-[var(--vocab-surface)] disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <span aria-hidden="true">←</span> Previous card
@@ -731,34 +779,14 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
                     <button
                       type="button"
                       data-testid="vocab-next"
-                      onClick={goNextCard}
-                      disabled={isLastOnPage}
+                      onClick={advance}
+                      disabled={isLastCard || reviewing}
                       className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-[var(--vocab-rule)] px-3 text-sm font-medium transition-colors hover:bg-[var(--vocab-surface)] disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       Next card <span aria-hidden="true">→</span>
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      data-testid="vocab-prev-page"
-                      onClick={goPrevPage}
-                      disabled={offset === 0}
-                      className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm text-[var(--vocab-muted)] transition-colors hover:bg-[var(--vocab-surface)] disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      Previous page
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="vocab-next-page"
-                      onClick={goNextPage}
-                      disabled={!hasMore}
-                      className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm text-[var(--vocab-muted)] transition-colors hover:bg-[var(--vocab-surface)] disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      Next page
-                    </button>
-                  </div>
                 </div>
 
                 {isLastCard ? (
@@ -786,98 +814,6 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
             ) : null}
           </section>
 
-          <aside className="flex min-w-0 flex-col gap-4">
-            <section
-              aria-labelledby="vocab-about-heading"
-              className="rounded-xl border border-[var(--vocab-rule)] bg-[var(--vocab-sheet)] p-5"
-            >
-              <h2
-                id="vocab-about-heading"
-                className="text-[22px] font-medium text-[var(--vocab-ink)]"
-              >
-                About this card
-              </h2>
-              {card ? (
-                <dl className="mt-4 space-y-3 text-sm">
-                  <div className="flex items-start justify-between gap-3">
-                    <dt className="text-[var(--vocab-muted)]">Source</dt>
-                    <dd className="text-right font-medium">
-                      {card.provenance.source_name}
-                    </dd>
-                  </div>
-                  <div className="flex items-start justify-between gap-3">
-                    <dt className="text-[var(--vocab-muted)]">Record</dt>
-                    <dd className="vocab-mono text-right text-xs">
-                      {card.provenance.record_ref}
-                    </dd>
-                  </div>
-                  <div className="flex items-start justify-between gap-3">
-                    <dt className="text-[var(--vocab-muted)]">Tag type</dt>
-                    <dd className="text-right font-medium">{card.tag_label}</dd>
-                  </div>
-                  <div className="flex items-start justify-between gap-3">
-                    <dt className="text-[var(--vocab-muted)]">Verified by</dt>
-                    <dd className="text-right font-medium">
-                      {card.provenance.verified_by}
-                    </dd>
-                  </div>
-                </dl>
-              ) : (
-                <p className="mt-3 text-sm text-[var(--vocab-muted)]">
-                  Card details appear when a result is loaded.
-                </p>
-              )}
-            </section>
-
-            <section
-              aria-labelledby="vocab-practice-heading"
-              className="rounded-xl border border-[var(--vocab-rule)] bg-[var(--vocab-accent-tint)]/50 p-5"
-            >
-              <h2
-                id="vocab-practice-heading"
-                className="text-[22px] font-medium text-[var(--vocab-ink)]"
-              >
-                Practice note
-              </h2>
-              <p
-                data-testid="vocab-practice-note"
-                className="mt-2 text-sm leading-6 text-[var(--vocab-muted)]"
-              >
-                {reviewGateway.mode === "fixture"
-                  ? "Dev fixture is on. Ratings stay in memory for this session and are not persisted."
-                  : ownerId
-                    ? `Ratings are saved to ${ownerId} through the authenticated review API. Due dates come from the server.`
-                    : identityEnabled
-                      ? "Sign in to rate and save cards. Nothing is stored while signed out."
-                      : "Review isn't connected. Nothing is saved to an account."}
-              </p>
-              {ownerId ? (
-                <p
-                  data-testid="vocab-account"
-                  className="vocab-mono mt-2 text-xs text-[var(--vocab-accent)]"
-                >
-                  {ownerId}
-                </p>
-              ) : null}
-            </section>
-
-            {tagPolicy ? (
-              <section
-                aria-labelledby="vocab-policy-heading"
-                className="rounded-xl border border-[var(--vocab-rule)] bg-[var(--vocab-sheet)] p-5"
-              >
-                <h2
-                  id="vocab-policy-heading"
-                  className="text-[22px] font-medium text-[var(--vocab-ink)]"
-                >
-                  Tag policy
-                </h2>
-                <p className="mt-2 text-sm leading-6 text-[var(--vocab-muted)]">
-                  {tagPolicy}
-                </p>
-              </section>
-            ) : null}
-          </aside>
         </div>
       </main>
 
