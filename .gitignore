@@ -3,6 +3,8 @@
 # Secrets / local env
 .env
 .env.local
+deploy/c1-postgres/.env
+deploy/c1-postgres/artifacts/
 apps/backend/.env
 apps/web/.env
 apps/web/.env.local
