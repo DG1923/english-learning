@@ -15,7 +15,8 @@ Run with the backend uv environment, e.g. from the repo root:
 Subcommands are intentionally single-purpose so each evidence step is visible:
 
     init-env        generate deploy/c1-postgres/.env (gitignored), refuse overwrite
-    check-target    validate the isolated target (loopback, non-default port) with NO connection
+    check-target    validate the target AND verify the registered Compose service owns
+                    the loopback published endpoint, with NO PostgreSQL connection
     build-source    fresh synthetic SQLite at revision 0004 + create_all tables + rows
     upgrade-source  upgrade that source copy to head; verify 0005 cursor backfill
     prepare-pg      fresh Postgres: alembic upgrade head + create_all tables
@@ -63,9 +64,20 @@ OVERRIDABLE_ENV_KEYS = frozenset({"C1_POSTGRES_DB"})
 PROOF_ENV_KEYS = (
     "C1_POSTGRES_HOST", "C1_POSTGRES_PORT", "C1_POSTGRES_USER",
     "C1_POSTGRES_PASSWORD", "C1_POSTGRES_DB", "C1_POSTGRES_VOLUME",
+    "C1_POSTGRES_PROJECT",
 )
 DEFAULT_POSTGRES_PORT = 5432
 SAFE_DB_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+SAFE_PROJECT_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+
+# Compose identity used to prove the target belongs to the registered C1 proof
+# project. `${...}` values come from the SAME gitignored .env via --env-file,
+# so the published endpoint reported by `docker compose ps` is live evidence,
+# not a second, independently editable configuration.
+COMPOSE_FILE = DEPLOY / "compose.yaml"
+COMPOSE_PROFILE = "c1-postgres"
+COMPOSE_SERVICE = "postgres"
+COMPOSE_PRIVATE_PORT = 5432
 
 # Parents before children. Only tables covered by this proof; the create_all()
 # "schema at start" path is inventoryied separately and asserted by schema().
@@ -133,8 +145,7 @@ def read_env() -> dict[str, str]:
             continue
         key, value = line.split("=", 1)
         out[key.strip()] = value.strip()
-    for key in ("C1_POSTGRES_HOST", "C1_POSTGRES_PORT", "C1_POSTGRES_USER",
-                "C1_POSTGRES_PASSWORD", "C1_POSTGRES_DB", "C1_POSTGRES_VOLUME"):
+    for key in PROOF_ENV_KEYS:
         if key not in out:
             raise SystemExit(f"{ENV_FILE} missing {key}")
     # Reject unsafe inherited overrides. A stray shell variable must never
@@ -153,19 +164,22 @@ def read_env() -> dict[str, str]:
     return out
 
 
-def enforce_isolated_target(env: dict[str, str]) -> dict[str, object]:
-    """Validate the effective target with NO connection attempt.
+def is_loopback_host(host: str) -> bool:
+    text = host.strip().strip("[]")
+    try:
+        return ipaddress.ip_address(text).is_loopback
+    except ValueError:
+        return text.lower() == "localhost"
 
-    Called by pg_url(), so every DDL/import/verify command is guarded before a
-    URL, engine or subprocess is created. Loopback-only plus a non-default host
-    port keep all proof traffic on the isolated container.
+
+def enforce_isolated_target(env: dict[str, str]) -> dict[str, object]:
+    """Static target validation with NO connection attempt.
+
+    Loopback-only plus a non-default host port keep all proof traffic local;
+    the compose identity check below ties that port to the registered project.
     """
     host = env["C1_POSTGRES_HOST"]
-    try:
-        is_loopback = ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        is_loopback = host.strip().lower() == "localhost"
-    if not is_loopback:
+    if not is_loopback_host(host):
         raise SystemExit(
             f"refusing non-loopback C1_POSTGRES_HOST={host!r}; the proof may "
             "only target 127.0.0.1, localhost or ::1"
@@ -191,11 +205,136 @@ def enforce_isolated_target(env: dict[str, str]) -> dict[str, object]:
     volume = env["C1_POSTGRES_VOLUME"]
     if not volume.strip():
         raise SystemExit("refusing empty C1_POSTGRES_VOLUME")
-    return {"host": host, "port": port, "database": db, "volume": volume}
+    project = env["C1_POSTGRES_PROJECT"]
+    if not SAFE_PROJECT_NAME.fullmatch(project):
+        raise SystemExit(
+            f"refusing unsafe C1_POSTGRES_PROJECT={project!r}; expected a "
+            "lower-case compose project identifier"
+        )
+    return {"host": host, "port": port, "database": db, "volume": volume,
+            "project": project}
+
+
+def compose_cli_prefix() -> list[str]:
+    """Docker is WSL-only on the Windows host used for this proof."""
+    if os.name == "nt":
+        return ["wsl.exe", "--", "docker"]
+    return ["docker"]
+
+
+def wsl_path(path: Path) -> str:
+    """Map a Windows path to its WSL mount path for the docker CLI."""
+    text = str(path.resolve())
+    match = re.match(r"^([A-Za-z]):[\\/](.*)$", text)
+    if match:
+        return "/mnt/" + match.group(1).lower() + "/" + match.group(2).replace("\\", "/")
+    return text
+
+
+def verify_compose_target(target: dict[str, object]) -> dict[str, object]:
+    """Prove the registered compose service owns the configured TCP endpoint.
+
+    Uses `docker compose ps --format json` scoped to the compose file, the SAME
+    gitignored .env (--env-file), the registered project name and the opt-in
+    profile. The output is structured compose identity (Project/Service/Name/
+    State) plus the container's *live* resolved Publishers — no `docker ps -a`,
+    no volume listing, no secret output. Called before any PostgreSQL URL,
+    engine or SQL is created, so a different loopback Postgres on an allowed
+    port is refused before connecting.
+    """
+    project = str(target["project"])
+    cmd = compose_cli_prefix() + [
+        "compose", "-f", wsl_path(COMPOSE_FILE),
+        "--env-file", wsl_path(ENV_FILE),
+        "--project-name", project,
+        "--profile", COMPOSE_PROFILE,
+        "ps", "--format", "json",
+    ]
+    # Shell C1_POSTGRES_* variables are already rejected by read_env(); scrub
+    # them here too so compose interpolation stays anchored to the .env file.
+    child_env = {k: v for k, v in os.environ.items()
+                 if not k.startswith("C1_POSTGRES_")}
+    result = subprocess.run(cmd, cwd=str(ROOT), env=child_env, text=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if result.returncode != 0:
+        detail = " ".join(result.stdout.split())[:400]
+        raise SystemExit(
+            f"compose identity check failed (exit {result.returncode}): "
+            f"{detail or 'no output'}; start the registered project first"
+        )
+    rows = []
+    for line in result.stdout.splitlines():
+        if line.strip():
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError:
+                raise SystemExit("compose identity check returned non-JSON output")
+    matches = [row for row in rows
+               if row.get("Project") == project
+               and row.get("Service") == COMPOSE_SERVICE]
+    if len(matches) != 1:
+        raise SystemExit(
+            f"registered compose service not uniquely running: "
+            f"project={project} service={COMPOSE_SERVICE} matches={len(matches)}"
+        )
+    row = matches[0]
+    state = row.get("State")
+    if state != "running":
+        raise SystemExit(
+            f"registered compose service is not running (state={state!r})"
+        )
+    name = str(row.get("Name") or "")
+    if not name.startswith(f"{project}-{COMPOSE_SERVICE}-"):
+        raise SystemExit(
+            f"container {name!r} does not belong to registered project {project!r}"
+        )
+    publishers = [
+        p for p in (row.get("Publishers") or [])
+        if str(p.get("Protocol") or "tcp").lower() == "tcp"
+        and int(p.get("TargetPort") or -1) == COMPOSE_PRIVATE_PORT
+    ]
+    if len(publishers) != 1:
+        raise SystemExit(
+            f"expected exactly one published tcp endpoint for private port "
+            f"{COMPOSE_PRIVATE_PORT}, found {len(publishers)}"
+        )
+    publisher = publishers[0]
+    published_host = str(publisher.get("URL") or publisher.get("HostIP") or "")
+    published_port = int(publisher.get("PublishedPort") or -1)
+    if not is_loopback_host(published_host):
+        raise SystemExit(
+            f"registered compose service publishes non-loopback endpoint "
+            f"{published_host!r}; refusing to connect"
+        )
+    if published_port != target["port"]:
+        raise SystemExit(
+            f"compose endpoint mismatch: registered project {project!r} service "
+            f"{COMPOSE_SERVICE!r} publishes {published_host}:{published_port}, "
+            f"but the target requests {target['host']}:{target['port']}; "
+            "refusing before any PostgreSQL connection"
+        )
+    return {
+        "project": project,
+        "service": COMPOSE_SERVICE,
+        "container": name,
+        "state": state,
+        "published_host": published_host,
+        "published_port": published_port,
+        "private_port": COMPOSE_PRIVATE_PORT,
+        "compose_file": str(COMPOSE_FILE.relative_to(ROOT)),
+        "env_file": str(ENV_FILE.relative_to(ROOT)),
+    }
+
+
+def guarded_target(env: dict[str, str]) -> tuple[dict[str, object], dict[str, object]]:
+    """Static validation + live compose identity, before any PG connection."""
+    target = enforce_isolated_target(env)
+    evidence = verify_compose_target(target)
+    return target, evidence
 
 
 def pg_url(env: dict[str, str]) -> str:
-    target = enforce_isolated_target(env)
+    target, _evidence = guarded_target(env)
     user = quote(env["C1_POSTGRES_USER"], safe="")
     password = quote(env["C1_POSTGRES_PASSWORD"], safe="")
     host = str(target["host"])
@@ -499,6 +638,7 @@ def cmd_init_env(_args: argparse.Namespace) -> None:
         "C1_POSTGRES_DB=c1_proof\n"
         f"C1_POSTGRES_VOLUME=c1-proof-{run_id}\n"
         "C1_POSTGRES_HOST=127.0.0.1\n"
+        f"C1_POSTGRES_PROJECT=c1-proof-{run_id}\n"
     )
     ENV_FILE.write_text(body, encoding="utf-8")
     try:
@@ -506,16 +646,29 @@ def cmd_init_env(_args: argparse.Namespace) -> None:
     except OSError:  # Windows: ACLs are handled by the OS
         pass
     print(f"wrote {ENV_FILE.relative_to(ROOT)} with a generated password "
-          f"and run-scoped volume c1-proof-{run_id}")
+          f"and run-scoped volume/project c1-proof-{run_id}")
 
 
 def cmd_check_target(_args: argparse.Namespace) -> None:
-    """Preflight for DDL/import/backup: validate target without connecting."""
+    """Preflight for DDL/import/backup: validate identity without PG connect."""
     env = read_env()
-    target = enforce_isolated_target(env)
-    print("isolated target OK (no connection attempted): "
+    target, evidence = guarded_target(env)
+    print("isolated target OK (no PostgreSQL connection attempted): "
           f"host={target['host']} port={target['port']} "
           f"database={target['database']} volume={target['volume']}")
+    print(f"compose identity verified: project={evidence['project']} "
+          f"service={evidence['service']} container={evidence['container']} "
+          f"state={evidence['state']} published="
+          f"{evidence['published_host']}:{evidence['published_port']}->"
+          f"{evidence['private_port']}/tcp")
+    write_artifact("compose-target.json", {
+        "target": target,
+        "compose": evidence,
+        "guarantee": ("registered compose project/service is running and "
+                      "publishes the configured loopback TCP endpoint"),
+        "not_proven": ("no continuous re-check after this preflight; manual "
+                       "shell steps must target the same compose service"),
+    })
     if "C1_POSTGRES_DB" in os.environ:
         print("C1_POSTGRES_DB override accepted for the isolated restore step")
 
@@ -604,8 +757,7 @@ def cmd_upgrade_source(args: argparse.Namespace) -> None:
 
 def cmd_prepare_pg(_args: argparse.Namespace) -> None:
     env = read_env()
-    enforce_isolated_target(env)  # guard BEFORE any DDL
-    url = pg_url(env)
+    url = pg_url(env)  # static + compose identity guard BEFORE any DDL
     uv_run(["alembic", "upgrade", "head"], url)  # fresh-install proof
     create_all(url)                              # 'schema at start' path
     engine = engine_for(url)
@@ -618,9 +770,9 @@ def cmd_prepare_pg(_args: argparse.Namespace) -> None:
 
 def cmd_import_data(args: argparse.Namespace) -> None:
     env = read_env()
-    enforce_isolated_target(env)  # guard BEFORE any import
+    url = pg_url(env)  # static + compose identity guard BEFORE any import
     source = engine_for(sqlite_url(Path(args.source).resolve()))
-    target = engine_for(pg_url(env))
+    target = engine_for(url)
     source_meta = MetaData()
     source_meta.reflect(bind=source)
     target_meta = MetaData()
@@ -651,9 +803,9 @@ def cmd_import_data(args: argparse.Namespace) -> None:
 
 def cmd_verify(args: argparse.Namespace) -> None:
     env = read_env()
-    enforce_isolated_target(env)  # guard BEFORE reading the proof target
+    url = pg_url(env)  # static + compose identity guard BEFORE reading the target
     source = engine_for(sqlite_url(Path(args.source).resolve()))
-    target = engine_for(pg_url(env))
+    target = engine_for(url)
     src_schema = schema_snapshot(source)
     pg_schema = schema_snapshot(target)
     missing = sorted(set(src_schema["tables"]) - set(pg_schema["tables"]))

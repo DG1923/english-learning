@@ -48,15 +48,21 @@ docker compose version             # v5.6.0
 
 # 1) Generate gitignored runtime credentials (refuses to overwrite). The
 #    password is random and is never printed. Then pick a FRESH run-scoped
-#    port, volume, user and DB by editing the generated file (synthetic only).
+#    project, port, volume, user and DB by editing the generated file
+#    (synthetic only). C1_POSTGRES_PROJECT MUST equal the --project-name used
+#    in §1b; it is the registry the proof checks before connecting.
 uv --directory apps/backend run --frozen python `
   ../../deploy/c1-postgres/scripts/c1_pg_proof.py init-env
-# -> deploy/c1-postgres/.env  (never commit; this run: port 55436,
-#    volume c1-91-l2fix-9f3c, user c1_l2fix, db c1_l2fix_db, host 127.0.0.1)
+# -> deploy/c1-postgres/.env  (never commit; this run: project c1-91-l2fix-9f3c,
+#    port 55436, volume c1-91-l2fix-9f3c, user c1_l2fix, db c1_l2fix_db,
+#    host 127.0.0.1)
 
-# 2) Guard preflight: validate the target with NO connection. Run this before
-#    any DDL, import or manual backup command. Unsafe inherited overrides
-#    (e.g. $env:C1_POSTGRES_HOST) are refused; only C1_POSTGRES_DB may be set.
+# 2) Guard preflight: validate the target AND verify that the registered
+#    Compose project/service is running and publishes exactly this loopback
+#    endpoint, via `docker compose ps --format json`. NO PostgreSQL connection
+#    is attempted. Run this before any DDL, import or manual backup command.
+#    Unsafe inherited overrides (e.g. $env:C1_POSTGRES_HOST) are refused;
+#    only C1_POSTGRES_DB may be set.
 uv --directory apps/backend run --frozen python `
   ../../deploy/c1-postgres/scripts/c1_pg_proof.py check-target
 
@@ -79,6 +85,12 @@ docker compose -f deploy/c1-postgres/compose.yaml \
   --env-file deploy/c1-postgres/.env \
   --project-name c1-91-l2fix-9f3c --profile c1-postgres up -d --wait
 ```
+
+`--project-name` must be byte-for-byte the `C1_POSTGRES_PROJECT` value in
+`deploy/c1-postgres/.env`. The proof script resolves the service through the
+same compose file, env file and project name, so the container it connects to
+is the one **this** project registered — not an unrelated loopback Postgres
+that happens to listen on an allowed port.
 
 ### 1c. PowerShell — fresh-install schema, import, parity
 
@@ -108,6 +120,17 @@ uv --directory apps/backend run --frozen python `
 ```
 
 ### 1e. WSL bash — dump, isolated restore into a second DB in the SAME container
+
+These `docker exec` calls name the container as
+`<C1_POSTGRES_PROJECT>-postgres-1`, i.e. the same project and service that
+`check-target` just verified. Do not substitute a container from another
+project: the script's guard covers its own connections, while these manual
+shell steps inherit the same `.env` and must deliberately address that one
+service. The restore DB override in §1f changes only the database name inside
+this container; it never changes host, port, project or container. When editing
+`.env` in Windows PowerShell, save it as UTF-8 **without BOM** and with LF
+line endings, otherwise the WSL `set -a; . ...` sourcing below can pick up a
+stray `\r` in the values.
 
 ```sh
 set -a; . deploy/c1-postgres/.env; set +a   # synthetic .env, never committed
@@ -170,7 +193,7 @@ docker compose -f deploy/c1-postgres/compose.yaml \
 | Item | Value |
 |------|-------|
 | Compose file | `deploy/c1-postgres/compose.yaml` (opt-in `profiles: ["c1-postgres"]`) |
-| Project name | `c1-91-l2fix-9f3c` (passed with `--project-name`; fresh per run) |
+| Project name | `c1-91-l2fix-9f3c` (registered as `C1_POSTGRES_PROJECT`; passed with `--project-name`; fresh per run) |
 | Image | `postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7` |
 | Digest source | Registry manifest index from `docker buildx imagetools inspect postgres:17.12-bookworm` (`Digest: sha256:1eff563f…`). This is **not** a locally assigned image ID; it was verified against the repository. |
 | Platform manifest (amd64) | `sha256:c7a16500f728a9c09731e772f228ee7a29615585e8019772f05b620522f62d03` (from the same inspection) |
@@ -178,6 +201,7 @@ docker compose -f deploy/c1-postgres/compose.yaml \
 | Named volume | `c1-91-l2fix-9f3c` (fresh per run; default fallback `c1-postgres-proof-data`) |
 | Restart policy | `restart: "no"` (proof instance, not a daemon) |
 | Healthcheck | `pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB -h 127.0.0.1`, 3s/5s/30 retries, 10s start period |
+| Identity evidence | `docker compose -f deploy/c1-postgres/compose.yaml --env-file deploy/c1-postgres/.env --project-name <C1_POSTGRES_PROJECT> --profile c1-postgres ps --format json` → `Project`/`Service`/`Name`/`State` + live `Publishers` (loopback host, published port, target 5432/tcp) |
 | Credentials | generated into gitignored `deploy/c1-postgres/.env`; absent from Git and from this document |
 | Driver | `psycopg[binary]>=3.2` added to `apps/backend/pyproject.toml`; lockfile updated |
 | Root stack | unchanged — `docker-compose.yml` still `sqlite:////app/data/english_learning.db` |
@@ -227,12 +251,21 @@ no services, so the existing stack, defaults, and demo ports are untouched.
   digest; the throwaway DB was then dropped.
 - **F1 — isolated targeting enforced (L2):** `read_env()` refuses every inherited
   override except `C1_POSTGRES_DB`; `enforce_isolated_target()` additionally
-  requires a loopback host, a non-default port (not `5432`), a safe DB name and a
-  named volume. It runs before any DDL/import/verify (`pg_url()`), and
-  `check-target` exposes the same no-connect preflight for manual backup steps.
-  Demonstrated: inherited `C1_POSTGRES_HOST` rejected (exit 1); `.env` host
-  `192.168.1.50` and port `5432` rejected with **no connection attempt**; the
-  documented `C1_POSTGRES_DB=c1_l2fix_restore` override still verified PASS.
+  requires a loopback host, a non-default port (not `5432`), a safe DB name, a
+  named volume and a safe registered project name. `verify_compose_target()`
+  then runs a narrowly scoped `docker compose ps --format json` (same compose
+  file, same `.env`, registered `--project-name`, opt-in profile) and requires
+  exactly one running `postgres` service whose **live** publisher is
+  loopback and whose published port equals the configured port. Both run
+  before any DDL/import/verify (`pg_url()`); `check-target` exposes the same
+  no-PG-connect preflight for manual backup steps and records it in
+  `artifacts/compose-target.json`. Demonstrated: inherited
+  `C1_POSTGRES_HOST` rejected (exit 1); `.env` host `192.168.1.50` and port
+  `5432` rejected with **no connection attempt**; with two independent
+  synthetic compose instances running, pointing instance A's config at
+  instance B's allowed loopback port is rejected with `compose endpoint
+  mismatch` **before any SQL**; the documented `C1_POSTGRES_DB` restore
+  override still verifies PASS against the same service.
 - **F2 — explicit failures (L2):** all 10 evidence `assert`s were replaced with
   `raise SystemExit(...)`. Under `python -O`, tampered evidence exits 1 with a
   digest-mismatch message and **no PASS**; matching evidence still prints PASS.
@@ -259,9 +292,16 @@ no services, so the existing stack, defaults, and demo ports are untouched.
 - Cutover, backup policy, retention decisions, production deployment, release.
 - Concurrent-write/race behaviour beyond the synthetic single-run import.
 - The GitHub issue #91 text (fetch 404); the plan section was used instead.
-- The target guard validates connection *identity*, not live container state; a
-  manual `pg_dump`/`pg_restore` is shell-driven and relies on the `check-target`
-  preflight plus sourcing the same gitignored `.env`.
+- The guard checks live compose identity at the moment `check-target`/`pg_url()`
+  runs; it does not continuously re-check between that check and the first SQL
+  statement, and it trusts the local Docker daemon and the tracked compose
+  file. An operator who can edit both the gitignored `.env` **and** the tracked
+  compose file can still register a different target; no guard can prevent
+  deliberate re-registration.
+- Manual `pg_dump`/`pg_restore` steps are shell-driven. They are NOT covered by
+  the script's guard: their guarantee comes from running `check-target` first,
+  using the same gitignored `.env`, and addressing the verified
+  `<C1_POSTGRES_PROJECT>-postgres-1` container (see §1e).
 - Pinned digest is verified against the registry now; no continuous re-verification
   or vulnerability scanning is part of this proof.
 
@@ -299,8 +339,8 @@ Committed source (explicit paths only; hashes after the Layer-2 fixes):
 043e83922a51bfc83fb99a56958c580937b529287e695e84b6d8bd1d0606ca00  apps/backend/pyproject.toml
 123b4a7c41844471745b6760dba98e71d7c613ba824687097252e6c41324d122  uv.lock
 e6da3dc7819e1683f66d85dff7ed9e3fa3bd9add4f1ba67ad4c68f68d95b88df  deploy/c1-postgres/compose.yaml
-39dfb80aad21971b70f662ef32cfdb038e8435dc4277363f5c3261bf51a68cb1  deploy/c1-postgres/.env.example
-9aedaf19435f3fd9d594abfe60c764be4dd3e15ec23689445302ea4d894fd65e  deploy/c1-postgres/scripts/c1_pg_proof.py
+923ec789e0f11ab10b81a643a5676a1e02d6a10529bce99e29461c2a5c5ebb6b  deploy/c1-postgres/.env.example
+980f206823db4d18e01371d1aec83516a3f5bcc11e65477c443f481832a4be83  deploy/c1-postgres/scripts/c1_pg_proof.py
 ```
 
 Local artifacts from the fresh isolated run (gitignored; reproducible with §1):
@@ -327,8 +367,11 @@ sequence state were unchanged after restart and after restore.
 **Safe exact steps:** §1 is the complete, copy-pasteable sequence. Run the
 `uv` commands in PowerShell and the Docker commands in WSL, both from the repo
 root. Never point `C1_POSTGRES_HOST/PORT` at a shared or production instance;
-the script now refuses to do so. Never replace the generated `.env` with real
-credentials, and always run `check-target` before a manual backup command.
+the script now refuses to do so, and also refuses a loopback port that the
+registered `C1_POSTGRES_PROJECT` service does not publish. Keep
+`C1_POSTGRES_PROJECT` and `--project-name` identical. Never replace the
+generated `.env` with real credentials, and always run `check-target` before a
+manual backup command.
 
 **Technical findings:** §3 and §4. The schema/data proof passes; broader store
 migration and Voice Executor remain gated and unauthorized. C1 is not marked
