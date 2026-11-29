@@ -11,12 +11,14 @@ result. An exact idempotent retry of a previously committed receipt is still
 returned unchanged if that catalog ID can later no longer be read — the
 receipt, not the catalog, is the authority for replay.
 
-Known boundary limitation (flagged, not silently extended): when a catalog ID
-is gone AND the retry's key is not the current receipt for that owner/word,
-existing read authority (``ReviewStore.get_current``) cannot distinguish an
-old exact replay from a new unknown-word write. This returns not-found rather
-than adding a new key-indexed store query. Resolving it needs an owner contract
-decision on receipt lookup authority.
+For a missing catalog ID the boundary uses the store's INTERNAL read scoped by
+``(verified owner ID, canonical idempotency UUID)``. It retrieves that owner's
+original receipt — not the current progress receipt for the word — so an older
+exact key still replays unchanged after later reviews. Same key with a
+different payload is a typed conflict; no receipt is the existing word-not-found
+without any write. The read is private to the store: no public endpoint, no
+global key lookup and no signal about another owner's key or record. Existing
+catalog IDs still go straight to the insert-first atomic commit.
 """
 from __future__ import annotations
 
@@ -144,14 +146,14 @@ class ApplicationReview:
     def _replay_or_not_found(
         self, inputs: ReviewSubmissionInput, *, owner: VerifiedOwner
     ) -> ReviewCommitResult:
-        """Preserve an exact replay when a previously valid catalog ID is gone."""
-        prior = self.store.get_current(owner, inputs.word_id)
-        if prior is not None and prior.idempotency_key == inputs.idempotency_key:
-            if (prior.word_id, prior.rating) != (inputs.word_id, inputs.rating):
+        """Replay the original keyed receipt, never the word's current progress."""
+        original = self.store.get_receipt(owner, inputs.idempotency_key)
+        if original is not None:
+            if (original.word_id, original.rating) != (inputs.word_id, inputs.rating):
                 raise IdempotencyConflictError(
                     "idempotency_key already used with different payload"
                 )
-            return ReviewCommitResult(outcome="replayed", receipt=prior)
+            return ReviewCommitResult(outcome="replayed", receipt=original)
         raise NotFoundException("word_id not found in catalog")
 
     @staticmethod

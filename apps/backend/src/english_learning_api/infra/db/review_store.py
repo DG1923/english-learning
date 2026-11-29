@@ -9,7 +9,8 @@ Boundaries:
 * ``word_id`` is opaque here. Catalog-reference validation belongs to the
   future application boundary (#72/#35), not to this adapter.
 * Receipts are append-only and retained alongside review history: no TTL and
-  no delete API, so an old exact replay cannot race an eviction.
+  no delete API, so an old exact replay cannot race an eviction. ``get_receipt``
+  is an internal owner+canonical-key read, never a global key lookup.
 """
 from __future__ import annotations
 
@@ -102,6 +103,23 @@ class SqliteReviewStore:
                 return None if row is None else _row_to_receipt(row)
         except SQLAlchemyError as exc:
             raise ReviewStoreError(f"failed to read review progress: {exc}") from exc
+
+    def get_receipt(self, owner: VerifiedOwner, idempotency_key: str) -> ReviewReceipt | None:
+        """Return the original receipt for ``(owner, canonical key)`` or ``None``."""
+        self._require_owner(owner)
+        key = self._canonical_key(idempotency_key)
+        try:
+            with self._session_factory() as session:
+                row = session.scalar(
+                    select(ReviewReceiptRow)
+                    .where(ReviewReceiptRow.owner_id == owner.owner_id)
+                    .where(ReviewReceiptRow.idempotency_key == key)
+                    .order_by(ReviewReceiptRow.id.desc())
+                    .limit(1)
+                )
+                return None if row is None else _row_to_receipt(row)
+        except SQLAlchemyError as exc:
+            raise ReviewStoreError(f"failed to read review receipt: {exc}") from exc
 
     def list_current(
         self, owner: VerifiedOwner, word_ids: Sequence[str], limit: int

@@ -41,6 +41,9 @@ DEADLINE = "s04-b1-deadline"
 UNKNOWN = "s04-b1-not-in-catalog"
 KEY_1 = "00000000-0000-4000-8000-000000000001"
 KEY_2 = "00000000-0000-4000-8000-000000000002"
+KEY_3 = "00000000-0000-4000-8000-000000000003"
+KEY_4_UPPER = "00000000-0000-4000-8000-00000000000B"
+KEY_4_COMPACT = "0000000000004000800000000000000b"
 T0 = datetime(2026, 11, 29, 1, 6, tzinfo=timezone.utc)
 LATER = T0 + timedelta(hours=6)
 
@@ -237,3 +240,91 @@ def test_same_key_across_owners_remains_independent(tmp_path: Path) -> None:
 
     assert first.outcome == second.outcome == "committed"
     assert len(_review_rows(factory)) == 2
+
+
+# --- old receipt bug: keyed receipt read after the catalog ID disappears ----
+
+
+def _two_reviews_then_delist(factory: sessionmaker[Session]):
+    """Commit KEY_1 then a later KEY_2 for the same word, then remove the card."""
+    owner = _owner("test-verified-A")
+    first = _app(factory).submit(
+        _submission(rating="got_it", key=KEY_1), owner=owner
+    ).receipt
+    second = _app(factory, clock=FixedClock(T0 + timedelta(minutes=1))).submit(
+        _submission(rating="again", key=KEY_2), owner=owner
+    ).receipt
+    assert _app(factory).get_progress(AGENDA, owner=owner).rating == "again"
+    _delist(factory, AGENDA)
+    return owner, first, second
+
+
+def test_older_exact_key_replays_its_original_receipt_not_current_progress(
+    tmp_path: Path,
+) -> None:
+    factory = _factory(tmp_path)
+    owner, first, second = _two_reviews_then_delist(factory)
+
+    replay = _app(factory, clock=FixedClock(LATER)).submit(
+        _submission(rating="got_it", key=KEY_1), owner=owner
+    )
+
+    assert replay.outcome == "replayed"
+    assert replay.receipt == first
+    assert replay.receipt != second
+    assert replay.receipt.due_at == T0 + timedelta(days=3)
+    assert len(_review_rows(factory)) == 2
+
+
+def test_older_key_with_different_payload_conflicts_without_a_write(tmp_path: Path) -> None:
+    factory = _factory(tmp_path)
+    owner, _first, _second = _two_reviews_then_delist(factory)
+
+    with pytest.raises(IdempotencyConflictError, match="different payload"):
+        _app(factory, clock=FixedClock(LATER)).submit(
+            _submission(rating="again", key=KEY_1), owner=owner
+        )
+
+    assert len(_review_rows(factory)) == 2
+
+
+def test_another_owner_cannot_use_or_observe_the_older_key(tmp_path: Path) -> None:
+    factory = _factory(tmp_path)
+    _owner_first, _first, _second = _two_reviews_then_delist(factory)
+
+    with pytest.raises(NotFoundException, match="word_id not found in catalog"):
+        _app(factory, clock=FixedClock(LATER)).submit(
+            _submission(rating="got_it", key=KEY_1), owner=_owner("test-verified-B")
+        )
+
+    assert len(_review_rows(factory)) == 2
+
+
+def test_unused_key_after_delisting_is_not_found_without_a_write(tmp_path: Path) -> None:
+    factory = _factory(tmp_path)
+    owner, _first, _second = _two_reviews_then_delist(factory)
+
+    with pytest.raises(NotFoundException, match="word_id not found in catalog"):
+        _app(factory, clock=FixedClock(LATER)).submit(
+            _submission(rating="got_it", key=KEY_3), owner=owner
+        )
+
+    assert len(_review_rows(factory)) == 2
+
+
+def test_canonical_spelling_of_older_key_replays_unchanged(tmp_path: Path) -> None:
+    factory = _factory(tmp_path)
+    owner = _owner("test-verified-A")
+    original = _app(factory).submit(
+        _submission(rating="got_it", key=KEY_4_UPPER), owner=owner
+    ).receipt
+    _delist(factory, AGENDA)
+
+    replay = _app(factory, clock=FixedClock(LATER)).submit(
+        _submission(rating="got_it", key=KEY_4_COMPACT), owner=owner
+    )
+
+    assert replay.outcome == "replayed"
+    assert replay.receipt == original
+    assert replay.receipt.idempotency_key == "00000000-0000-4000-8000-00000000000b"
+    assert len(_review_rows(factory)) == 1

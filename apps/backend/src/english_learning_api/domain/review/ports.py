@@ -80,6 +80,12 @@ class ReviewStore(Protocol):
       owner's first request MUST commit independently.
     * ``get_current`` and ``list_current`` read the stored receipt; they MUST
       NOT recompute ``due_at`` from the clock. Reload stability is a requirement.
+    * ``get_receipt`` is an INTERNAL, private read scoped strictly by
+      ``(verified owner ID, canonical idempotency UUID)``. It resolves the
+      original receipt for an exact replay when a catalog ID can no longer be
+      read. It MUST NOT query by key alone, MUST NOT be a public endpoint, and
+      MUST NOT disclose another owner's receipt or even key existence (a miss
+      returns ``None`` for every foreign owner). Normal writes stay insert-first.
 
     **Retention (chosen for this adapter):**
 
@@ -106,6 +112,18 @@ class ReviewStore(Protocol):
 
         Returns:
             The unchanged stored receipt, or ``None`` for an owner-scoped miss.
+        """
+        ...
+
+    def get_receipt(self, owner: VerifiedOwner, idempotency_key: str) -> ReviewReceipt | None:
+        """Return the owner's original receipt for a canonical key, or ``None``.
+
+        Args:
+            owner: Explicitly injected verified owner; the read is owner-scoped.
+            idempotency_key: Client UUID v4 key; canonicalized before lookup.
+
+        Returns:
+            The original stored receipt, or ``None`` for this owner and key.
         """
         ...
 

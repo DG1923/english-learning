@@ -70,6 +70,9 @@ class FakeReviewStore:
     def get_current(self, owner: VerifiedOwner, word_id: str) -> ReviewReceipt | None:
         return self._current.get((owner.owner_id, word_id))
 
+    def get_receipt(self, owner: VerifiedOwner, idempotency_key: str) -> ReviewReceipt | None:
+        return self._receipts.get((owner.owner_id, idempotency_key))
+
     def list_current(
         self, owner: VerifiedOwner, word_ids: Sequence[str], limit: int
     ) -> tuple[tuple[ReviewReceipt, ...], int]:

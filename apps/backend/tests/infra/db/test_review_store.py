@@ -349,3 +349,34 @@ def test_concurrent_exact_duplicates_converge_to_one_row(tmp_path: Path) -> None
     assert _row_count(factory_a) == 1
     engine_a.dispose()
     engine_b.dispose()
+
+
+# --- internal owner+key receipt read --------------------------------------
+
+
+def test_get_receipt_returns_original_keyed_receipt_not_current_progress(
+    tmp_path: Path,
+) -> None:
+    store, factory = _store(tmp_path)
+    owner = _owner("test-verified-owner-A")
+    first = _commit(store, owner, key=KEY_V4, rating="got_it").receipt
+    second = _commit(store, owner, key=KEY_V4_UPPER, rating="again").receipt
+
+    assert store.get_receipt(owner, KEY_V4) == first
+    assert store.get_receipt(owner, KEY_V4_UPPER) == second
+    assert store.get_receipt(owner, KEY_V4_COMPACT) == second
+    assert _row_count(factory) == 2
+
+
+def test_get_receipt_is_owner_scoped_and_never_discloses_key_existence(
+    tmp_path: Path,
+) -> None:
+    store, factory = _store(tmp_path)
+    owner = _owner("test-verified-owner-A")
+    _commit(store, owner)
+
+    assert store.get_receipt(_owner("test-verified-owner-B"), KEY_V4) is None
+    assert store.get_receipt(owner, "00000000-0000-4000-8000-0000000000ff") is None
+    with pytest.raises(InvalidOwnerError):
+        store.get_receipt("browser-tab-id", KEY_V4)  # type: ignore[arg-type]
+    assert _row_count(factory) == 1
