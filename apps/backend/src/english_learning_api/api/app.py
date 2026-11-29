@@ -49,7 +49,10 @@ def create_app() -> FastAPI:
     # of an unowned process-global slot. No reset endpoint is exposed.
     app.state.active_session_id = None
     app.state.active_session_owner = ""
+    # Memory-only per-document lease: never persisted in browser storage.
+    app.state.active_session_doc_lease = ""
     app.state.active_session_briefing = None
+    app.state.active_session_last_seen = 0.0
     app.state.ended_voice_sessions = {}
     app.state.session_guard = threading.Lock()
 

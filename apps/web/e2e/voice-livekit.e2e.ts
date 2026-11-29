@@ -39,6 +39,8 @@ test("LiveKit auto-join publishes mic + data and suppresses echo turns", async (
   let tokenRequest: any
   await page.route("**/api/voice/sessions", (route) => route.fulfill({ json: {
     session_id: "session-livekit-1",
+    owner_token: "session-livekit-1-owner",
+    doc_lease: "session-livekit-1-doc",
     briefing: { topic: "travel", target_phrases: [] },
   } }))
   await page.route("**/api/livekit/token", async (route) => {
@@ -55,6 +57,9 @@ test("LiveKit auto-join publishes mic + data and suppresses echo turns", async (
   )
   await page.route("**/api/voice/sessions/session-livekit-1/end", (route) =>
     route.fulfill({ json: { session_id: "session-livekit-1", ended: true } }),
+  )
+  await page.route("**/api/voice/sessions/*/heartbeat", (route) =>
+    route.fulfill({ json: { active: true } }),
   )
   await page.route("**/api/xray/session-livekit-1", (route) =>
     route.fulfill({ json: { session_id: "session-livekit-1" } }),

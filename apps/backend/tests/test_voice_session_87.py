@@ -1,10 +1,9 @@
-"""Issue #87 — owner-scoped legacy demo voice session lifecycle.
+"""Issue #87 L2 — uniform owner/document lease enforcement.
 
-These tests pin the recovery contract before the implementation exists:
-a lease is owned by an opaque per-tab capability, start is idempotent for its
-owner, end is owner-verified, and unknown/foreign ids never write to the DB or
-free another caller's slot.  The LiveKit agent's server-to-server end (no
-Origin header) is kept working explicitly, not silently.
+Abuse cases pinned here: a caller without browser metadata, a caller with a
+document lease copied from sessionStorage, a stale pagehide after an explicit
+resume, a terminal session still shown as active, and the server-to-server
+agent callback with/without its explicit credential.
 """
 from __future__ import annotations
 
@@ -15,6 +14,7 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from english_learning_api.api.main import create_app
+from english_learning_api.api.routers.v1 import voice_router
 from english_learning_api.infra.db import (
     get_session_factory,
     reset_db_engine_for_tests,
@@ -22,6 +22,8 @@ from english_learning_api.infra.db import (
 from db import Session as SessionRow
 
 BROWSER_ORIGIN = "http://127.0.0.1:15175"
+AGENT_ENV = voice_router.AGENT_TOKEN_ENV
+AGENT_HEADER = voice_router.AGENT_TOKEN_HEADER
 
 
 def _client() -> TestClient:
@@ -29,148 +31,202 @@ def _client() -> TestClient:
     return TestClient(create_app())
 
 
-def _start(client: TestClient, owner: str, user_id: str = "u87") -> dict:
+def _start(
+    client: TestClient,
+    owner: str | None = None,
+    doc: str | None = None,
+    *,
+    browser: bool = True,
+) -> dict:
+    owner = owner or f"owner-{uuid.uuid4().hex[:8]}"
+    doc = doc or f"doc-{uuid.uuid4().hex[:8]}"
     response = client.post(
         "/voice/sessions",
-        json={"user_id": user_id, "topic_id": "travel", "owner_token": owner},
-        headers={"Origin": BROWSER_ORIGIN},
+        json={"user_id": "u87", "topic_id": "travel", "owner_token": owner, "doc_lease": doc},
+        headers={"Origin": BROWSER_ORIGIN} if browser else {},
     )
     assert response.status_code == 200, response.text
-    return response.json()
+    data = response.json()
+    assert data["owner_token"] == owner
+    assert data["doc_lease"] == doc
+    return data
 
 
 def _end(
     client: TestClient,
     sid: str,
     owner: str | None,
+    doc: str | None,
     *,
     browser: bool = True,
-) -> dict:
-    headers = {"Origin": BROWSER_ORIGIN} if browser else {}
+):
+    body = {}
+    if owner is not None:
+        body["owner_token"] = owner
+    if doc is not None:
+        body["doc_lease"] = doc
     return client.post(
         f"/voice/sessions/{sid}/end",
-        json={} if owner is None else {"owner_token": owner},
-        headers=headers,
+        json=body,
+        headers={"Origin": BROWSER_ORIGIN} if browser else {},
     )
 
 
-def _session_rows() -> int:
-    factory = get_session_factory()
-    with factory() as session:
+def _rows() -> int:
+    with get_session_factory()() as session:
         return session.query(SessionRow).count()
 
 
-def test_owner_start_is_idempotent_and_other_owner_is_busy() -> None:
+def test_public_end_requires_owner_and_document_with_or_without_browser_metadata() -> None:
     client = _client()
-    first = _start(client, "owner-a")
-    sid = first["session_id"]
-    assert first["owner_token"] == "owner-a"
 
-    again = _start(client, "owner-a")
-    assert again["session_id"] == sid, "same owner must recover its own session"
+    for browser in (True, False):
+        lease = _start(client, browser=browser)
+        sid, owner, doc = lease["session_id"], lease["owner_token"], lease["doc_lease"]
+        rows_before = _rows()
 
-    foreign = client.post(
-        "/voice/sessions",
-        json={"user_id": "other", "topic_id": "work", "owner_token": "owner-b"},
-        headers={"Origin": BROWSER_ORIGIN},
-    )
-    assert foreign.status_code == 409
-    assert "session_id" not in foreign.json(), "busy caller must not learn the sid"
+        no_doc = _end(client, sid, owner, None, browser=browser)
+        assert no_doc.status_code == 403, no_doc.text
+        no_owner = _end(client, sid, None, doc, browser=browser)
+        assert no_owner.status_code == 403, no_owner.text
+        assert _rows() == rows_before, "denied ends must not write a transcript row"
+
+        busy = client.post(
+            "/voice/sessions",
+            json={"owner_token": "other", "doc_lease": "other-doc"},
+            headers={"Origin": BROWSER_ORIGIN} if browser else {},
+        )
+        assert busy.status_code == 409
+        assert "session_id" not in busy.json()
+
+        assert _end(client, sid, owner, doc, browser=browser).status_code == 200
 
 
-def test_foreign_end_is_denied_without_db_write_or_slot_change() -> None:
+def test_copied_session_storage_cannot_end_or_take_over_original() -> None:
     client = _client()
-    active = _start(client, "owner-a")
-    sid = active["session_id"]
-    assert _session_rows() == 0
+    lease = _start(client)
+    sid, owner, doc = lease["session_id"], lease["owner_token"], lease["doc_lease"]
 
-    denied = _end(client, sid, "owner-b")
-    assert denied.status_code == 403, denied.text
-    assert _session_rows() == 0, "foreign end must not persist a transcript row"
+    # A duplicated tab inherits sessionStorage (owner) but not the memory-only
+    # document lease, and a guessed doc lease is equally useless.
+    assert _end(client, sid, owner, None).status_code == 403
+    assert _end(client, sid, owner, str(uuid.uuid4())).status_code == 403
+    assert _rows() == 0
 
-    still_busy = client.post(
-        "/voice/sessions",
-        json={"user_id": "other", "owner_token": "owner-b"},
-        headers={"Origin": BROWSER_ORIGIN},
-    )
-    assert still_busy.status_code == 409, "foreign end must not free the slot"
+    resume = client.post("/voice/sessions/resume", json={"owner_token": owner})
+    assert resume.status_code == 409, "original document is still live"
+    assert "doc_lease" not in resume.json()
 
-    assert _end(client, sid, "owner-a").status_code == 200
+    assert client.post(
+        f"/voice/sessions/{sid}/heartbeat", json={"owner_token": owner, "doc_lease": "copied"}
+    ).json()["active"] is False
+    assert client.post(
+        f"/voice/sessions/{sid}/heartbeat", json={"owner_token": owner, "doc_lease": doc}
+    ).json()["active"] is True
+
+    assert _end(client, sid, owner, doc).status_code == 200
 
 
-def test_unknown_sid_end_is_not_found_without_db_write_or_slot_change() -> None:
+def test_resume_after_stale_document_rejects_stale_pagehide_and_is_idempotent() -> None:
     client = _client()
-    active = _start(client, "owner-a")
-    sid = active["session_id"]
-    unknown = str(uuid.uuid4())
+    lease = _start(client)
+    sid, owner, doc = lease["session_id"], lease["owner_token"], lease["doc_lease"]
+    # Simulate the original document disappearing (pagehide beacon lost).
+    client.app.state.active_session_last_seen = 0.0
 
-    missing = _end(client, unknown, "owner-a")
-    assert missing.status_code == 404, missing.text
-    assert _session_rows() == 0, "guessed sid must not create a bogus row"
+    resumed = client.post("/voice/sessions/resume", json={"owner_token": owner})
+    assert resumed.status_code == 200
+    new_lease = resumed.json()
+    assert new_lease["session_id"] == sid, "resume is non-destructive"
+    assert new_lease["doc_lease"] != doc
 
-    still_busy = client.post(
-        "/voice/sessions",
-        json={"user_id": "other", "owner_token": "owner-b"},
-        headers={"Origin": BROWSER_ORIGIN},
-    )
-    assert still_busy.status_code == 409
-    assert _end(client, sid, "owner-a").status_code == 200
+    stale = _end(client, sid, owner, doc)
+    assert stale.status_code == 403, "stale pagehide must not end a resumed session"
+    assert _rows() == 0
+    assert client.post(
+        "/voice/sessions", json={"owner_token": "other", "doc_lease": "other-doc"}
+    ).status_code == 409
 
-
-def test_browser_end_requires_owner_capability() -> None:
-    client = _client()
-    active = _start(client, "owner-a")
-
-    denied = _end(client, active["session_id"], None)
-    assert denied.status_code == 403, denied.text
-    assert _session_rows() == 0
-
-    still_busy = client.post(
-        "/voice/sessions", json={"owner_token": "owner-b"}, headers={"Origin": BROWSER_ORIGIN}
-    )
-    assert still_busy.status_code == 409
-    assert _end(client, active["session_id"], "owner-a").status_code == 200
-
-
-def test_owner_end_frees_slot_once_and_is_idempotent() -> None:
-    client = _client()
-    first = _start(client, "owner-a")["session_id"]
-
-    assert _end(client, first, "owner-a").status_code == 200
-    assert _session_rows() == 1
-
-    repeat = _end(client, first, "owner-a")
+    new_doc = new_lease["doc_lease"]
+    assert _end(client, sid, owner, new_doc).status_code == 200
+    assert _rows() == 1
+    repeat = _end(client, sid, owner, new_doc)
     assert repeat.status_code == 200
-    assert _session_rows() == 1, "repeat end must not duplicate the transcript row"
-
-    next_session = _start(client, "owner-b")
-    assert next_session["session_id"] != first
-    assert _end(client, next_session["session_id"], "owner-b").status_code == 200
+    assert _rows() == 1, "repeat end must not duplicate the transcript row"
 
 
-def test_internal_agent_end_without_origin_still_frees_slot() -> None:
-    """The LiveKit agent's server-to-server notification has no Origin header."""
+def test_websocket_join_requires_owner_and_document_lease() -> None:
     client = _client()
-    active = _start(client, "owner-a")
+    lease = _start(client)
+    sid, owner, doc = lease["session_id"], lease["owner_token"], lease["doc_lease"]
 
-    ended = _end(client, active["session_id"], None, browser=False)
-    assert ended.status_code == 200, ended.text
-
-    fresh = _start(client, "owner-b")
-    assert fresh["session_id"] != active["session_id"]
-
-
-def test_websocket_join_requires_matching_owner_capability() -> None:
-    client = _client()
-    active = _start(client, "owner-a")
-    sid = active["session_id"]
-
-    with pytest.raises(WebSocketDisconnect) as exc_info:
-        with client.websocket_connect(f"/voice/sessions/{sid}"):
+    with pytest.raises(WebSocketDisconnect) as exc:
+        with client.websocket_connect(f"/voice/sessions/{sid}?owner_token={owner}"):
             pass
-    assert exc_info.value.code == 4408
+    assert exc.value.code == 4408
 
-    with client.websocket_connect(f"/voice/sessions/{sid}?owner_token=owner-a") as ws:
+    with client.websocket_connect(
+        f"/voice/sessions/{sid}?owner_token={owner}&doc_lease={doc}"
+    ) as ws:
         ready = ws.receive_json()
-    assert ready["session_id"] == sid
-    assert _end(client, sid, "owner-a").status_code == 200
+        assert ready["session_id"] == sid
+        ws.send_json({"type": "session_end"})
+        with pytest.raises(WebSocketDisconnect):
+            ws.receive_json()
+    assert _end(client, sid, owner, doc).status_code in (200, 404)
+
+
+def test_agent_callback_is_explicit_and_disabled_without_credential(monkeypatch) -> None:
+    client = _client()
+    lease = _start(client)
+    sid = lease["session_id"]
+
+    assert client.post(f"/voice/sessions/{sid}/end-agent").status_code == 404
+    assert client.post(
+        "/voice/sessions", json={"owner_token": "other", "doc_lease": "other-doc"}
+    ).status_code == 409
+
+    monkeypatch.setenv(AGENT_ENV, "agent-only-secret")
+    assert client.post(
+        f"/voice/sessions/{sid}/end-agent", headers={AGENT_HEADER: "wrong"}
+    ).status_code == 403
+    assert client.post(
+        "/voice/sessions", json={"owner_token": "other", "doc_lease": "other-doc"}
+    ).status_code == 409
+
+    ended = client.post(
+        f"/voice/sessions/{sid}/end-agent", headers={AGENT_HEADER: "agent-only-secret"}
+    )
+    assert ended.status_code == 200 and ended.json()["ended"] is True
+    assert client.post(
+        f"/voice/sessions/{sid}/heartbeat",
+        json={"owner_token": lease["owner_token"], "doc_lease": lease["doc_lease"]},
+    ).json()["active"] is False
+    assert client.post(
+        "/voice/sessions", json={"owner_token": "next", "doc_lease": "next-doc"}
+    ).status_code == 200
+
+
+def test_unknown_and_foreign_sid_end_never_write_or_free_the_slot() -> None:
+    client = _client()
+    lease = _start(client)
+    sid = lease["session_id"]
+
+    unknown = client.post(
+        "/voice/sessions/11111111-2222-3333-4444-555555555555/end",
+        json={"owner_token": lease["owner_token"], "doc_lease": lease["doc_lease"]},
+        headers={"Origin": BROWSER_ORIGIN},
+    )
+    assert unknown.status_code == 404
+    assert client.post(
+        "/voice/sessions", json={"owner_token": "other", "doc_lease": "other-doc"}
+    ).status_code == 409
+    assert _rows() == 0
+
+    foreign = _end(client, sid, "foreign-owner", "foreign-doc")
+    assert foreign.status_code == 403
+    assert client.post(
+        "/voice/sessions", json={"owner_token": "other", "doc_lease": "other-doc"}
+    ).status_code == 409
+    assert _rows() == 0
+    assert _end(client, sid, lease["owner_token"], lease["doc_lease"]).status_code == 200

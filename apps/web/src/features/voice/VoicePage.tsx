@@ -13,6 +13,11 @@ import {
   fetchLivekitToken,
   getVoiceOwnerToken,
   setVoiceOwnerToken,
+  clearVoiceOwnerToken,
+  getVoiceDocumentLease,
+  resumeVoiceSession,
+  voiceSessionHeartbeat,
+  watchVoiceTabOwnership,
 } from "./api"
 import { MissionBriefing } from "./MissionBriefing"
 import { XRayScorecard } from "./XRayScorecard"
@@ -93,6 +98,9 @@ export function VoicePage(props: any = {}) {
   // #87: a 409 means someone else owns the single demo lease. Keep a distinct
   // state so the recovery action is explicit instead of a dead error screen.
   const [sessionBlocked, setSessionBlocked] = useState(false)
+  const [duplicateTab, setDuplicateTab] = useState(false)
+  const [resumePending, setResumePending] = useState(false)
+  const [ownerTokenState, setOwnerTokenState] = useState(getVoiceOwnerToken())
 
   const ownerTokenRef = useRef(getVoiceOwnerToken())
   const startingRef = useRef(false)
@@ -111,6 +119,109 @@ export function VoicePage(props: any = {}) {
   const turnTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const turnIdRef = useRef(0)
   const sessionIdRef = useRef(session?.sessionId ?? "")
+
+  // A duplicated tab inherits sessionStorage but not the memory-only document
+  // lease. The server refuses its destructive actions; this only gives feedback.
+  useEffect(() => {
+    let active = true
+    const owner = ownerTokenRef.current
+    if (!owner) return
+    if (!getVoiceDocumentLease()) {
+      void resumeVoiceSession(owner)
+        .then((res) => {
+          if (!active || !res.session_id) return
+          sessionIdRef.current = res.session_id
+          ownerTokenRef.current = res.owner_token
+          setSession({ sessionId: res.session_id, briefing: res.briefing })
+          setStatus("ready")
+        })
+        .catch((error: unknown) => {
+          if (!active) return
+          if (/open document/i.test(error instanceof Error ? error.message : "")) {
+            // The previous document is still marked live; keep the owner token
+            // and offer explicit takeover (also retried after its liveness TTL).
+            setResumePending(true)
+            setStatus("idle")
+            return
+          }
+          clearVoiceOwnerToken()
+          setOwnerTokenState("")
+          setStatus("idle")
+        })
+    }
+    return () => {
+      active = false
+    }
+  }, [])
+
+  // Register duplicate-tab feedback once a document owns a capability. The
+  // original tab learns its token only after Start, so mount-only registration
+  // would miss a tab duplicated from that original.
+  useEffect(() => {
+    if (!ownerTokenState) return
+    return watchVoiceTabOwnership(ownerTokenState, () => {
+      setDuplicateTab(true)
+      sessionIdRef.current = ""
+      ownerTokenRef.current = ""
+      setSession(null)
+      clearVoiceOwnerToken()
+      setOwnerTokenState("")
+      setStatus("ended")
+    })
+  }, [ownerTokenState])
+
+  const recoverSession = useCallback(async () => {
+    const ownerToken = ownerTokenRef.current
+    if (!ownerToken) return
+    setError(null)
+    try {
+      const res = await resumeVoiceSession(ownerToken)
+      if (!res.session_id) return
+      sessionIdRef.current = res.session_id
+      ownerTokenRef.current = res.owner_token
+      setOwnerTokenState(res.owner_token)
+      setSession({ sessionId: res.session_id, briefing: res.briefing })
+      setResumePending(false)
+      setDuplicateTab(false)
+      setStatus("ready")
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Could not resume your lesson")
+    }
+  }, [])
+
+  // Retry takeover once the previous document's liveness window has elapsed.
+  useEffect(() => {
+    if (!resumePending) return
+    const timer = window.setTimeout(() => void recoverSession(), 5500)
+    return () => window.clearTimeout(timer)
+  }, [resumePending, recoverSession])
+
+  // Server terminal outcome is authoritative: clear a stale session action.
+  useEffect(() => {
+    if (status !== "ready" || !session?.sessionId) return
+    let active = true
+    const sid = session.sessionId
+    const tick = () => {
+      void voiceSessionHeartbeat(sid, ownerTokenRef.current, getVoiceDocumentLease())
+        .then((result) => {
+          if (!active || result.active) return
+          sessionIdRef.current = ""
+          clearVoiceOwnerToken()
+          setOwnerTokenState("")
+          setSession(null)
+          setStatus("ended")
+          setError("Your session has ended. Start a new lesson to continue.")
+        })
+        .catch(() => {
+          // An unsupported/mocked heartbeat is not a terminal outcome.
+        })
+    }
+    const timer = window.setInterval(tick, 3000)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [status, session?.sessionId])
 
   const cancelRecognitionRestart = useCallback(() => {
     if (recognitionRestartRef.current !== null) {
@@ -471,6 +582,7 @@ export function VoicePage(props: any = {}) {
       if (result?.owner_token) {
         ownerTokenRef.current = result.owner_token
         setVoiceOwnerToken(result.owner_token)
+        setOwnerTokenState(result.owner_token)
       }
       sessionIdRef.current = sessionId
       setSession({ sessionId, briefing })
@@ -521,7 +633,11 @@ export function VoicePage(props: any = {}) {
       // Browser recognition sends text over the fallback socket when LiveKit is unavailable.
       try {
         const owner = ownerTokenRef.current
-        const query = owner ? `?owner_token=${encodeURIComponent(owner)}` : ""
+        const lease = getVoiceDocumentLease()
+        const query =
+          owner && lease
+            ? `?owner_token=${encodeURIComponent(owner)}&doc_lease=${encodeURIComponent(lease)}`
+            : ""
         const sock = new WebSocket(`/api/voice/sessions/${encodeURIComponent(sid)}${query}`)
         sock.onmessage = handleWsMessage
         sock.onopen = () => {
@@ -599,8 +715,9 @@ export function VoicePage(props: any = {}) {
       setAgentSpeaking(false)
       setListening(false)
 
-      await endVoiceSession(sid, ownerTokenRef.current)
+      await endVoiceSession(sid, ownerTokenRef.current, getVoiceDocumentLease())
       sessionIdRef.current = ""
+      clearVoiceOwnerToken()
       // The server has confirmed the end. A scorecard lookup is optional and
       // must not leave the UI offering to end a session that is already over.
       try {
@@ -637,7 +754,11 @@ export function VoicePage(props: any = {}) {
   useEffect(() => {
     const endOnPageHide = () => {
       if (sessionIdRef.current) {
-        beaconEndVoiceSession(sessionIdRef.current, ownerTokenRef.current)
+        beaconEndVoiceSession(
+          sessionIdRef.current,
+          ownerTokenRef.current,
+          getVoiceDocumentLease(),
+        )
       }
     }
     window.addEventListener("pagehide", endOnPageHide)
@@ -703,6 +824,21 @@ export function VoicePage(props: any = {}) {
         </p>
       </div>
 
+      {duplicateTab ? (
+        <p className="rounded-lg border bg-muted p-4 text-sm leading-relaxed" role="status">
+          This lesson is open in another tab. This tab cannot end or reset it. Leave Voice Practice
+          there, then start again here.
+        </p>
+      ) : null}
+      {resumePending && status !== "ready" ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted p-4 text-sm">
+          <p className="min-w-0 flex-1 leading-relaxed">
+            Your previous lesson is still open. Resume to take it over here, or leave Voice Practice
+            in the other tab first.
+          </p>
+          <Button className="min-h-11" onClick={() => void recoverSession()}>Resume lesson</Button>
+        </div>
+      ) : null}
       {error ? (
         <div className="space-y-3">
           <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive" role="alert">{error}</p>
