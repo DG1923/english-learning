@@ -20,9 +20,14 @@
 ### 1.1 Server-owned subject (owner identity)
 
 The review owner is **always assigned by the server**, never supplied by the
-caller. The future authenticated endpoint resolves owner from a verified bearer
-credential (e.g., `Depends(get_current_user_id)`) that raises
-`UnauthorizedException → 401` when absent or invalid.
+caller. The requirement is a **verified application credential/principal**:
+the future authenticated endpoint resolves the owner from a server-verified
+application principal (e.g., via `Depends(get_current_user_id)`) that raises
+`UnauthorizedException → 401` when absent or invalid. The credential transport
+is **not chosen by this contract** — see `#72` in §6.2. The
+`Authorization: Bearer <token>` examples in §3.1 and §4 are illustrative only;
+a same-origin secure session cookie or another verified transport is equally
+possible and is not excluded.
 
 **Caller-supplied identity fields are rejected with 422.** Any request body
 containing `user_id`, `owner`, `subject`, or `account_id` must be rejected
@@ -58,7 +63,8 @@ and passes it as `idempotency_key`. The server uses the composite pair
 ### 2.1 Composite key pair
 
 Idempotency is scoped to `(verified_owner, idempotency_key)`. Owner is
-extracted from the bearer credential, **never from the request body**.
+extracted from the verified application credential/principal, **never from
+the request body**.
 
 **Critically:** the same UUID value used by two different authenticated owners
 constitutes two independent idempotency keys. Each owner's first request with
@@ -102,8 +108,15 @@ can never silently mutate committed state regardless of wall-clock age.
 ```
 POST /api/v1/vocabulary/review
 Content-Type: application/json
-Authorization: Bearer <token>          ← not yet implemented; see §6
+Authorization: Bearer <token>          ← illustrative only; transport pending #72 (§6)
 ```
+
+> [!NOTE]
+> The `Authorization: Bearer <token>` header shown here and in §4 is
+> **illustrative pending `#72`**, not a contract decision. Credential transport
+> is an open product choice; a same-origin secure session cookie or another
+> verified transport is equally acceptable. Only the requirement — a verified
+> application credential/principal resolved server-side — is fixed here.
 
 ```jsonc
 {
@@ -241,7 +254,7 @@ client's submission.
 
 ```
 GET /api/v1/vocabulary/review/{word_id}
-Authorization: Bearer <token>
+Authorization: Bearer <token>          ← illustrative only; transport pending #72 (§6)
 ```
 
 Returns the most recent review record for the authenticated owner and that
@@ -274,7 +287,7 @@ and its existence is never disclosed (non-disclosing owner-scoped 404).
 
 ```
 GET /api/v1/vocabulary/review?word_ids=s04-b1-agenda,s04-b1-confirm&limit=50
-Authorization: Bearer <token>
+Authorization: Bearer <token>          ← illustrative only; transport pending #72 (§6)
 ```
 
 Returns an array of progress records for the specified `word_id` values,
@@ -343,16 +356,18 @@ Executor gate.
 | `libs/db/src/db/datatypes.py` `user_id: str` | Schema-level owner column on `VocabCard`, `GrammarHabit`, `PronunciationRedflag`, `Session` | Column only; no verification |
 | `infra/memory/memory_sqlite.py` | Filters by `user_id` column | Filtering only; no auth |
 
-**Conclusion:** No `Depends(get_current_user_id)` or bearer/session verifier
-exists in the codebase. All existing endpoints that use `user_id` take it
-from the request body without verification.
+**Conclusion:** No `Depends(get_current_user_id)` or equivalent verified
+application principal/credential verifier exists in the codebase. All existing
+endpoints that use `user_id` take it from the request body without verification.
 
 ### 6.2 Shared app-auth prerequisite
 
 Both `#35` (S04/review) and S01 `#23` share the same missing piece: a
-server-side dependency that resolves a **verified owner identity** from a
-bearer credential. This is a shared prerequisite, not a dependency on `#62`
-or `#64`.
+server-side dependency that resolves a **verified application
+credential/principal** to a verified owner identity. Its transport (bearer
+token, same-origin secure session cookie, or other) is a product decision for
+`#72` and is not assumed here. This is a shared prerequisite, not a dependency
+on `#62` or `#64`.
 
 **To avoid cyclic dependencies:** The app-auth prerequisite is tracked as the
 independent ticket `#72` (planning only), which neither `#62` nor `#64` owns.
@@ -363,19 +378,21 @@ parked with their own scope; neither is a unblocking authority for `#35`, and
 
 **Missing owner/product choice vs technical defaults:**
 
-- *Missing product choice:* What credential type (session cookie, opaque
-  token, JWT)? Who issues it? What is the token lifetime? These are owner
-  decisions, not technical defaults.
+- *Missing product choice:* Which credential transport (bearer token,
+  same-origin secure session cookie, opaque token, JWT)? Who issues it? What
+  is its lifetime? These are `#72` owner decisions, not technical defaults.
+  A same-origin secure session cookie is an allowed candidate; nothing here
+  rules it out.
 - *Technical default (acceptable as placeholder):* `Depends(get_current_user_id)`
   as a FastAPI dependency injecting a verified string owner ID; raising
   `UnauthorizedException` when absent. This shape is uncontroversial and can
-  be implemented once the credential type is chosen.
+  be implemented once `#72` selects the credential transport.
 
 ### 6.3 Block status
 
 | Issue | Status | Reason |
 |-------|--------|--------|
-| `#72` (app-auth prerequisite) | BLOCKED — planning only | No `Depends(get_current_user_id)` or bearer verifier exists; no provider implemented here |
+| `#72` (app-auth prerequisite) | BLOCKED — planning only | No `Depends(get_current_user_id)` or verified principal/credential verifier exists; transport undecided; no provider implemented here |
 | `#62` | PARKED | Own scope; not a unblocking authority for `#35` |
 | `#64` | PARKED | Own scope; not a unblocking authority for `#35` |
 | `#35` | BLOCKED on app-auth | Contract shape defined here; production endpoint requires auth gate |
@@ -418,6 +435,6 @@ later gate and remains blocked alongside the Executor gate.
 |----|------------------------------|----------------------------|
 | D1 | Idempotency retention policy (24 h floor vs. indefinite with review history) | 24 h minimum floor |
 | D2 | Confirm `again = +10 min`, `got_it = +3 days` scheduling intervals | Stitch-based proposal; not finalized |
-| D3 | Credential type for app-auth prerequisite (session, opaque token, JWT) | Not assumed; tracked in `#72` (planning only) |
+| D3 | Credential transport for app-auth prerequisite (bearer token, same-origin secure session cookie, opaque token, JWT) | Not assumed; same-origin secure session cookie not excluded; tracked in `#72` (planning only) |
 | D4 | `GET /api/v1/vocabulary/review?word_ids=…` list endpoint in `#35` scope? | Assumed in-scope; see §4.3 |
 | D5 | Advanced adaptive scheduling (SM-2 / Leitner) ticket number | Deferred to future ticket after D2 is confirmed |

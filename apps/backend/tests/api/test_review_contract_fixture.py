@@ -91,7 +91,7 @@ def test_idempotency_is_composite_and_owner_scoped() -> None:
     data = _load_fixture()
     scope = data["idempotency_scope"]
     assert scope["key_pair"] == ["verified_owner", "idempotency_key"]
-    assert "bearer" in scope["owner_source"].lower()
+    assert "verified application credential/principal" in scope["owner_source"].lower()
     assert "request body" in scope["owner_source"].lower()
     assert scope["global_key_lookup"] is False
 
@@ -180,6 +180,12 @@ def test_auth_prerequisite_72_has_no_cyclic_dependency() -> None:
         assert "not a unblocking authority" in status[ticket]
     assert "#72" in data["auth_infrastructure_audit"]["verdict"]
     assert any(d["id"] == "D3" and "#72" in d["assumption"] for d in data["open_decisions"])
+
+    transport = data["credential_transport"]
+    assert "verified application credential/principal" in transport["requirement"]
+    assert "#72 has not selected" in transport["status"]
+    assert transport["bearer_examples_are_illustrative"] is True
+    assert transport["same_origin_secure_session_cookie_not_excluded"] is True
 
 
 def test_fixture_is_not_runtime_proof() -> None:
