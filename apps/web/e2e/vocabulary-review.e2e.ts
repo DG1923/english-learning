@@ -326,27 +326,44 @@ test("a 409 conflict is not reported as saved and the next command gets a fresh 
 test("catalog failure is retryable without losing the signed-in account", async ({
   page,
 }) => {
-  let failOnce = true
+  await signIn(page, "a")
+  const owner = await page.getByTestId("identity-owner").innerText()
+  let catalogUnavailable = true
   await page.route("**/api/v1/vocabulary/catalog?*", async (route) => {
-    if (failOnce) {
-      failOnce = false
-      await route.fulfill({
-        status: 503,
-        contentType: "application/json",
-        body: JSON.stringify({ detail: "Catalog is temporarily unavailable." }),
-      })
+    if (!catalogUnavailable) {
+      await route.continue()
       return
     }
-    await route.continue()
+    await route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ detail: "Catalog is temporarily unavailable." }),
+    }).catch(() => undefined)
   })
 
-  await page.goto("/vocabulary/study")
+  await page.reload()
   await expect(page.getByTestId("vocab-error")).toBeVisible()
   await expect(page.getByTestId("vocab-error")).toContainText(
     "Catalog is temporarily unavailable.",
   )
-  await page.unroute("**/api/v1/vocabulary/catalog?*")
+  catalogUnavailable = false
   await page.getByTestId("vocab-retry").click()
   await expect(page.getByTestId("vocab-card")).toBeVisible()
-  await expect(page.getByTestId("identity-signin")).toBeVisible()
+  await expect(page.getByTestId("identity-owner")).toHaveText(owner)
+})
+
+test("the Study return button stays clear of the sticky nav when opened from a scrolled row", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 500 })
+  await page.goto("/vocabulary")
+  const lastWord = page.getByRole("table").getByRole("button").last()
+  await lastWord.scrollIntoViewIfNeeded()
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+  await lastWord.click()
+  const back = page.getByRole("button", { name: /Vocabulary Hub/ })
+  await expect(back).toBeVisible()
+  const nav = await page.getByTestId("app-nav").boundingBox()
+  const button = await back.boundingBox()
+  expect(button!.y).toBeGreaterThanOrEqual(nav!.y + nav!.height)
+  await back.click()
+  await expect(page.getByRole("heading", { name: "Vocabulary", exact: true })).toBeVisible()
 })

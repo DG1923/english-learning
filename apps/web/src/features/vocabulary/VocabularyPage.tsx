@@ -363,10 +363,11 @@ export function VocabularyPage({ identityEnabled, session }: VocabularyPageProps
     setReviewNotice(null)
     window.history.replaceState(window.history.state, "", "/vocabulary/study")
     setStudying(true)
+    window.scrollTo({ top: 0, behavior: "instant" })
   }
 
   useEffect(() => {
-    if (studying) studyHeadingRef.current?.focus()
+    if (studying) studyHeadingRef.current?.focus({ preventScroll: true })
   }, [studying])
 
   function backToHub() {
