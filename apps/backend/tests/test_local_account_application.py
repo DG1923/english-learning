@@ -26,6 +26,7 @@ from english_learning_api.infra.local_account.local_account_store import (
 )
 from english_learning_api.shared.exception.exceptions import (
     DuplicateUsername,
+    LocalAccountIntegrityError,
     UnauthorizedException,
     ValidationException,
 )
@@ -95,6 +96,19 @@ def test_concurrent_duplicate_registration_has_exactly_one_winner(tmp_path):
     assert outcomes.count("ok") == 1
     assert outcomes.count("duplicate") == 7
     assert len(_rows(factory, LocalAuthIdentityRow)) == 1
+
+
+def test_non_duplicate_integrity_error_is_not_classified_as_duplicate():
+    app, _ = _application()
+    registered = app.register("alice", _PASSWORD)
+    with pytest.raises(LocalAccountIntegrityError) as raised:
+        app.accounts.register(
+            registered.owner_id,  # existing parent PK, not a username clash
+            "someone-else",
+            "$argon2id$diagnostic",
+            int(time.time()),
+        )
+    assert not isinstance(raised.value, DuplicateUsername)
 
 
 def test_login_reuses_owner_and_rejects_wrong_password():
