@@ -5,7 +5,15 @@ import {
   shouldDropFinalTranscript,
   startRecognition,
 } from "@/lib/speech/webSpeech"
-import { startVoiceSession, endVoiceSession, beaconEndVoiceSession, fetchScorecard, fetchLivekitToken } from "./api"
+import {
+  startVoiceSession,
+  endVoiceSession,
+  beaconEndVoiceSession,
+  fetchScorecard,
+  fetchLivekitToken,
+  getVoiceOwnerToken,
+  setVoiceOwnerToken,
+} from "./api"
 import { MissionBriefing } from "./MissionBriefing"
 import { XRayScorecard } from "./XRayScorecard"
 
@@ -82,7 +90,12 @@ export function VoicePage(props: any = {}) {
   const [model, setModel] = useState("qwen2.5:0.5b")
   const [confirmedModel, setConfirmedModel] = useState<string | null>(null)
   const [turnPending, setTurnPending] = useState(false)
+  // #87: a 409 means someone else owns the single demo lease. Keep a distinct
+  // state so the recovery action is explicit instead of a dead error screen.
+  const [sessionBlocked, setSessionBlocked] = useState(false)
 
+  const ownerTokenRef = useRef(getVoiceOwnerToken())
+  const startingRef = useRef(false)
   const socketRef = useRef<any>(null)
   const sendViaWsRef = useRef<(text: string) => void>(() => {})
   const turnPendingRef = useRef(false)
@@ -437,15 +450,28 @@ export function VoicePage(props: any = {}) {
   }, [markAgentSpeaking, scheduleRecognitionRestart])
 
   const startSession = useCallback(async () => {
+    // A synchronous ref guard stops rapid double clicks before React can
+    // disable the button; the server also makes same-owner starts idempotent.
+    if (startingRef.current) return
+    startingRef.current = true
     setError(null)
+    setSessionBlocked(false)
     setStatus("starting")
     setScorecard(null)
     setTurns([])
     setFollowUp(null)
     try {
-      const result: any = await startVoiceSession({ user_id: userId, topic_id: topicId })
+      const result: any = await startVoiceSession({
+        user_id: userId,
+        topic_id: topicId,
+        owner_token: ownerTokenRef.current,
+      })
       const sessionId = result?.session_id ?? result?.sessionId
       const briefing = result?.briefing ?? result
+      if (result?.owner_token) {
+        ownerTokenRef.current = result.owner_token
+        setVoiceOwnerToken(result.owner_token)
+      }
       sessionIdRef.current = sessionId
       setSession({ sessionId, briefing })
 
@@ -459,8 +485,12 @@ export function VoicePage(props: any = {}) {
       setStatus("ready")
 
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Failed to start session")
+      const message = e instanceof Error ? e.message : "Failed to start session"
+      setError(message)
+      setSessionBlocked(/already active/i.test(message))
       setStatus("error")
+    } finally {
+      startingRef.current = false
     }
   }, [userId, topicId, connectLivekit])
 
@@ -490,7 +520,9 @@ export function VoicePage(props: any = {}) {
       }
       // Browser recognition sends text over the fallback socket when LiveKit is unavailable.
       try {
-        const sock = new WebSocket(`/api/voice/sessions/${encodeURIComponent(sid)}`)
+        const owner = ownerTokenRef.current
+        const query = owner ? `?owner_token=${encodeURIComponent(owner)}` : ""
+        const sock = new WebSocket(`/api/voice/sessions/${encodeURIComponent(sid)}${query}`)
         sock.onmessage = handleWsMessage
         sock.onopen = () => {
           try {
@@ -567,10 +599,16 @@ export function VoicePage(props: any = {}) {
       setAgentSpeaking(false)
       setListening(false)
 
-      await endVoiceSession(sid)
+      await endVoiceSession(sid, ownerTokenRef.current)
       sessionIdRef.current = ""
-      const sc = await fetchScorecard(sid)
-      setScorecard(sc)
+      // The server has confirmed the end. A scorecard lookup is optional and
+      // must not leave the UI offering to end a session that is already over.
+      try {
+        const sc = await fetchScorecard(sid)
+        setScorecard(sc)
+      } catch {
+        // Keep the ended state; the conversation and scorecard stay as-is.
+      }
       setStatus("ended")
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to end session")
@@ -598,7 +636,9 @@ export function VoicePage(props: any = {}) {
 
   useEffect(() => {
     const endOnPageHide = () => {
-      if (sessionIdRef.current) beaconEndVoiceSession(sessionIdRef.current)
+      if (sessionIdRef.current) {
+        beaconEndVoiceSession(sessionIdRef.current, ownerTokenRef.current)
+      }
     }
     window.addEventListener("pagehide", endOnPageHide)
     return () => {
@@ -637,7 +677,7 @@ export function VoicePage(props: any = {}) {
           <h1 className="text-2xl font-semibold tracking-tight">Voice Practice</h1>
           <p className="text-sm text-muted-foreground">A focused conversation, one question at a time.</p>
         </div>
-        {status === "ready" ? (
+        {status === "ready" || (session?.sessionId && status === "error") ? (
           <Button variant="outline" className="min-h-11" onClick={() => void endSession()}>End session</Button>
         ) : null}
       </header>
@@ -663,7 +703,20 @@ export function VoicePage(props: any = {}) {
         </p>
       </div>
 
-      {error ? <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive" role="alert">{error}</p> : null}
+      {error ? (
+        <div className="space-y-3">
+          <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive" role="alert">{error}</p>
+          {sessionBlocked ? (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted p-4 text-sm">
+              <p className="min-w-0 flex-1 leading-relaxed">
+                Only the tab that started that lesson can end it. Leave Voice Practice there, then come back and retry.
+                This tab will not end or reset another tab&apos;s session.
+              </p>
+              <Button className="min-h-11" onClick={() => void startSession()}>Retry start</Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="grid min-w-0 grid-cols-1 items-start gap-6 md:grid-cols-[minmax(0,2.1fr)_minmax(0,1fr)]">
         <section aria-labelledby="conversation-heading" className="min-w-0 overflow-hidden rounded-lg border bg-card">
@@ -741,6 +794,10 @@ export function VoicePage(props: any = {}) {
               </>
             ) : status === "ending" ? (
               <p role="status">Ending session…</p>
+            ) : session?.sessionId && status === "error" ? (
+              <p className="text-sm text-muted-foreground" role="status">
+                Your lesson is still active. Use “End session” above to close only your own session.
+              </p>
             ) : (
               <div className="flex flex-wrap items-center gap-3">
                 <Button className="min-h-11" onClick={() => void startSession()} disabled={status === "starting"}>

@@ -38,6 +38,59 @@ def _guard(request: Request) -> threading.Lock:
     return lock
 
 
+def _owner_token(data: dict[str, Any]) -> str:
+    """Opaque per-tab capability. The body is never treated as an identity."""
+    token = data.get("owner_token") or data.get("ownerToken") or ""
+    return str(token).strip()[:256]
+
+
+def _briefing_dict(briefing: Any) -> dict[str, Any]:
+    return {
+        "topic": briefing.topic,
+        "target_phrases": list(briefing.target_phrases),
+        "habit_focus": briefing.habit_focus,
+    }
+
+
+def _start_payload(session_id: str, briefing: dict[str, Any], owner: str) -> dict[str, Any]:
+    return {
+        "session_id": session_id,
+        "owner_token": owner,
+        "briefing": briefing,
+        "topic": briefing["topic"],
+        "target_phrases": briefing["target_phrases"],
+        "habit_focus": briefing["habit_focus"],
+    }
+
+
+def _ended_registry(request: Request) -> dict[str, str]:
+    """Bounded idempotency log: sid -> owner capability, no transcript rewrite."""
+    registry = getattr(request.app.state, "ended_voice_sessions", None)
+    if registry is None:
+        registry = {}
+        request.app.state.ended_voice_sessions = registry
+    return registry
+
+
+def _remember_ended(request: Request, session_id: str, owner: str) -> None:
+    registry = _ended_registry(request)
+    registry[session_id] = owner
+    while len(registry) > 64:
+        registry.pop(next(iter(registry)))
+
+
+def _is_browser(request: Request) -> bool:
+    """Browsers send Origin on POST; the LiveKit agent's server-to-server
+    notification does not. This distinguishes the two callers explicitly."""
+    return any(key.lower() == "origin" for key in request.headers.keys())
+
+
+def _clear_lease(request: Request) -> None:
+    request.app.state.active_session_id = None
+    request.app.state.active_session_owner = ""
+    request.app.state.active_session_briefing = None
+
+
 @router.post("/voice/sessions")
 def start_session(request: Request, body: dict[str, Any] | None = None) -> dict[str, Any]:
     data = body or {}
@@ -53,11 +106,26 @@ def start_session(request: Request, body: dict[str, Any] | None = None) -> dict[
         or data.get("topic")
         or "travel"
     )
+    owner = _owner_token(data) or str(uuid.uuid4())
 
     lock = _guard(request)
     with lock:
-        if _active_session(request) is not None:
-            raise HTTPException(status_code=409, detail="a voice session is already active")
+        active = _active_session(request)
+        if active is not None:
+            # Same capability => this tab already owns the lease. Recovering it
+            # is idempotent and never starts a second application session.
+            if getattr(request.app.state, "active_session_owner", "") == owner:
+                briefing = getattr(request.app.state, "active_session_briefing", None)
+                if briefing is None:
+                    recovered = request.app.state.application_voice.get_briefing(str(active))
+                    briefing = _briefing_dict(recovered) if recovered is not None else {
+                        "topic": str(topic_id), "target_phrases": [], "habit_focus": None
+                    }
+                return _start_payload(str(active), briefing, owner)
+            raise HTTPException(
+                status_code=409,
+                detail="a voice session is already active in another tab or account",
+            )
         try:
             briefing, session_id = request.app.state.application_voice.start_session(
                 str(user_id), str(topic_id)
@@ -66,21 +134,13 @@ def start_session(request: Request, body: dict[str, Any] | None = None) -> dict[
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except Exception as exc:  # noqa: BLE001 - infra
             raise HTTPException(status_code=502, detail=str(exc)) from exc
+        briefing_dict = _briefing_dict(briefing)
         request.app.state.active_session_id = session_id
+        request.app.state.active_session_owner = owner
+        request.app.state.active_session_briefing = briefing_dict
         request.app.state.voice_turn_lock = asyncio.Lock()
 
-    briefing_dict = {
-        "topic": briefing.topic,
-        "target_phrases": list(briefing.target_phrases),
-        "habit_focus": briefing.habit_focus,
-    }
-    return {
-        "session_id": session_id,
-        "briefing": briefing_dict,
-        "topic": briefing.topic,
-        "target_phrases": list(briefing.target_phrases),
-        "habit_focus": briefing.habit_focus,
-    }
+    return _start_payload(session_id, briefing_dict, owner)
 
 
 @router.post("/voice/sessions/{session_id}/audio")
@@ -161,26 +221,53 @@ def get_audio(request: Request, session_id: str, turn_index: int) -> FileRespons
 
 
 @router.post("/voice/sessions/{session_id}/end")
-def end_session(request: Request, session_id: str) -> dict[str, Any]:
-    try:
-        request.app.state.application_voice.end_session(session_id)
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
-    finally:
-        lock = _guard(request)
-        with lock:
-            if _active_session(request) == session_id:
-                request.app.state.active_session_id = None
-    return {"session_id": session_id, "ended": True}
+def end_session(
+    request: Request, session_id: str, body: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    owner = _owner_token(body or {})
+    browser = _is_browser(request)
+    with _guard(request):
+        active = _active_session(request)
+        if active is not None and str(active) == session_id:
+            if browser:
+                if not owner:
+                    raise HTTPException(
+                        status_code=403,
+                        detail="owner capability required to end a voice session",
+                    )
+                if owner != getattr(request.app.state, "active_session_owner", ""):
+                    raise HTTPException(
+                        status_code=403,
+                        detail="voice session belongs to another tab or account",
+                    )
+            try:
+                request.app.state.application_voice.end_session(session_id)
+            except Exception as exc:  # noqa: BLE001
+                raise HTTPException(status_code=500, detail=str(exc)) from exc
+            _remember_ended(request, session_id, owner)
+            _clear_lease(request)
+            return {"session_id": session_id, "ended": True, "owner_token": owner}
+        # A repeat end by the same owner is a no-op: no duplicate transcript row,
+        # no change to whichever lease is active now.
+        if _ended_registry(request).get(session_id) == owner and (owner or not browser):
+            return {"session_id": session_id, "ended": True}
+        # Unknown or foreign sid: no DB write, no slot change, no sid disclosure.
+        raise HTTPException(status_code=404, detail="no active voice session with that id")
 
 
 @router.websocket("/voice/sessions/{session_id}")
 async def voice_turns(websocket: WebSocket, session_id: str) -> None:
     app = websocket.app
     av = app.state.application_voice
-    # Join-guard (S1-T1): only the active session may attach. Anything else
-    # is denied before accept so no stray connection ever opens.
-    if getattr(app.state, "active_session_id", None) != session_id:
+    owner = _owner_token(dict(websocket.query_params))
+    expected = str(getattr(app.state, "active_session_owner", "") or "")
+    # Join-guard: only the active session's owner may attach. Anything else is
+    # denied before accept, so a stray tab cannot issue session_end silently.
+    if (
+        getattr(app.state, "active_session_id", None) != session_id
+        or not expected
+        or owner != expected
+    ):
         await websocket.close(code=SESSION_CLOSED_CODE, reason=SESSION_CLOSED_REASON)
         return
     await websocket.accept()
@@ -215,7 +302,8 @@ async def voice_turns(websocket: WebSocket, session_id: str) -> None:
                 logger.exception("WS session_end: end_session failed for %s", session_id)
             finally:
                 if getattr(app.state, "active_session_id", None) == session_id:
-                    app.state.active_session_id = None
+                    _remember_ended(websocket, session_id, owner)
+                    _clear_lease(websocket)
             await websocket.close(code=1000)
             break
         user_text = ""

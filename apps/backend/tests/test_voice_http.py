@@ -59,7 +59,8 @@ def test_websocket_turn() -> None:
     client = TestClient(create_app())
     started = client.post("/voice/sessions", json={"user_id": "u1", "topic_id": "travel"})
     sid = started.json()["session_id"]
-    with client.websocket_connect(f"/voice/sessions/{sid}") as ws:
+    owner = started.json()["owner_token"]
+    with client.websocket_connect(f"/voice/sessions/{sid}?owner_token={owner}") as ws:
         ready = ws.receive_json()
         assert ready["type"] == "session_ready"
         ws.send_json({"text": "Hello there."})
@@ -71,8 +72,9 @@ def test_websocket_turn() -> None:
 def test_websocket_rejects_unknown_model() -> None:
     reset_db_engine_for_tests()
     client = TestClient(create_app())
-    sid = client.post("/voice/sessions", json={}).json()["session_id"]
-    with client.websocket_connect(f"/voice/sessions/{sid}") as ws:
+    started = client.post("/voice/sessions", json={}).json()
+    sid = started["session_id"]
+    with client.websocket_connect(f"/voice/sessions/{sid}?owner_token={started['owner_token']}") as ws:
         ws.receive_json()
         ws.send_json({"text": "Hi", "model": "unapproved"})
         assert ws.receive_json()["error"] == "Unsupported voice model"
@@ -101,8 +103,9 @@ def test_websocket_audio_uses_speech_service() -> None:
     app.state.application_voice.speech = Speech()
     app.state.application_voice.llm = Llm()
     client = TestClient(app)
-    sid = client.post("/voice/sessions", json={}).json()["session_id"]
-    with client.websocket_connect(f"/voice/sessions/{sid}") as ws:
+    started = client.post("/voice/sessions", json={}).json()
+    sid = started["session_id"]
+    with client.websocket_connect(f"/voice/sessions/{sid}?owner_token={started['owner_token']}") as ws:
         ws.receive_json()
         ws.send_json({"audio": base64.b64encode(b"recording").decode(), "model": "qwen2.5:0.5b"})
         result = ws.receive_json()
@@ -137,7 +140,8 @@ def test_ws_first_frame_is_session_ready_with_policy() -> None:
     client = TestClient(create_app())
     started = client.post("/voice/sessions", json={"user_id": "u1", "topic_id": "travel"})
     sid = started.json()["session_id"]
-    with client.websocket_connect(f"/voice/sessions/{sid}") as ws:
+    owner = started.json()["owner_token"]
+    with client.websocket_connect(f"/voice/sessions/{sid}?owner_token={owner}") as ws:
         msg = ws.receive_json()
     assert msg["type"] == "session_ready"
     assert msg["session_id"] == sid
@@ -171,7 +175,8 @@ def test_ws_session_end_frees_slot() -> None:
     started = client.post("/voice/sessions", json={"user_id": "u1", "topic_id": "travel"})
     assert started.status_code == 200
     sid = started.json()["session_id"]
-    with client.websocket_connect(f"/voice/sessions/{sid}") as ws:
+    owner = started.json()["owner_token"]
+    with client.websocket_connect(f"/voice/sessions/{sid}?owner_token={owner}") as ws:
         ready = ws.receive_json()
         assert ready["type"] == "session_ready"
         ws.send_json({"type": "session_end"})

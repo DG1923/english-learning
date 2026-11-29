@@ -45,7 +45,12 @@ def create_app() -> FastAPI:
     app.state.review_application = container.review_application
     app.state.audio_store = container.audio_store
     purge_expired_audio(app.state.audio_store.root_dir, app.state.audio_store.retention_days)
+    # Issue #87: a single lease has an opaque per-tab owner capability instead
+    # of an unowned process-global slot. No reset endpoint is exposed.
     app.state.active_session_id = None
+    app.state.active_session_owner = ""
+    app.state.active_session_briefing = None
+    app.state.ended_voice_sessions = {}
     app.state.session_guard = threading.Lock()
 
     register_exception_handlers(app)

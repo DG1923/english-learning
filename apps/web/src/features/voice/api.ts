@@ -13,10 +13,35 @@ export type MissionBriefingLike = {
 export type StartSessionResult = {
   session_id: string
   sessionId: string
+  owner_token: string
   briefing: MissionBriefingLike
   topic?: string
   target_phrases?: string[]
   habit_focus?: string | null
+}
+
+// Issue #87: an opaque capability bound to this tab (sessionStorage is per-tab,
+// survives reload/navigation, and is never shared with other tabs). It is not
+// an identity and is never derived from the caller-supplied user id.
+const OWNER_TOKEN_KEY = "voice.session.owner_token"
+
+export function getVoiceOwnerToken(): string {
+  try {
+    if (typeof window === "undefined" || !window.sessionStorage) return ""
+    return window.sessionStorage.getItem(OWNER_TOKEN_KEY) ?? ""
+  } catch {
+    return ""
+  }
+}
+
+export function setVoiceOwnerToken(token: string): void {
+  if (!token) return
+  try {
+    if (typeof window === "undefined" || !window.sessionStorage) return
+    window.sessionStorage.setItem(OWNER_TOKEN_KEY, token)
+  } catch {
+    // Storage may be disabled; the in-memory ref still scopes this tab.
+  }
 }
 
 function normalizeBriefing(data: any): MissionBriefingLike {
@@ -92,6 +117,7 @@ async function parseError(response: Response): Promise<string> {
 export async function startVoiceSession(input?: any): Promise<StartSessionResult> {
   let userId = "default"
   let topicId = "travel"
+  let ownerToken = ""
   if (typeof input === "string") {
     userId = input
     if (arguments.length > 1) {
@@ -110,12 +136,16 @@ export async function startVoiceSession(input?: any): Promise<StartSessionResult
       input.topic ??
       input.topicID ??
       topicId
+    if (typeof input.owner_token === "string") ownerToken = input.owner_token
   }
+  if (!ownerToken) ownerToken = getVoiceOwnerToken()
 
+  const body: Record<string, unknown> = { user_id: userId, topic_id: topicId }
+  if (ownerToken) body.owner_token = ownerToken
   const response = await fetch("/api/voice/sessions", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ user_id: userId, topic_id: topicId }),
+    body: JSON.stringify(body),
   })
   if (!response.ok) {
     throw new Error(await parseError(response))
@@ -123,10 +153,18 @@ export async function startVoiceSession(input?: any): Promise<StartSessionResult
   const data = (await response.json()) as any
   const sessionId =
     data?.session_id ?? data?.sessionId ?? data?.id ?? data?.session?.id ?? ""
+  // The server issues the capability; a legacy/mock response without one falls
+  // back to the token we already presented so end stays owner-scoped.
+  const granted =
+    typeof data?.owner_token === "string" && data.owner_token
+      ? data.owner_token
+      : ownerToken
+  setVoiceOwnerToken(granted)
   const briefing = normalizeBriefing(data)
   return {
     session_id: sessionId,
     sessionId,
+    owner_token: granted,
     briefing,
     topic: briefing.topic,
     target_phrases: briefing.target_phrases,
@@ -140,9 +178,12 @@ export const createSession = startVoiceSession
 export const beginSession = startVoiceSession
 export const startVoice = startVoiceSession
 
-export async function endVoiceSession(sessionId: string): Promise<any> {
+export async function endVoiceSession(sessionId: string, ownerToken?: string): Promise<any> {
+  const token = ownerToken || getVoiceOwnerToken()
   const response = await fetch(`/api/voice/sessions/${encodeURIComponent(sessionId)}/end`, {
     method: "POST",
+    headers: token ? { "Content-Type": "application/json" } : undefined,
+    body: token ? JSON.stringify({ owner_token: token }) : undefined,
   })
   if (!response.ok) {
     throw new Error(await parseError(response))
@@ -150,8 +191,19 @@ export async function endVoiceSession(sessionId: string): Promise<any> {
   return response.json().catch(() => ({ session_id: sessionId, ended: true }))
 }
 
-export function beaconEndVoiceSession(sessionId: string): void {
-  navigator.sendBeacon(`/api/voice/sessions/${encodeURIComponent(sessionId)}/end`)
+export function beaconEndVoiceSession(sessionId: string, ownerToken?: string): void {
+  const url = `/api/voice/sessions/${encodeURIComponent(sessionId)}/end`
+  const token = ownerToken || getVoiceOwnerToken()
+  if (token && typeof Blob !== "undefined") {
+    // sendBeacon cannot set headers; a JSON Blob is same-origin and carries the
+    // capability so leaving Voice Practice ends only this tab's own session.
+    navigator.sendBeacon(
+      url,
+      new Blob([JSON.stringify({ owner_token: token })], { type: "application/json" }),
+    )
+    return
+  }
+  navigator.sendBeacon(url)
 }
 
 export const endSession = endVoiceSession

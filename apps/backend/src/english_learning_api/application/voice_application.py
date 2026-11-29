@@ -210,6 +210,11 @@ class ApplicationVoice:
         state = self._sessions.get(session_id)
         return getattr(state, "last_audio", None) if state is not None else None
 
+    def get_briefing(self, session_id: str) -> MissionBriefing | None:
+        """Read-only briefing lookup used to recover an owned active session."""
+        state = self._sessions.get(session_id)
+        return state.briefing if state is not None else None
+
     def end_session(self, session_id: str) -> None:
         state = self._sessions.get(session_id)
         user_id = state.user_id if state is not None else ""
