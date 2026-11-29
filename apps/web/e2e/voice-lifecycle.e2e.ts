@@ -3,9 +3,13 @@ import { expect, type Page, test } from "@playwright/test"
 async function prepareVoicePage(page: Page) {
   await page.route("**/api/voice/sessions", (route) => route.fulfill({ json: {
     session_id: "session-lifecycle-1",
+    owner_token: "session-lifecycle-1-owner",
+    doc_lease: "session-lifecycle-1-doc",
     briefing: { topic: "travel", target_phrases: [] },
   } }))
   await page.route("**/api/livekit/token", (route) => route.fulfill({ status: 503 }))
+  await page.route("**/api/voice/sessions/*/heartbeat", (route) =>
+    route.fulfill({ json: { active: true } }))
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "mediaDevices", {
       configurable: true,

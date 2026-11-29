@@ -65,10 +65,18 @@ STT_MODEL = os.getenv("VOICE_STT_MODEL", "whisper-1")
 
 
 async def on_session_end(ctx: agents.JobContext) -> None:
+    # Server-to-server callback: explicit server-only credential from the
+    # environment. Disabled by the API when absent. No owner capability is
+    # placed in LiveKit room metadata or any browser-visible data.
+    credential = os.getenv("VOICE_INTERNAL_TOKEN", "")
+    if not credential:
+        print(f"VOICE_SESSION_END_NOTIFY_SKIPPED room={ctx.room.name}: no credential", flush=True)
+        return
     try:
         async with httpx.AsyncClient(timeout=5) as client:
             response = await client.post(
-                f"{os.getenv('VOICE_API_URL', 'http://127.0.0.1:8000').rstrip('/')}/voice/sessions/{ctx.room.name}/end"
+                f"{os.getenv('VOICE_API_URL', 'http://127.0.0.1:8000').rstrip('/')}/voice/sessions/{ctx.room.name}/end-agent",
+                headers={"X-Voice-Internal-Token": credential},
             )
             response.raise_for_status()
     except Exception as exc:

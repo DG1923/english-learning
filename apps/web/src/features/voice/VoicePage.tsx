@@ -5,7 +5,20 @@ import {
   shouldDropFinalTranscript,
   startRecognition,
 } from "@/lib/speech/webSpeech"
-import { startVoiceSession, endVoiceSession, beaconEndVoiceSession, fetchScorecard, fetchLivekitToken } from "./api"
+import {
+  startVoiceSession,
+  endVoiceSession,
+  beaconEndVoiceSession,
+  fetchScorecard,
+  fetchLivekitToken,
+  getVoiceOwnerToken,
+  setVoiceOwnerToken,
+  clearVoiceOwnerToken,
+  getVoiceDocumentLease,
+  resumeVoiceSession,
+  voiceSessionHeartbeat,
+  watchVoiceTabOwnership,
+} from "./api"
 import { MissionBriefing } from "./MissionBriefing"
 import { XRayScorecard } from "./XRayScorecard"
 
@@ -82,7 +95,15 @@ export function VoicePage(props: any = {}) {
   const [model, setModel] = useState("qwen2.5:0.5b")
   const [confirmedModel, setConfirmedModel] = useState<string | null>(null)
   const [turnPending, setTurnPending] = useState(false)
+  // #87: a 409 means someone else owns the single demo lease. Keep a distinct
+  // state so the recovery action is explicit instead of a dead error screen.
+  const [sessionBlocked, setSessionBlocked] = useState(false)
+  const [duplicateTab, setDuplicateTab] = useState(false)
+  const [resumePending, setResumePending] = useState(false)
+  const [ownerTokenState, setOwnerTokenState] = useState(getVoiceOwnerToken())
 
+  const ownerTokenRef = useRef(getVoiceOwnerToken())
+  const startingRef = useRef(false)
   const socketRef = useRef<any>(null)
   const sendViaWsRef = useRef<(text: string) => void>(() => {})
   const turnPendingRef = useRef(false)
@@ -98,6 +119,109 @@ export function VoicePage(props: any = {}) {
   const turnTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const turnIdRef = useRef(0)
   const sessionIdRef = useRef(session?.sessionId ?? "")
+
+  // A duplicated tab inherits sessionStorage but not the memory-only document
+  // lease. The server refuses its destructive actions; this only gives feedback.
+  useEffect(() => {
+    let active = true
+    const owner = ownerTokenRef.current
+    if (!owner) return
+    if (!getVoiceDocumentLease()) {
+      void resumeVoiceSession(owner)
+        .then((res) => {
+          if (!active || !res.session_id) return
+          sessionIdRef.current = res.session_id
+          ownerTokenRef.current = res.owner_token
+          setSession({ sessionId: res.session_id, briefing: res.briefing })
+          setStatus("ready")
+        })
+        .catch((error: unknown) => {
+          if (!active) return
+          if (/open document/i.test(error instanceof Error ? error.message : "")) {
+            // The previous document is still marked live; keep the owner token
+            // and offer explicit takeover (also retried after its liveness TTL).
+            setResumePending(true)
+            setStatus("idle")
+            return
+          }
+          clearVoiceOwnerToken()
+          setOwnerTokenState("")
+          setStatus("idle")
+        })
+    }
+    return () => {
+      active = false
+    }
+  }, [])
+
+  // Register duplicate-tab feedback once a document owns a capability. The
+  // original tab learns its token only after Start, so mount-only registration
+  // would miss a tab duplicated from that original.
+  useEffect(() => {
+    if (!ownerTokenState) return
+    return watchVoiceTabOwnership(ownerTokenState, () => {
+      setDuplicateTab(true)
+      sessionIdRef.current = ""
+      ownerTokenRef.current = ""
+      setSession(null)
+      clearVoiceOwnerToken()
+      setOwnerTokenState("")
+      setStatus("ended")
+    })
+  }, [ownerTokenState])
+
+  const recoverSession = useCallback(async () => {
+    const ownerToken = ownerTokenRef.current
+    if (!ownerToken) return
+    setError(null)
+    try {
+      const res = await resumeVoiceSession(ownerToken)
+      if (!res.session_id) return
+      sessionIdRef.current = res.session_id
+      ownerTokenRef.current = res.owner_token
+      setOwnerTokenState(res.owner_token)
+      setSession({ sessionId: res.session_id, briefing: res.briefing })
+      setResumePending(false)
+      setDuplicateTab(false)
+      setStatus("ready")
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Could not resume your lesson")
+    }
+  }, [])
+
+  // Retry takeover once the previous document's liveness window has elapsed.
+  useEffect(() => {
+    if (!resumePending) return
+    const timer = window.setTimeout(() => void recoverSession(), 5500)
+    return () => window.clearTimeout(timer)
+  }, [resumePending, recoverSession])
+
+  // Server terminal outcome is authoritative: clear a stale session action.
+  useEffect(() => {
+    if (status !== "ready" || !session?.sessionId) return
+    let active = true
+    const sid = session.sessionId
+    const tick = () => {
+      void voiceSessionHeartbeat(sid, ownerTokenRef.current, getVoiceDocumentLease())
+        .then((result) => {
+          if (!active || result.active) return
+          sessionIdRef.current = ""
+          clearVoiceOwnerToken()
+          setOwnerTokenState("")
+          setSession(null)
+          setStatus("ended")
+          setError("Your session has ended. Start a new lesson to continue.")
+        })
+        .catch(() => {
+          // An unsupported/mocked heartbeat is not a terminal outcome.
+        })
+    }
+    const timer = window.setInterval(tick, 3000)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [status, session?.sessionId])
 
   const cancelRecognitionRestart = useCallback(() => {
     if (recognitionRestartRef.current !== null) {
@@ -437,15 +561,29 @@ export function VoicePage(props: any = {}) {
   }, [markAgentSpeaking, scheduleRecognitionRestart])
 
   const startSession = useCallback(async () => {
+    // A synchronous ref guard stops rapid double clicks before React can
+    // disable the button; the server also makes same-owner starts idempotent.
+    if (startingRef.current) return
+    startingRef.current = true
     setError(null)
+    setSessionBlocked(false)
     setStatus("starting")
     setScorecard(null)
     setTurns([])
     setFollowUp(null)
     try {
-      const result: any = await startVoiceSession({ user_id: userId, topic_id: topicId })
+      const result: any = await startVoiceSession({
+        user_id: userId,
+        topic_id: topicId,
+        owner_token: ownerTokenRef.current,
+      })
       const sessionId = result?.session_id ?? result?.sessionId
       const briefing = result?.briefing ?? result
+      if (result?.owner_token) {
+        ownerTokenRef.current = result.owner_token
+        setVoiceOwnerToken(result.owner_token)
+        setOwnerTokenState(result.owner_token)
+      }
       sessionIdRef.current = sessionId
       setSession({ sessionId, briefing })
 
@@ -459,8 +597,12 @@ export function VoicePage(props: any = {}) {
       setStatus("ready")
 
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Failed to start session")
+      const message = e instanceof Error ? e.message : "Failed to start session"
+      setError(message)
+      setSessionBlocked(/already active/i.test(message))
       setStatus("error")
+    } finally {
+      startingRef.current = false
     }
   }, [userId, topicId, connectLivekit])
 
@@ -490,7 +632,13 @@ export function VoicePage(props: any = {}) {
       }
       // Browser recognition sends text over the fallback socket when LiveKit is unavailable.
       try {
-        const sock = new WebSocket(`/api/voice/sessions/${encodeURIComponent(sid)}`)
+        const owner = ownerTokenRef.current
+        const lease = getVoiceDocumentLease()
+        const query =
+          owner && lease
+            ? `?owner_token=${encodeURIComponent(owner)}&doc_lease=${encodeURIComponent(lease)}`
+            : ""
+        const sock = new WebSocket(`/api/voice/sessions/${encodeURIComponent(sid)}${query}`)
         sock.onmessage = handleWsMessage
         sock.onopen = () => {
           try {
@@ -567,10 +715,17 @@ export function VoicePage(props: any = {}) {
       setAgentSpeaking(false)
       setListening(false)
 
-      await endVoiceSession(sid)
+      await endVoiceSession(sid, ownerTokenRef.current, getVoiceDocumentLease())
       sessionIdRef.current = ""
-      const sc = await fetchScorecard(sid)
-      setScorecard(sc)
+      clearVoiceOwnerToken()
+      // The server has confirmed the end. A scorecard lookup is optional and
+      // must not leave the UI offering to end a session that is already over.
+      try {
+        const sc = await fetchScorecard(sid)
+        setScorecard(sc)
+      } catch {
+        // Keep the ended state; the conversation and scorecard stay as-is.
+      }
       setStatus("ended")
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to end session")
@@ -598,7 +753,13 @@ export function VoicePage(props: any = {}) {
 
   useEffect(() => {
     const endOnPageHide = () => {
-      if (sessionIdRef.current) beaconEndVoiceSession(sessionIdRef.current)
+      if (sessionIdRef.current) {
+        beaconEndVoiceSession(
+          sessionIdRef.current,
+          ownerTokenRef.current,
+          getVoiceDocumentLease(),
+        )
+      }
     }
     window.addEventListener("pagehide", endOnPageHide)
     return () => {
@@ -637,7 +798,7 @@ export function VoicePage(props: any = {}) {
           <h1 className="text-2xl font-semibold tracking-tight">Voice Practice</h1>
           <p className="text-sm text-muted-foreground">A focused conversation, one question at a time.</p>
         </div>
-        {status === "ready" ? (
+        {status === "ready" || (session?.sessionId && status === "error") ? (
           <Button variant="outline" className="min-h-11" onClick={() => void endSession()}>End session</Button>
         ) : null}
       </header>
@@ -663,7 +824,35 @@ export function VoicePage(props: any = {}) {
         </p>
       </div>
 
-      {error ? <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive" role="alert">{error}</p> : null}
+      {duplicateTab ? (
+        <p className="rounded-lg border bg-muted p-4 text-sm leading-relaxed" role="status">
+          This lesson is open in another tab. This tab cannot end or reset it. Leave Voice Practice
+          there, then start again here.
+        </p>
+      ) : null}
+      {resumePending && status !== "ready" ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted p-4 text-sm">
+          <p className="min-w-0 flex-1 leading-relaxed">
+            Your previous lesson is still open. Resume to take it over here, or leave Voice Practice
+            in the other tab first.
+          </p>
+          <Button className="min-h-11" onClick={() => void recoverSession()}>Resume lesson</Button>
+        </div>
+      ) : null}
+      {error ? (
+        <div className="space-y-3">
+          <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive" role="alert">{error}</p>
+          {sessionBlocked ? (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted p-4 text-sm">
+              <p className="min-w-0 flex-1 leading-relaxed">
+                Only the tab that started that lesson can end it. Leave Voice Practice there, then come back and retry.
+                This tab will not end or reset another tab&apos;s session.
+              </p>
+              <Button className="min-h-11" onClick={() => void startSession()}>Retry start</Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="grid min-w-0 grid-cols-1 items-start gap-6 md:grid-cols-[minmax(0,2.1fr)_minmax(0,1fr)]">
         <section aria-labelledby="conversation-heading" className="min-w-0 overflow-hidden rounded-lg border bg-card">
@@ -741,6 +930,10 @@ export function VoicePage(props: any = {}) {
               </>
             ) : status === "ending" ? (
               <p role="status">Ending session…</p>
+            ) : session?.sessionId && status === "error" ? (
+              <p className="text-sm text-muted-foreground" role="status">
+                Your lesson is still active. Use “End session” above to close only your own session.
+              </p>
             ) : (
               <div className="flex flex-wrap items-center gap-3">
                 <Button className="min-h-11" onClick={() => void startSession()} disabled={status === "starting"}>
