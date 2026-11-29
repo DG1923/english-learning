@@ -255,7 +255,7 @@ sentence `s1`. All IDs explicit; all clocks fixed in the test.
 |---|---|
 | A1 | Fresh PG at head `0005`: `alembic upgrade 0006_local_account_identity` succeeds. `user_profiles`, `local_auth_identities`, `guest_transfers` exist with the columns/types/nullability/PK/FK/UNIQUE/index set of §3; schema-set diff vs `0005` = exactly those three tables. |
 | A2 | `downgrade 0005_shadowing_cursor` drops exactly those three tables; schema-set diff vs the pre-upgrade snapshot = empty; canonical row digest of all pre-existing tables is byte-identical before upgrade and after downgrade. |
-| A3 | Register `alice`/`bob` → two distinct `own_<hex>` IDs matching `^own_[0-9a-f]{32}$` (20 chars); `user_profiles` row count 2; `local_auth_identities` row count 2; both `password_hash` values are Argon2id PHC strings and contain no plaintext. |
+| A3 | Register `alice`/`bob` → two distinct `own_<hex>` IDs matching `^own_[0-9a-f]{32}$` (36 chars: 4 for `own_` + 32 hex); `user_profiles` row count 2; `local_auth_identities` row count 2; both `password_hash` values are Argon2id PHC strings and contain no plaintext. |
 | A4 | Register `Alice`, `ALICE`, ` alice ` concurrently (≥8 tasks) → exactly one `201`, all others `409`; `username_norm='alice'` appears exactly once; no orphan profile (every identity owner_id has a profile row). |
 | A5 | Body with `owner_id`/`user_id`/`guest_owner_id` on any §4.2 route → `422` with the §4 detail; body with `guest_owner_id` on login → `422`; no row written. |
 | A6 | Login `alice` correct → `200`, `owner_id = A`, `get_current_owner_id() = A`; wrong password → `401`; after logout, reusing the old cookie → `401`; `identity_sessions` stores only a 64-hex `token_hash`, no `password_hash` and no raw token. |
