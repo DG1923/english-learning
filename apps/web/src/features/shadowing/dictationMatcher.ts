@@ -1,3 +1,5 @@
+import { normalizeCaptionText } from "./playbackSync"
+
 export const MAX_DICTATION_LENGTH = 2_000
 const MAX_WORDS = 120
 
@@ -18,7 +20,7 @@ const EXPANSIONS: Readonly<Record<string, string>> = {
 }
 
 function wordsOf(value: string): string[] {
-  const words = value.normalize("NFKC").toLowerCase().replace(/[‘’]/g, "'")
+  const words = normalizeCaptionText(value).normalize("NFKC").toLowerCase().replace(/[‘’]/g, "'")
     .match(/[\p{L}\p{N}]+(?:'[\p{L}\p{N}]+)*/gu) ?? []
   return words.flatMap((word) => Object.hasOwn(EXPANSIONS, word) ? EXPANSIONS[word].split(" ") : [word])
 }

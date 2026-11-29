@@ -6,6 +6,7 @@ describe("dictation matching", () => {
     ["I’m here. Don’t go!", "i am here do not go"],
     ["We're going to be ready at 8.", "we are gonna be ready at eight"],
     ["Jean-Luc called 20 people.", "jean luc called twenty people"],
+    ["wel\u200bcome back\uFEFF", "welcome back"],
   ])("accepts equivalent words in %s", (expected, input) => {
     expect(matchDictation(expected, input)).toMatchObject({ kind: "checked", correct: true })
   })

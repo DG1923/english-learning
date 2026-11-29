@@ -274,7 +274,38 @@ test.describe("Shadowing UI/FE fixture E2E", () => {
     await expect(page.getByText(FIXTURE_SENTENCES[1].en, { exact: true })).toHaveCount(0)
     await page.getByRole("button", { name: "Shadowing", exact: true }).click()
     await expect(page.getByRole("button", { name: "Loop", exact: true })).toBeVisible()
+    await page.getByRole("button", { name: "Dictation", exact: true }).click()
+    await expect(page.getByRole("heading", { name: "Sentence 2 of 3" })).toBeVisible()
+    await expect(page.getByText(FIXTURE_SENTENCES[0].en, { exact: true })).toBeVisible()
+    await page.getByRole("button", { name: "Dictation practice" }).click()
+    await answer.fill("There is the second sentence for translation")
+    await answer.press("Enter")
+    await page.getByRole("button", { name: "Hint" }).click()
+    await expect(page.getByText(/first incorrect word starts with/)).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  })
+
+  test("dictation stops and reports when a seek jumps past a clip", async ({ page }) => {
+    await installMockYouTubePlayer(page)
+    await mockTranscriptRoutes(page)
+    await page.goto(`/shadowing?video=${VIDEO_A}`)
+    await page.getByRole("button", { name: "Dictation", exact: true }).click()
+    const replay = page.getByRole("button", { name: /^Replay/ })
+    await expect(replay).toBeEnabled()
+    await page.evaluate(() => {
+      const mock = (window as unknown as { __YT_MOCK__: { setDelaySeekMs: (ms: number) => void } }).__YT_MOCK__
+      mock.setDelaySeekMs(600)
+    })
+    await replay.click()
+    await page.evaluate(() => {
+      const mock = (window as unknown as { __YT_MOCK__: { setTime: (s: number) => void } }).__YT_MOCK__
+      mock.setTime(5)
+    })
+    await expect(page.getByText(/YouTube skipped past this short clip/)).toBeVisible()
+    await expect.poll(() => page.evaluate(() => {
+      const mock = (window as unknown as { __YT_MOCK__: { players: Array<{ state: number }> } }).__YT_MOCK__
+      return mock.players.at(-1)?.state
+    })).toBe(2)
   })
 
   test("a legacy homepage video bookmark opens the requested Studio line", async ({ page }) => {

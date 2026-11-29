@@ -1,20 +1,21 @@
 import { useEffect, useState, type KeyboardEvent } from "react"
 import { Button } from "@/components/ui/button"
 import { matchDictation, MAX_DICTATION_LENGTH, type DictationResult } from "./dictationMatcher"
-import { formatTimestampMs } from "./playbackSync"
+import { formatTimestampMs, normalizeCaptionText } from "./playbackSync"
 import type { Sentence } from "./types"
 
 type Outcome = "correct" | "revealed"
 
 interface DictationPaneProps {
   sentences: Sentence[]
+  active: boolean
   canPlay: boolean
   initialIndex: number
-  onReplay: (index: number) => void
+  onSelect: (sentence: Sentence, play: boolean) => void
   onClearPlayback: () => void
 }
 
-export function DictationPane({ sentences, canPlay, initialIndex, onReplay, onClearPlayback }: DictationPaneProps) {
+export function DictationPane({ sentences, active, canPlay, initialIndex, onSelect, onClearPlayback }: DictationPaneProps) {
   const [index, setIndex] = useState(initialIndex)
   const [input, setInput] = useState("")
   const [result, setResult] = useState<DictationResult | null>(null)
@@ -24,7 +25,9 @@ export function DictationPane({ sentences, canPlay, initialIndex, onReplay, onCl
   const sentence = sentences[index]
   const outcome = outcomes[sentence.id]
   const completed = Object.keys(outcomes).length
-  const missingHint = result?.kind === "checked" ? result.words.find((word) => word.kind === "missing")?.hint : undefined
+  const hint = result?.kind === "checked"
+    ? result.words.find((word) => word.kind === "missing" || word.kind === "incorrect")
+    : undefined
 
   function move(direction: -1 | 1) {
     const next = index + direction
@@ -34,7 +37,7 @@ export function DictationPane({ sentences, canPlay, initialIndex, onReplay, onCl
     setInput("")
     setResult(null)
     setShowHint(false)
-    if (canPlay) onReplay(next)
+    onSelect(sentences[next], canPlay && !showTranscript)
   }
 
   function check() {
@@ -58,21 +61,22 @@ export function DictationPane({ sentences, canPlay, initialIndex, onReplay, onCl
   }
 
   useEffect(() => {
+    if (!active || showTranscript || !canPlay) return
     function onKey(event: globalThis.KeyboardEvent) {
-      if (showTranscript || !canPlay || event.isComposing || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return
+      if (event.isComposing || event.repeat || event.ctrlKey || event.altKey || event.metaKey) return
       if (event.key.toLowerCase() !== "r") return
       if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.closest("input, textarea, select"))) return
       event.preventDefault()
-      onReplay(index)
+      onSelect(sentence, true)
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [canPlay, index, onReplay, showTranscript])
+  }, [active, canPlay, onSelect, sentence, showTranscript])
 
   return (
-    <section aria-labelledby="dictation-heading" className="min-w-0 rounded-xl border border-rule bg-sheet p-4 sm:p-6">
+    <section hidden={!active} aria-labelledby="dictation-heading" className="min-w-0 rounded-xl border border-rule bg-card p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="dictation-heading" className="font-reading text-2xl">Sentence {index + 1} of {sentences.length}</h2>
+        <h2 id="dictation-heading" className="font-serif text-2xl">Sentence {index + 1} of {sentences.length}</h2>
         <div className="flex gap-2">
           <Button variant="outline" disabled={index === 0} onClick={() => move(-1)} className="min-h-11">Previous</Button>
           <Button variant="outline" disabled={index + 1 === sentences.length} onClick={() => move(1)} className="min-h-11">Next</Button>
@@ -90,8 +94,8 @@ export function DictationPane({ sentences, canPlay, initialIndex, onReplay, onCl
             {sentences.filter((item) => outcomes[item.id]).map((item) => (
               <li key={item.id} className="border-b border-rule pb-2">
                 <span className="font-mono text-xs text-ink-secondary">{formatTimestampMs(item.startMs)}</span>
-                <p>{item.en}</p>
-                {item.vi ? <p className="text-sm text-ink-secondary">{item.vi}</p> : null}
+                <p>{normalizeCaptionText(item.en)}</p>
+                {item.vi ? <p className="text-sm text-ink-secondary">{normalizeCaptionText(item.vi)}</p> : null}
               </li>
             ))}
           </ol>
@@ -100,7 +104,7 @@ export function DictationPane({ sentences, canPlay, initialIndex, onReplay, onCl
         <div className="mt-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-mono text-sm text-ink-secondary">{formatTimestampMs(sentence.startMs)} – {formatTimestampMs(sentence.endMs)}</span>
-            <Button variant="outline" disabled={!canPlay} onClick={() => onReplay(index)} aria-keyshortcuts="R" className="min-h-11">Replay <kbd className="ml-1">R</kbd></Button>
+            <Button variant="outline" disabled={!canPlay} onClick={() => onSelect(sentence, true)} aria-keyshortcuts="R" className="min-h-11">Replay <kbd className="ml-1">R</kbd></Button>
           </div>
           <div>
             <label htmlFor="dictation-input" className="text-sm font-medium">Type what you hear</label>
@@ -108,20 +112,20 @@ export function DictationPane({ sentences, canPlay, initialIndex, onReplay, onCl
           </div>
           <div className="flex flex-wrap gap-2">
             <Button onClick={check} disabled={!input.trim() || (outcome === "correct" && index + 1 === sentences.length)} className="min-h-11">{outcome === "correct" ? "Next sentence" : "Check"}</Button>
-            <Button variant="outline" disabled={!missingHint || Boolean(outcome)} onClick={() => setShowHint(true)} className="min-h-11">Hint</Button>
+            <Button variant="outline" disabled={!hint || Boolean(outcome)} onClick={() => setShowHint(true)} className="min-h-11">Hint</Button>
             <Button variant="outline" disabled={Boolean(outcome)} onClick={() => setOutcomes((current) => ({ ...current, [sentence.id]: "revealed" }))} className="min-h-11">Show answer</Button>
           </div>
           {result?.kind === "checked" && !result.correct && !outcome ? (
             <div role="status" className="rounded-lg border border-rule p-3">
               <p className="text-sm text-ink-secondary">Listen again and check the missing or changed words.</p>
-              {showHint && missingHint ? <p className="mt-2 text-sm">The first missing word starts with {missingHint}</p> : null}
+              {showHint && hint ? <p className="mt-2 text-sm">The first {hint.kind === "missing" ? "missing" : "incorrect"} word starts with {hint.hint}</p> : null}
               <ul aria-label="Word feedback" className="mt-2 flex flex-wrap gap-2">
                 {result.words.map((word, position) => (
                   <li key={position} className={word.kind === "matched" ? "text-green-800" : "text-red-800"}>
                     {word.kind === "matched" && <><span className="sr-only">Correct: </span>{word.text}</>}
                     {word.kind === "extra" && <><span className="sr-only">Extra: </span><s>{word.text}</s></>}
                     {word.kind === "missing" && <span aria-label="Missing word">{word.mask}</span>}
-                    {word.kind === "incorrect" && <><span className="sr-only">{word.nearMatch ? "Almost right: " : "Incorrect: "}</span><u>{word.text}</u> <span className="text-ink-secondary">{word.hint}</span></>}
+                    {word.kind === "incorrect" && <><span className="sr-only">{word.nearMatch ? "Almost right: " : "Incorrect: "}</span><u>{word.text}</u></>}
                   </li>
                 ))}
               </ul>
@@ -132,8 +136,8 @@ export function DictationPane({ sentences, canPlay, initialIndex, onReplay, onCl
           {outcome ? (
             <div role="status" className="rounded-lg bg-active-tint p-3">
               <p className="text-sm font-medium">{outcome === "correct" ? "Correct" : "Answer shown"}</p>
-              <p className="mt-1 font-reading text-lg">{sentence.en}</p>
-              {sentence.vi ? <p className="mt-1 text-sm text-ink-secondary">{sentence.vi}</p> : null}
+              <p className="mt-1 font-serif text-lg">{normalizeCaptionText(sentence.en)}</p>
+              {sentence.vi ? <p className="mt-1 text-sm text-ink-secondary">{normalizeCaptionText(sentence.vi)}</p> : null}
             </div>
           ) : null}
         </div>
