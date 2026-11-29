@@ -9,17 +9,22 @@ Voice Executor are out of scope.
 Run with the backend uv environment, e.g. from the repo root:
 
     uv --directory apps/backend run --frozen python \
-        ../deploy/c1-postgres/scripts/c1_pg_proof.py --help
+        ../../deploy/c1-postgres/scripts/c1_pg_proof.py --help
+    # uv sets cwd=apps/backend, so from the repo root the path is ../../deploy/...
 
 Subcommands are intentionally single-purpose so each evidence step is visible:
 
     init-env        generate deploy/c1-postgres/.env (gitignored), refuse overwrite
+    check-target    validate the isolated target (loopback, non-default port) with NO connection
     build-source    fresh synthetic SQLite at revision 0004 + create_all tables + rows
-    upgrade-source  upgrade that source copy to head; assert 0005 cursor backfill
+    upgrade-source  upgrade that source copy to head; verify 0005 cursor backfill
     prepare-pg      fresh Postgres: alembic upgrade head + create_all tables
     import-data     copy synthetic rows into Postgres, preserving explicit IDs
     verify          schema/data parity, stable IDs, owner isolation, sequences
     inventory       list SQLite stores (names/sizes only) and adapter findings
+
+Every evidence check fails explicitly with SystemExit (never a stripped assert),
+so `python -O` cannot turn a failed check into a printed PASS.
 
 Docker lifecycle (compose up/down, pg_dump, restore) is kept in the README shell
 steps so the container boundary stays explicit and auditable.
@@ -28,8 +33,10 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import ipaddress
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -47,6 +54,18 @@ DEPLOY = ROOT / "deploy" / "c1-postgres"
 BACKEND = ROOT / "apps" / "backend"
 ARTIFACTS = DEPLOY / "artifacts"
 ENV_FILE = DEPLOY / ".env"
+
+# Isolated-target guard (L2 F1). Only the database name may be inherited from
+# the caller's shell: the documented restore step changes just that one key.
+# Every other connection key is fixed by the generated, gitignored .env so a
+# stray C1_POSTGRES_HOST/PORT/... cannot redirect DDL, import or backup.
+OVERRIDABLE_ENV_KEYS = frozenset({"C1_POSTGRES_DB"})
+PROOF_ENV_KEYS = (
+    "C1_POSTGRES_HOST", "C1_POSTGRES_PORT", "C1_POSTGRES_USER",
+    "C1_POSTGRES_PASSWORD", "C1_POSTGRES_DB", "C1_POSTGRES_VOLUME",
+)
+DEFAULT_POSTGRES_PORT = 5432
+SAFE_DB_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 # Parents before children. Only tables covered by this proof; the create_all()
 # "schema at start" path is inventoryied separately and asserted by schema().
@@ -118,19 +137,72 @@ def read_env() -> dict[str, str]:
                 "C1_POSTGRES_PASSWORD", "C1_POSTGRES_DB", "C1_POSTGRES_VOLUME"):
         if key not in out:
             raise SystemExit(f"{ENV_FILE} missing {key}")
-    # Allow a one-command override (e.g. C1_POSTGRES_DB=c1_proof_restore) without
-    # ever editing the generated, gitignored credentials file.
-    for key in tuple(out):
+    # Reject unsafe inherited overrides. A stray shell variable must never
+    # redirect the proof target away from the generated isolated .env.
+    blocked = sorted(k for k in PROOF_ENV_KEYS
+                     if k in os.environ and k not in OVERRIDABLE_ENV_KEYS)
+    if blocked:
+        raise SystemExit(
+            "refusing inherited override(s): " + ", ".join(blocked)
+            + "; only C1_POSTGRES_DB may be overridden (isolated restore)"
+        )
+    # One-command override for the isolated restore DB only; never edit .env.
+    for key in sorted(OVERRIDABLE_ENV_KEYS):
         if key in os.environ:
             out[key] = os.environ[key]
     return out
 
 
+def enforce_isolated_target(env: dict[str, str]) -> dict[str, object]:
+    """Validate the effective target with NO connection attempt.
+
+    Called by pg_url(), so every DDL/import/verify command is guarded before a
+    URL, engine or subprocess is created. Loopback-only plus a non-default host
+    port keep all proof traffic on the isolated container.
+    """
+    host = env["C1_POSTGRES_HOST"]
+    try:
+        is_loopback = ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        is_loopback = host.strip().lower() == "localhost"
+    if not is_loopback:
+        raise SystemExit(
+            f"refusing non-loopback C1_POSTGRES_HOST={host!r}; the proof may "
+            "only target 127.0.0.1, localhost or ::1"
+        )
+    try:
+        port = int(env["C1_POSTGRES_PORT"])
+    except (TypeError, ValueError):
+        raise SystemExit(
+            f"refusing non-integer C1_POSTGRES_PORT={env['C1_POSTGRES_PORT']!r}"
+        )
+    if not 1 <= port <= 65535:
+        raise SystemExit(f"refusing out-of-range C1_POSTGRES_PORT={port}")
+    if port == DEFAULT_POSTGRES_PORT:
+        raise SystemExit(
+            f"refusing default PostgreSQL port {DEFAULT_POSTGRES_PORT}; "
+            "the proof requires a dedicated non-default host port"
+        )
+    db = env["C1_POSTGRES_DB"]
+    if not SAFE_DB_NAME.fullmatch(db):
+        raise SystemExit(
+            f"refusing unsafe C1_POSTGRES_DB={db!r}; expected a simple identifier"
+        )
+    volume = env["C1_POSTGRES_VOLUME"]
+    if not volume.strip():
+        raise SystemExit("refusing empty C1_POSTGRES_VOLUME")
+    return {"host": host, "port": port, "database": db, "volume": volume}
+
+
 def pg_url(env: dict[str, str]) -> str:
+    target = enforce_isolated_target(env)
     user = quote(env["C1_POSTGRES_USER"], safe="")
     password = quote(env["C1_POSTGRES_PASSWORD"], safe="")
-    return (f"postgresql+psycopg://{user}:{password}@{env['C1_POSTGRES_HOST']}:"
-            f"{env['C1_POSTGRES_PORT']}/{env['C1_POSTGRES_DB']}")
+    host = str(target["host"])
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"  # bracket IPv6 literals (e.g. ::1)
+    return (f"postgresql+psycopg://{user}:{password}@{host}:"
+            f"{target['port']}/{target['database']}")
 
 
 def sqlite_url(path: Path) -> str:
@@ -437,6 +509,17 @@ def cmd_init_env(_args: argparse.Namespace) -> None:
           f"and run-scoped volume c1-proof-{run_id}")
 
 
+def cmd_check_target(_args: argparse.Namespace) -> None:
+    """Preflight for DDL/import/backup: validate target without connecting."""
+    env = read_env()
+    target = enforce_isolated_target(env)
+    print("isolated target OK (no connection attempted): "
+          f"host={target['host']} port={target['port']} "
+          f"database={target['database']} volume={target['volume']}")
+    if "C1_POSTGRES_DB" in os.environ:
+        print("C1_POSTGRES_DB override accepted for the isolated restore step")
+
+
 def cmd_build_source(args: argparse.Namespace) -> None:
     target = Path(args.out).resolve() if args.out else ARTIFACTS / "synthetic-source.sqlite3"
     if target.exists():
@@ -492,8 +575,16 @@ def cmd_upgrade_source(args: argparse.Namespace) -> None:
                 got_at = got_at.replace(tzinfo=timezone.utc)
             else:
                 got_at = got_at.astimezone(timezone.utc)
-        assert row["cursor_line_id"] == want_line, (key, row["cursor_line_id"], want_line)
-        assert got_at == want_at, (key, got_at, want_at)
+        if row["cursor_line_id"] != want_line:
+            raise SystemExit(
+                f"0005 backfill mismatch for {key}: cursor_line_id="
+                f"{row['cursor_line_id']!r}, expected {want_line!r}"
+            )
+        if got_at != want_at:
+            raise SystemExit(
+                f"0005 backfill mismatch for {key}: cursor_at={got_at!r}, "
+                f"expected {want_at!r}"
+            )
     snapshot = {
         "source": path.name,
         "revision": revision,
@@ -513,6 +604,7 @@ def cmd_upgrade_source(args: argparse.Namespace) -> None:
 
 def cmd_prepare_pg(_args: argparse.Namespace) -> None:
     env = read_env()
+    enforce_isolated_target(env)  # guard BEFORE any DDL
     url = pg_url(env)
     uv_run(["alembic", "upgrade", "head"], url)  # fresh-install proof
     create_all(url)                              # 'schema at start' path
@@ -526,6 +618,7 @@ def cmd_prepare_pg(_args: argparse.Namespace) -> None:
 
 def cmd_import_data(args: argparse.Namespace) -> None:
     env = read_env()
+    enforce_isolated_target(env)  # guard BEFORE any import
     source = engine_for(sqlite_url(Path(args.source).resolve()))
     target = engine_for(pg_url(env))
     source_meta = MetaData()
@@ -558,12 +651,14 @@ def cmd_import_data(args: argparse.Namespace) -> None:
 
 def cmd_verify(args: argparse.Namespace) -> None:
     env = read_env()
+    enforce_isolated_target(env)  # guard BEFORE reading the proof target
     source = engine_for(sqlite_url(Path(args.source).resolve()))
     target = engine_for(pg_url(env))
     src_schema = schema_snapshot(source)
     pg_schema = schema_snapshot(target)
     missing = sorted(set(src_schema["tables"]) - set(pg_schema["tables"]))
-    assert not missing, f"tables missing on Postgres: {missing}"
+    if missing:
+        raise SystemExit(f"tables missing on Postgres: {missing}")
     schema_diffs: dict[str, list] = {}
     for table in src_schema["tables"]:
         a, b = src_schema["tables"][table], pg_schema["tables"][table]
@@ -572,13 +667,16 @@ def cmd_verify(args: argparse.Namespace) -> None:
                 schema_diffs.setdefault(table, []).append({
                     "field": field, "sqlite": a[field], "postgres": b[field],
                 })
-    assert not schema_diffs, f"schema drift: {schema_diffs}"
+    if schema_diffs:
+        raise SystemExit(f"schema drift: {schema_diffs}")
 
     src_data = data_snapshot(source)
     pg_data = data_snapshot(target)
-    assert src_data["sha256"] == pg_data["sha256"], (
-        f"data digest mismatch: sqlite={src_data['sha256']} postgres={pg_data['sha256']}"
-    )
+    if src_data["sha256"] != pg_data["sha256"]:
+        raise SystemExit(
+            f"data digest mismatch: sqlite={src_data['sha256']} "
+            f"postgres={pg_data['sha256']}"
+        )
 
     # Stable IDs: identical primary-key sets on both sides.
     id_diffs = {}
@@ -590,7 +688,8 @@ def cmd_verify(args: argparse.Namespace) -> None:
         right = sorted(str(r[pk[0]]) for r in pg_data["tables"][table])
         if left != right:
             id_diffs[table] = {"sqlite": left, "postgres": right}
-    assert not id_diffs, f"stable-ID drift: {id_diffs}"
+    if id_diffs:
+        raise SystemExit(f"stable-ID drift: {id_diffs}")
 
     # Owner isolation on every covered owner-keyed table.
     isolation = {}
@@ -607,21 +706,24 @@ def cmd_verify(args: argparse.Namespace) -> None:
             foreign = conn.execute(text(
                 f'SELECT count(*) FROM "{table}" WHERE "{col}" NOT IN (:a, :b)'
             ), {"a": OWNER_A, "b": OWNER_B}).scalar()
-            assert foreign == 0, f"unexpected owner in {table}: {foreign}"
+            if foreign != 0:
+                raise SystemExit(f"unexpected owner in {table}: {foreign}")
         # A second owner's saved video must not exist; cross-owner line FK is
         # prevented by the composite FK declared in migration 0004.
         cross = conn.execute(text(
             "SELECT count(*) FROM shadowing_saved_videos "
             "WHERE owner_id = :owner AND video_id = :video"
         ), {"owner": OWNER_B, "video": VIDEO_A2}).scalar()
-        assert cross == 0, "owner B unexpectedly sees owner A's saved video"
+        if cross != 0:
+            raise SystemExit("owner B unexpectedly sees owner A's saved video")
         # Sequences are beyond imported IDs: a fresh insert would not collide.
         seq_ok = {}
         for table in SERIAL_TABLES:
             seq_name = conn.execute(text(
                 "SELECT pg_get_serial_sequence(:t, 'id')"
             ), {"t": table}).scalar()
-            assert seq_name, f"no id sequence for {table}"
+            if not seq_name:
+                raise SystemExit(f"no id sequence for {table}")
             row = conn.execute(text(
                 f"SELECT last_value, is_called FROM {seq_name}"
             )).mappings().first()
@@ -685,6 +787,7 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
 
     sub.add_parser("init-env", help=cmd_init_env.__doc__)
+    sub.add_parser("check-target", help=cmd_check_target.__doc__)
 
     p = sub.add_parser("build-source", help=cmd_build_source.__doc__)
     p.add_argument("--out", help="fresh SQLite path (must not exist)")
@@ -705,6 +808,7 @@ def main() -> None:
     args = parser.parse_args()
     {
         "init-env": cmd_init_env,
+        "check-target": cmd_check_target,
         "build-source": cmd_build_source,
         "upgrade-source": cmd_upgrade_source,
         "prepare-pg": cmd_prepare_pg,

@@ -16,8 +16,11 @@ name: c1-postgres-proof
 
 services:
   postgres:
-    # Exact patch tag, never `latest`. Digest recorded by the proof run.
-    image: postgres:17.12-bookworm
+    # Pinned by the registry manifest index digest, verified with
+    # `docker buildx imagetools inspect postgres:17.12-bookworm`
+    # (Digest: sha256:1eff563f...; the linux/amd64 platform manifest is
+    # sha256:c7a16500...). This is NOT a locally assigned image ID.
+    image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
     profiles: ["c1-postgres"]
     restart: "no"
     # Loopback only, non-default host port. The default avoids the demo ports
