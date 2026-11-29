@@ -349,6 +349,10 @@ class SqliteCoursesIngestionStore:
                             job_id=claim.job_id, position=position, text=text
                         )
                     )
+                # Flush children before locking the parent row: on PostgreSQL
+                # the FK check needs a key-share lock on the job row, and doing
+                # it after the guarded UPDATE can block on that row lock.
+                session.flush()
                 result = session.execute(
                     update(CoursesIngestionJobRow)
                     .where(

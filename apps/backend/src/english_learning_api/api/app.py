@@ -30,7 +30,14 @@ from english_learning_api.shared.settings.load import load_settings
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    yield
+    worker_loop = getattr(app.state, 'courses_worker_loop', None)
+    if worker_loop is not None:
+        worker_loop.start()
+    try:
+        yield
+    finally:
+        if worker_loop is not None:
+            worker_loop.stop()
 
 
 def create_app() -> FastAPI:
@@ -83,9 +90,12 @@ def create_app() -> FastAPI:
         app.include_router(vocabulary_catalog_router.router)
     if settings.review.enabled:
         app.include_router(review_router.router)
-    # Default-off: no upload or job-read route exists until explicitly enabled.
+    # Default-off: no route and no worker thread until explicitly enabled.
     if settings.courses.enabled:
         app.include_router(courses_ingestion_router.router)
+        app.state.courses_worker_loop = container.courses_worker_loop
+    else:
+        app.state.courses_worker_loop = None
     # Auth-guarded at the route level; identity-off deployments get 401 and the
     # public Shadowing/catalog behavior is unchanged.
     app.include_router(shadowing_library_router.router)

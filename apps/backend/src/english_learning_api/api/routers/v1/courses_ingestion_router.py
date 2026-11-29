@@ -26,6 +26,7 @@ from english_learning_api.api.models.courses_ingestion import (
 )
 from english_learning_api.application.courses_ingestion_application import (
     ApplicationCoursesIngestion,
+    IngestionJob,
 )
 from english_learning_api.shared.exception import (
     UnauthorizedException,
@@ -45,6 +46,18 @@ def _application(request: Request) -> ApplicationCoursesIngestion:
 
 def _z(value: datetime) -> str:
     return value.isoformat().replace('+00:00', 'Z')
+
+
+def _job_out(job: IngestionJob) -> IngestionJobOut:
+    return IngestionJobOut(
+        job_id=job.job_id,
+        state=job.state,
+        attempts=job.attempts,
+        created_at=_z(job.created_at),
+        updated_at=_z(job.updated_at),
+        failure_reason=job.failure_reason,
+        item_count=job.item_count,
+    )
 
 
 def _check_filename(filename: str | None) -> None:
@@ -84,12 +97,16 @@ def read_job(
 ) -> IngestionJobOut:
     """Return this owner's job status; another owner's id is a 404."""
     job = _application(request).get_job(verified_course_owner(principal), job_id)
-    return IngestionJobOut(
-        job_id=job.job_id,
-        state=job.state,
-        attempts=job.attempts,
-        created_at=_z(job.created_at),
-        updated_at=_z(job.updated_at),
-        failure_reason=job.failure_reason,
-        item_count=job.item_count,
-    )
+    return _job_out(job)
+
+
+@router.post('/ingestions/{job_id}/retry', response_model=IngestionJobOut)
+def retry_job(
+    job_id: str,
+    request: Request,
+    principal: Any = Depends(get_current_principal),
+    _origin: None = Depends(verify_same_origin),
+) -> IngestionJobOut:
+    """Requeue one bounded failure for this owner; the job id never changes."""
+    job = _application(request).retry(verified_course_owner(principal), job_id)
+    return _job_out(job)

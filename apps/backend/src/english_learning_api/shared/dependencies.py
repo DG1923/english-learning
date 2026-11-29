@@ -13,6 +13,7 @@ from english_learning_api.application.courses_ingestion_application import (
 from english_learning_api.application.courses_ingestion_worker_application import (
     ApplicationCoursesIngestionWorker,
 )
+from english_learning_api.application.courses_worker_loop import CoursesWorkerLoop
 from english_learning_api.application.identity_application import IdentityApplication
 from english_learning_api.application.local_account_application import (
     LocalAccountApplication,
@@ -32,7 +33,7 @@ from english_learning_api.domain.review import SystemUtcClock
 from english_learning_api.domain.voice import ContextWindow
 from english_learning_api.infra.audio.audio_store import AudioStore
 from english_learning_api.infra.catalog_audio import TtsCatalogAudioProvider
-from english_learning_api.infra.courses import SyntheticDocumentParser
+from english_learning_api.infra.courses import RealDocumentParser, SyntheticDocumentParser
 from english_learning_api.infra.db.catalog_seed import ensure_catalog_seeded
 from english_learning_api.infra.db.courses_ingestion_store import (
     SqliteCoursesIngestionStore,
@@ -127,6 +128,7 @@ class AppContainer:
     courses_ingestion_store: SqliteCoursesIngestionStore = field(init=False)
     courses_ingestion_application: ApplicationCoursesIngestion = field(init=False)
     courses_ingestion_worker: ApplicationCoursesIngestionWorker = field(init=False)
+    courses_worker_loop: CoursesWorkerLoop = field(init=False)
     audio_store: AudioStore = field(init=False)
 
     def __post_init__(self) -> None:
@@ -211,13 +213,20 @@ class AppContainer:
             store=self.courses_ingestion_store,
             settings=courses_settings,
         )
-        # Synthetic parser only: a real-format adapter needs an owner decision
-        # and locked dependencies before it can replace this injected port.
+        parser = (
+            RealDocumentParser()
+            if courses_settings.parser_mode == 'real'
+            else SyntheticDocumentParser()
+        )
         self.courses_ingestion_worker = ApplicationCoursesIngestionWorker(
             store=self.courses_ingestion_store,
-            parser=SyntheticDocumentParser(),
+            parser=parser,
             worker_id='courses-worker-local',
             settings=courses_settings,
+        )
+        self.courses_worker_loop = CoursesWorkerLoop(
+            worker=self.courses_ingestion_worker,
+            poll_seconds=courses_settings.poll_seconds,
         )
         self.audio_store = AudioStore(root_dir="./audio_store", retention_days=7)
 

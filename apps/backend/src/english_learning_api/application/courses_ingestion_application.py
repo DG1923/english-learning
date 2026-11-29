@@ -1,9 +1,9 @@
 """Application boundary for the private #100 Courses upload/job-read slice.
 
 The owner is a :class:`CourseOwner` built only from a verified principal by the
-API layer; no form field or query parameter can select an account. Extraction
-is deliberately not wired here — a successfully admitted job stays ``queued``
-with its bytes durably staged, and worker wiring is a later integration step.
+API layer; no form field or query parameter can select an account. Admission
+stages bytes and leaves the job ``queued``; the separately wired worker performs
+extraction, and this application only admits, reads and retries jobs.
 """
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from english_learning_api.domain.courses import (
     IngestionStore,
     IngestionStoreError,
     InvalidCourseInputError,
+    RETRYABLE_STATES,
     valid_client_request_id,
     valid_job_id,
     valid_title,
@@ -95,4 +96,26 @@ class ApplicationCoursesIngestion:
         job = self._store.get(owner, normalized)
         if job is None:
             raise NotFoundException('ingestion job not found')
+        return job
+
+    def retry(self, owner: CourseOwner, job_id: str) -> IngestionJob:
+        """Requeue a bounded failure on the same job; completed jobs are immutable.
+
+        Raises:
+            ValidationException: The job id is not in its stable form.
+            NotFoundException: This owner has no such job.
+            ConflictException: The job cannot be retried right now.
+        """
+        try:
+            normalized = valid_job_id(job_id)
+        except ValueError as exc:
+            raise ValidationException(str(exc)) from exc
+        existing = self._store.get(owner, normalized)
+        if existing is None:
+            raise NotFoundException('ingestion job not found')
+        if existing.state not in RETRYABLE_STATES:
+            raise ConflictException('job is not retryable')
+        job = self._store.retry(owner, normalized)
+        if job is None:
+            raise ConflictException('attempts_exhausted')
         return job

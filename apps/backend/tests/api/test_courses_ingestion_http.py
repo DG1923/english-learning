@@ -126,8 +126,10 @@ def _staged(staging_dir: Path, owner_id: str) -> list[Path]:
 def test_routes_are_default_off(harness, monkeypatch) -> None:
     """No upload/read route exists until the flag is explicitly enabled."""
     app, _, _, _ = harness
+    assert app.state.courses_worker_loop is not None
     monkeypatch.delenv('COURSES_ENABLED', raising=False)
     dark = create_app()
+    assert dark.state.courses_worker_loop is None
     client = _client(dark)
     assert client.get(f'{PATH}/{"0" * 32}').status_code == 404
     response = client.post(PATH, files={'file': ('shadow.pdf', PDF_BYTES)})
@@ -282,3 +284,24 @@ def test_worker_completion_is_reflected_in_owner_scoped_job_read(harness) -> Non
     assert store.items(owner, job_id) == ('Shadow one.', 'Shadow two.')
     assert store.retry(owner, job_id) is None  # completed jobs are immutable
     assert _staged(staging_dir, owner.owner_id) == []  # terminal cleanup
+
+
+def test_malformed_job_retry_is_bounded(harness) -> None:
+    """A malformed upload aborts with a typed reason; retries cannot loop forever."""
+    app, issuer, _, _ = harness
+    client = _client(app)
+    _login(client, issuer, 'a')
+    worker = app.state.courses_ingestion_worker
+
+    created = _upload(client, content=b'not a real pdf', filename='bad.pdf', request_id='req-bad')
+    assert created.status_code == 201
+    job_id = created.json()['job_id']
+    assert worker.run_once().outcome == 'invalid_format'
+    failed = client.get(f'{PATH}/{job_id}').json()
+    assert failed['state'] == 'failed' and failed['failure_reason'] == 'invalid_format'
+
+    retried = client.post(f'{PATH}/{job_id}/retry', headers={'Origin': ORIGIN})
+    assert retried.status_code == 200 and retried.json()['state'] == 'queued'
+    assert worker.run_once().outcome == 'invalid_format'
+    assert client.get(f'{PATH}/{job_id}').json()['attempts'] == 2
+    assert client.post(f'{PATH}/{job_id}/retry', headers={'Origin': ORIGIN}).status_code == 409
