@@ -11,6 +11,7 @@ from english_learning_api.api.helpers.exception_handler import register_exceptio
 from english_learning_api.api.routers.v1 import (
     auth_router,
     health_router,
+    local_auth_router,
     livekit_router,
     review_router,
     shadowing_library_router,
@@ -43,6 +44,7 @@ def create_app() -> FastAPI:
     app.state.application_voice = container.voice_application
     app.state.application_xray = container.xray_application
     app.state.identity_application = container.identity_application
+    app.state.local_account_application = container.local_account_application
     app.state.review_application = container.review_application
     app.state.shadowing_library_application = container.shadowing_library_application
     app.state.audio_store = container.audio_store
@@ -60,6 +62,8 @@ def create_app() -> FastAPI:
     )
     app.include_router(health_router.router)
     app.include_router(auth_router.router)
+    if settings.identity.local_enabled:
+        app.include_router(local_auth_router.router)
     app.include_router(livekit_router.router)
     app.include_router(transcripts_router.router)
     app.include_router(translate_router.router)
